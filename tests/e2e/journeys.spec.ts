@@ -111,14 +111,27 @@ test('the contribution form is reachable without an account and states the proce
 })
 
 test('charts carry text alternatives for screen readers', async ({ page }) => {
-  await open(page, '/data')
-  const svgs = page.locator('svg[role="img"]')
-  const n = await svgs.count()
-  expect(n).toBeGreaterThan(0)
-  for (let i = 0; i < n; i++) {
-    const label = await svgs.nth(i).getAttribute('aria-label')
-    const title = await svgs.nth(i).locator('title').count()
-    expect(Boolean(label) || title > 0).toBe(true)
+  // Charts are SVG where a path is needed and HTML where the chart is
+  // really a ledger with bars. Both must be readable without sight.
+  for (const path of ['/data', '/trends?item=petrol']) {
+    await open(page, path)
+
+    const svgCharts = page.locator('svg[role="img"]')
+    const htmlCharts = page.locator('figure[role="group"]')
+    const total = (await svgCharts.count()) + (await htmlCharts.count())
+    expect(total, `${path} renders no charts at all`).toBeGreaterThan(0)
+
+    for (let i = 0; i < (await svgCharts.count()); i++) {
+      const label = await svgCharts.nth(i).getAttribute('aria-label')
+      const titles = await svgCharts.nth(i).locator('title').count()
+      expect(Boolean(label) || titles > 0, `svg chart ${i} on ${path} has no text alternative`).toBe(true)
+    }
+
+    for (let i = 0; i < (await htmlCharts.count()); i++) {
+      const label = await htmlCharts.nth(i).getAttribute('aria-label')
+      const captions = await htmlCharts.nth(i).locator('caption').count()
+      expect(Boolean(label) || captions > 0, `html chart ${i} on ${path} has no text alternative`).toBe(true)
+    }
   }
 })
 
