@@ -1,0 +1,42 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - lifeinzim-data:/data
+    environment:
+      DATABASE_PATH: /data/life-in-zim.db
+      # Optional. With none of these set the assistant runs on its
+      # deterministic engine and the site is fully functional.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+    restart: unless-stopped
+
+  # Collectors run on a schedule rather than in the web process, so a slow
+  # source can never block a page render.
+  ingest:
+    build: .
+    volumes:
+      - lifeinzim-data:/data
+    environment:
+      DATABASE_PATH: /data/life-in-zim.db
+      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          npx tsx scripts/migrate.ts
+          npx tsx scripts/seed.ts
+          npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
+          sleep 21600
+          npx tsx scripts/ingest.ts zimstat fuel-history
+          sleep 21600
+        done
+    restart: unless-stopped
+
+volumes:
+  lifeinzim-data:
