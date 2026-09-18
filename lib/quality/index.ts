@@ -93,7 +93,13 @@ export function ageDays(observedAt: string, now = new Date()): number {
 /* Validation                                                          */
 /* ------------------------------------------------------------------ */
 
-/** Plausible price envelopes per canonical unit, in USD. */
+/**
+ * Plausible price envelopes per canonical unit, in USD.
+ *
+ * Envelopes are domain-aware because legitimate unit prices vary by orders
+ * of magnitude: a per-second voice tariff of USD 0.0007 is normal, while the
+ * same figure for a kilogram of food would be an error.
+ */
 const ENVELOPES: Record<string, { min: number; max: number }> = {
   kg: { min: 0.05, max: 200 },
   l: { min: 0.05, max: 100 },
@@ -102,6 +108,9 @@ const ENVELOPES: Record<string, { min: number; max: number }> = {
   gb: { min: 0.05, max: 100 },
   month: { min: 0.5, max: 10_000 },
 }
+
+/** Domains whose unit prices are legitimately sub-cent. */
+const MICRO_PRICE_DOMAINS = new Set(['communications', 'financial'])
 
 export type ObservationCandidate = {
   valueMin: number
@@ -112,6 +121,8 @@ export type ObservationCandidate = {
   normUnit?: string | null
   observedAt: string
   usdEquivalentMin?: number | null
+  /** Used to pick the right plausibility envelope. */
+  domain?: string | null
 }
 
 export function validate(o: ObservationCandidate): QualityFlag[] {
@@ -133,7 +144,11 @@ export function validate(o: ObservationCandidate): QualityFlag[] {
 
   // Unit plausibility, only where we have a USD-normalised value to judge.
   if (o.normUnit && o.usdEquivalentMin != null) {
-    const env = ENVELOPES[o.normUnit]
+    const base = ENVELOPES[o.normUnit]
+    const env =
+      base && o.domain && MICRO_PRICE_DOMAINS.has(o.domain)
+        ? { min: 0.0001, max: base.max }
+        : base
     if (env && (o.usdEquivalentMin < env.min || o.usdEquivalentMin > env.max)) {
       flags.push({
         code: 'outside_envelope',

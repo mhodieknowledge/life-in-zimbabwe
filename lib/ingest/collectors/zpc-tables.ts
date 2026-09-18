@@ -42,6 +42,20 @@ export function categoriseTable(title: string): string | null {
   return null
 }
 
+/**
+ * Not every non-item column is a price.
+ *
+ * The "Family Basket" tables carry "Required Quantity" and "Total Amount"
+ * columns alongside unit prices; ingesting those as prices produced values
+ * like a cabbage costing 166 and a quantity of 6 recorded as money.
+ */
+export function isPriceColumn(label: string): boolean {
+  const l = label.toLowerCase()
+  if (/\b(quantity|qty|weight|size|units? required|change|variance|%|percent|rank|index no)\b/.test(l)) return false
+  if (/\btotal\b/.test(l) && !/total price/.test(l)) return false
+  return /price|cost|amount|fee|rate|tariff|charge|\$|usd|zwl|zig/.test(l) || /^(ok|picknpay|pick n pay|choppies|foodworld|tm|bonmarche|saimart)$/.test(l)
+}
+
 /** Retailer column ids seen in these tables. */
 const RETAILER_COLUMNS: Record<string, string> = {
   ok: 'ok', picknpay: 'picknpay', 'pick-n-pay': 'picknpay', choppies: 'choppies',
@@ -82,7 +96,7 @@ export async function collectZpcTables(log: (s: string) => void): Promise<number
       const itemCol = cols.find((c) => /item|product|description|name/i.test(c.label))?.id ?? cols[0]?.id
       if (!itemCol) continue
 
-      const valueCols = cols.filter((c) => c.id !== itemCol)
+      const valueCols = cols.filter((c) => c.id !== itemCol && isPriceColumn(c.label))
 
       for (const row of t.data.rows) {
         // Cells arrive as strings in most tables but occasionally as numbers.
@@ -109,7 +123,8 @@ export async function collectZpcTables(log: (s: string) => void): Promise<number
               valueMin: money.min,
               valueMax: money.max,
               // Column currency wins when the cell itself is unmarked.
-              currency: /zig|usd|\$/i.test(raw) ? money.currency : currency,
+              // Cell currency when stated, otherwise the era default.
+              currency: money.currency ?? currency,
               rawUnit: 'each',
               rawQuantity: 1,
               canonicalUnit: item.canonicalUnit,

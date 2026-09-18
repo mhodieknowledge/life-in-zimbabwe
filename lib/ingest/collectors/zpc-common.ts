@@ -116,7 +116,7 @@ export function parseBand(label: string): { from: number; to: number | null } | 
  * size is authoritative and the fallback conversion factor must NOT also be
  * applied — doing both divides by the weight twice.
  */
-export function parseUnit(cell: string): { unit: string; quantity: number; explicit: boolean } {
+export function parseUnit(cell: string): { unit: string; quantity: number; explicit: boolean; baseUnit: 'kg' | 'l' | 'count' } {
   const t = decodeEntities(cell).trim()
   const qty = t.match(/([\d.]+)\s*(kg|g|l|ml)\b/i)
   const head = t.match(/^([A-Za-z][A-Za-z ]*?)\s*\(/)
@@ -125,8 +125,14 @@ export function parseUnit(cell: string): { unit: string; quantity: number; expli
   if (qty) {
     const n = Number(qty[1])
     const u = qty[2].toLowerCase()
-    const inBase = u === 'g' ? n / 1000 : u === 'ml' ? n / 1000 : n
-    return { unit: unitWord || u, quantity: inBase, explicit: true }
+    const isVolume = u === 'l' || u === 'ml'
+    const inBase = u === 'g' || u === 'ml' ? n / 1000 : n
+    return {
+      unit: unitWord || u,
+      quantity: inBase,
+      explicit: true,
+      baseUnit: isVolume ? 'l' : 'kg',
+    }
   }
-  return { unit: unitWord || 'each', quantity: 1, explicit: false }
+  return { unit: unitWord || 'each', quantity: 1, explicit: false, baseUnit: 'count' }
 }

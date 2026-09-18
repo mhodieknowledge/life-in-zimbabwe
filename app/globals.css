@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+/*
+ * Life in Zim design tokens.
+ * Palette derives from Zimbabwean granite kopjes, msasa woodland in spring
+ * (which flushes red-bronze before green) and verdite, the green stone the
+ * country is named for. See docs/planning/04-design-system.md.
+ */
+@theme {
+  --color-stone-950: #14100c;
+  --color-stone-900: #1d1813;
+  --color-stone-800: #2e271f;
+  --color-stone-700: #4a4036;
+  --color-stone-500: #7a6e60;
+  --color-stone-400: #9a8d7d;
+  --color-stone-300: #b8ab9a;
+  --color-stone-200: #d3c8b9;
+  --color-stone-150: #e4dcd0;
+  --color-stone-100: #efe9df;
+  --color-stone-50:  #f7f3ec;
+
+  --color-msasa-900: #5e220e;
+  --color-msasa-700: #8a3417;
+  --color-msasa-500: #c4521f;
+  --color-msasa-300: #e8a87c;
+  --color-msasa-100: #f7e2d3;
+
+  --color-verdite-900: #123027;
+  --color-verdite-800: #1f4a3d;
+  --color-verdite-600: #2e7a5f;
+  --color-verdite-300: #8fc4ae;
+  --color-verdite-100: #dcefe6;
+
+  --color-gold-700: #8a6215;
+  --color-gold-600: #a8791c;
+  --color-gold-300: #e0be73;
+  --color-gold-100: #f7eed6;
+
+  --color-inkblue-700: #1b3a5c;
+  --color-inkblue-300: #8fb0cc;
+  --color-inkblue-100: #dce8f2;
+
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  --ground: var(--color-stone-100);
+  --surface: var(--color-stone-50);
+  --ink: var(--color-stone-950);
+  --ink-soft: var(--color-stone-700);
+  --ink-mute: var(--color-stone-500);
+  --rule: var(--color-stone-150);
+  --rule-strong: var(--color-stone-300);
+  --accent: var(--color-msasa-700);
+  --accent-soft: var(--color-msasa-100);
+  --good: var(--color-verdite-800);
+  --good-soft: var(--color-verdite-100);
+  --official: var(--color-inkblue-700);
+  --official-soft: var(--color-inkblue-100);
+  --warn: var(--color-gold-700);
+  --warn-soft: var(--color-gold-100);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #14100c;
+    --surface: #1d1813;
+    --ink: #f4efe6;
+    --ink-soft: #c9bdad;
+    --ink-mute: #9a8d7d;
+    --rule: #332b22;
+    --rule-strong: #4a4036;
+    --accent: #e8905c;
+    --accent-soft: #3a1c0e;
+    --good: #7bbfa3;
+    --good-soft: #14302a;
+    --official: #a9c6de;
+    --official-soft: #16283a;
+    --warn: #e0be73;
+    --warn-soft: #33290f;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground: #14100c;
+  --surface: #1d1813;
+  --ink: #f4efe6;
+  --ink-soft: #c9bdad;
+  --ink-mute: #9a8d7d;
+  --rule: #332b22;
+  --rule-strong: #4a4036;
+  --accent: #e8905c;
+  --accent-soft: #3a1c0e;
+  --good: #7bbfa3;
+  --good-soft: #14302a;
+  --official: #a9c6de;
+  --official-soft: #16283a;
+  --warn: #e0be73;
+  --warn-soft: #33290f;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv05" 1, "cv08" 1;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  margin: 0;
+  text-wrap: balance;
+}
+
+/*
+ * Numerals are the brand. Tabular figures everywhere a number appears, so
+ * columns align and digits do not jitter when a scenario re-computes.
+ */
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.figure {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+/* Currency codes and rate-basis labels sit small, spaced and quiet. */
+.unit-label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  color: var(--ink-mute);
+}
+
+/* Hairline rules instead of card borders for tabular data. */
+.rule-t { border-top: 1px solid var(--rule); }
+.rule-b { border-bottom: 1px solid var(--rule); }
+
+a { color: inherit; text-decoration-color: var(--rule-strong); text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: var(--accent); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.75rem 1rem;
+  z-index: 100;
+}
+.skip-link:focus { left: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Mobile: 16px side gutter, never a horizontal page scroll. */
+.wrap {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+.wrap-prose { max-width: 44rem; }
+
+@media (min-width: 768px) {
+  .wrap { padding-inline: 2rem; }
+}

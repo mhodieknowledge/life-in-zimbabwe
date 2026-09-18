@@ -84,12 +84,26 @@ export function parseJsLiteral<T>(literal: string): T | null {
   }
 }
 
-/** Parse a money string like "US$5.00 – US$10.00" or "ZiG 1,347.45". */
-export function parseMoneyRange(text: string): { min: number; max: number; currency: string } | null {
+/**
+ * Parse a money string like "US$5.00 – US$10.00" or "ZiG 1,347.45".
+ *
+ * Currency is only reported when the text says so unambiguously. A bare "$"
+ * is NOT assumed to mean USD: Zimbabwean sources write ZWL as "ZWL$" and
+ * "RTGS$", and guessing USD there silently relabels historical local-currency
+ * prices as hard currency. When ambiguous we return null and let the caller
+ * apply the column or era default.
+ */
+export function parseMoneyRange(
+  text: string,
+): { min: number; max: number; currency: 'USD' | 'ZWG' | 'ZWL' | null } | null {
   const t = decodeEntities(text).replace(/\u00a0/g, ' ').trim()
-  if (!t || /^(n\/?a|-|—)$/i.test(t)) return null
+  if (!t || /^(n\/?a|-|—|–)$/i.test(t)) return null
 
-  const currency = /ZiG|ZWG/i.test(t) ? 'ZWG' : /US\$|USD|\$/i.test(t) ? 'USD' : 'USD'
+  let currency: 'USD' | 'ZWG' | 'ZWL' | null = null
+  if (/\bZ?iG\b|\bZWG\b/i.test(t)) currency = 'ZWG'
+  else if (/\bZWL\b|\bRTGS\b|ZWL\s*\$|RTGS\s*\$/i.test(t)) currency = 'ZWL'
+  else if (/US\s*\$|\bUSD\b/i.test(t)) currency = 'USD'
+
   const nums = [...t.matchAll(/(\d[\d,]*\.?\d*)/g)].map((m) => Number(m[1].replace(/,/g, '')))
   const valid = nums.filter((n) => Number.isFinite(n) && n > 0)
   if (!valid.length) return null

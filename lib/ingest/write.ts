@@ -27,11 +27,20 @@ export type ObservationInput = {
   canonicalUnit?: string
   /** True when rawQuantity is already expressed in the canonical unit. */
   quantityIsCanonical?: boolean
+  /**
+   * Unit the source actually sold in. This wins over the item's stored
+   * canonical unit: an item first seen in a countable table may later be
+   * observed sold by weight, and the observation knows better than the
+   * catalogue entry.
+   */
+  observedUnit?: 'kg' | 'l' | 'count'
   observedAt: string
   sourceId: string
   sourceKind: SourceKind
   volatility: Volatility
   method: Method
+  /** Category domain, used to select the plausibility envelope. */
+  domain?: string | null
   fetchId?: number | null
   note?: string | null
   extraFlags?: QualityFlag[]
@@ -46,9 +55,10 @@ export function writeObservation(o: ObservationInput): WriteResult {
   let normValueMin: number | null = null
   let normValueMax: number | null = null
   let normUnit: string | null = null
-  if (o.canonicalUnit) {
-    const nMin = normalise(o.valueMin, o.rawUnit, rawQuantity, o.canonicalUnit, o.quantityIsCanonical)
-    const nMax = normalise(o.valueMax, o.rawUnit, rawQuantity, o.canonicalUnit, o.quantityIsCanonical)
+  const targetUnit = o.observedUnit ?? o.canonicalUnit
+  if (targetUnit) {
+    const nMin = normalise(o.valueMin, o.rawUnit, rawQuantity, targetUnit, o.quantityIsCanonical)
+    const nMax = normalise(o.valueMax, o.rawUnit, rawQuantity, targetUnit, o.quantityIsCanonical)
     if (nMin && nMax) {
       normValueMin = nMin.value
       normValueMax = nMax.value
@@ -70,6 +80,7 @@ export function writeObservation(o: ObservationInput): WriteResult {
     ...validate({
       valueMin: o.valueMin, valueMax: o.valueMax, currency: o.currency,
       normValueMin, normValueMax, normUnit, observedAt: o.observedAt, usdEquivalentMin,
+      domain: o.domain,
     }),
     ...(o.extraFlags ?? []),
   ]

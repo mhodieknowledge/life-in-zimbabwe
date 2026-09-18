@@ -1,0 +1,364 @@
+/**
+ * Household cost model.
+ *
+ * Builds a monthly cost from category lines. Every line declares what it
+ * rests on — an observation, a published tariff, an official statistic or a
+ * labelled estimate — so the interface can show the user which parts of
+ * their total are solid and which are not.
+ *
+ * Consumption quantities are explicit, stated assumptions. They are shown
+ * to the user and can be overridden. They are never presented as measured
+ * facts about that household.
+ */
+import { db, schema } from '../db'
+import { eq, inArray } from 'drizzle-orm'
+import { getPrice } from './prices'
+import { computeElectricity } from './electricity'
+import { computeVehicleFuel, type VehicleType } from './vehicle'
+import { computeAffordability, type AffordabilityResult } from './affordability'
+import { tryConvert } from '../currency'
+import type { CostLine, HouseholdCost, HouseholdProfile, SourceRef } from './types'
+
+/**
+ * Equivalence scales (methodology C2).
+ * Food scales close to linear because calories are not shared; shared
+ * household costs use the OECD-modified scale.
+ */
+export function shelterEquivalence(adults: number, children: number): number {
+  return 1 + Math.max(0, adults - 1) * 0.5 + children * 0.3
+}
+export function foodEquivalence(adults: number, children: number): number {
+  return adults * 1.0 + children * 0.6
+}
+
+/**
+ * The monthly food basket, expressed as nutritional needs rather than a
+ * fixed shopping list.
+ *
+ * Each entry names candidate item ids in preference order. The engine takes
+ * the first that has a CURRENT price; if none does, the entry is reported as
+ * a gap rather than filled with a historical or invented figure.
+ *
+ * Staples (mealie meal, bread, cooking oil, sugar) are currently unpriced:
+ * we hold thousands of observations for them, but all from the ZWL era
+ * (2019-21), and a 2021 ZWL price converted forward says nothing about what
+ * a loaf costs today. They stay in the basket so the gap is visible and
+ * quantified instead of silently dropped.
+ */
+export type BasketEntry = {
+  key: string
+  label: string
+  candidates: string[]
+  perAdultMonth: number
+  unit: string
+  /** Normalised unit the quantity is expressed in. */
+  priceUnit: 'kg' | 'l' | 'count'
+  group: 'staple' | 'protein' | 'vegetable' | 'fruit'
+}
+
+export const FOOD_BASKET: BasketEntry[] = [
+  { key: 'mealie', label: 'Mealie meal', candidates: ['mealie-meal-refined', 'mealie-meal'], perAdultMonth: 10, unit: 'kg', priceUnit: 'kg', group: 'staple' },
+  { key: 'bread', label: 'Bread', candidates: ['bread-bakers-inn', 'bread-lobels', 'bread-proton'], perAdultMonth: 8, unit: 'loaf', priceUnit: 'count', group: 'staple' },
+  { key: 'oil', label: 'Cooking oil', candidates: ['cooking-oil', 'cooking-oil-2lt'], perAdultMonth: 2, unit: 'l', priceUnit: 'l', group: 'staple' },
+  { key: 'sugar', label: 'Sugar', candidates: ['sugar'], perAdultMonth: 2, unit: 'kg', priceUnit: 'kg', group: 'staple' },
+  { key: 'rice', label: 'Rice', candidates: ['rice-whitelong-grain', 'rice-white', 'thai-rice'], perAdultMonth: 2, unit: 'kg', priceUnit: 'kg', group: 'staple' },
+  { key: 'beans', label: 'Dried beans', candidates: ['beans-dried'], perAdultMonth: 2, unit: 'kg', priceUnit: 'kg', group: 'protein' },
+  { key: 'milk', label: 'Milk', candidates: ['milk', 'fresh-milk'], perAdultMonth: 4, unit: 'l', priceUnit: 'l', group: 'protein' },
+  { key: 'eggs', label: 'Eggs', candidates: ['eggs-30', 'eggs', 'eggs-6'], perAdultMonth: 1, unit: 'tray', priceUnit: 'count', group: 'protein' },
+  { key: 'kapenta', label: 'Kapenta (matemba)', candidates: ['kapenta-matemba'], perAdultMonth: 1, unit: 'kg', priceUnit: 'kg', group: 'protein' },
+  { key: 'potatoes', label: 'Potatoes', candidates: ['medium-potatoes', 'large-potatoes', 'small-potatoes'], perAdultMonth: 6, unit: 'kg', priceUnit: 'kg', group: 'vegetable' },
+  { key: 'tomatoes', label: 'Tomatoes', candidates: ['tomatoes'], perAdultMonth: 4, unit: 'kg', priceUnit: 'kg', group: 'vegetable' },
+  { key: 'onions', label: 'Onions', candidates: ['dried-onion', 'onion-kg'], perAdultMonth: 2, unit: 'kg', priceUnit: 'kg', group: 'vegetable' },
+  { key: 'cabbage', label: 'Cabbage', candidates: ['cabbage'], perAdultMonth: 4, unit: 'head', priceUnit: 'count', group: 'vegetable' },
+  { key: 'greens', label: 'Covo / rape (greens)', candidates: ['covo', 'rape', 'tsunga'], perAdultMonth: 3, unit: 'kg', priceUnit: 'kg', group: 'vegetable' },
+  { key: 'carrots', label: 'Carrots', candidates: ['carrots'], perAdultMonth: 1, unit: 'kg', priceUnit: 'kg', group: 'vegetable' },
+  { key: 'bananas', label: 'Bananas', candidates: ['banana'], perAdultMonth: 2, unit: 'kg', priceUnit: 'kg', group: 'fruit' },
+]
+
+const LIFESTYLE_MULTIPLIER = { lean: 0.8, modest: 1.0, comfortable: 1.35 } as const
+
+/** Rent reference ranges, in USD per month. */
+export const HOUSING_TYPES = {
+  room: { label: 'Single room', bedrooms: 0 },
+  shared: { label: 'Shared house', bedrooms: 1 },
+  'flat-1': { label: 'One-bedroom flat', bedrooms: 1 },
+  'flat-2': { label: 'Two-bedroom flat', bedrooms: 2 },
+  'house-2': { label: 'Two-bedroom house', bedrooms: 2 },
+  'house-3': { label: 'Three-bedroom house', bedrooms: 3 },
+  'house-4': { label: 'Four-bedroom house', bedrooms: 4 },
+} as const
+
+function sourceRef(id: string): SourceRef | null {
+  const s = db.select().from(schema.sources).where(eq(schema.sources.id, id)).get()
+  return s ? { id: s.id, name: s.name, url: s.homepageUrl, kind: s.kind } : null
+}
+
+function categoryMeta(id: string) {
+  const c = db.select().from(schema.categories).where(eq(schema.categories.id, id)).get()
+  return { name: c?.name ?? id, domain: c?.domain ?? 'other', isEssential: c?.isEssential ?? false }
+}
+
+function emptyLine(categoryId: string, warning: string): CostLine {
+  const meta = categoryMeta(categoryId)
+  return {
+    categoryId, categoryName: meta.name, domain: meta.domain, isEssential: meta.isEssential,
+    amount: 0, currency: 'USD', basis: 'estimate', confidence: 0, asOf: null,
+    sources: [], steps: [], assumptions: [], warnings: [warning],
+  }
+}
+
+function foodLine(p: HouseholdProfile, currency: string): CostLine {
+  const meta = categoryMeta('food')
+  const eq = foodEquivalence(p.adults, p.children)
+  const mult = LIFESTYLE_MULTIPLIER[p.lifestyle]
+  const steps: CostLine['steps'] = []
+  const sources = new Map<string, SourceRef>()
+  const warnings: string[] = []
+  const missing: string[] = []
+  let total = 0
+  let priced = 0
+  let confSum = 0
+  let newest: string | null = null
+
+  for (const entry of FOOD_BASKET) {
+    // Current era only: a 2021 ZWL price converted forward is a valid
+    // historical point but tells us nothing about today's shopping.
+    const price = entry.candidates
+      .map((id) => getPrice(id, { currency, basis: p.rateBasis, currentEraOnly: true, unit: entry.priceUnit }))
+      .find((r) => r && r.n > 0)
+
+    if (!price) {
+      missing.push(entry.label)
+      continue
+    }
+
+    const qty = entry.perAdultMonth * eq * mult
+    const cost = qty * price.median
+    total += cost
+    priced++
+    confSum += price.confidence
+    if (!newest || price.observedAt > newest) newest = price.observedAt
+    for (const s of price.sources) sources.set(s.id, s)
+
+    steps.push({
+      label: entry.label,
+      detail: `${qty.toFixed(1)} ${entry.unit} × ${price.median.toFixed(2)} (median of ${price.n})`,
+      value: Number(cost.toFixed(2)),
+      unit: currency,
+    })
+    if (price.thin) warnings.push(`${entry.label}: thin data (${price.n} observation${price.n === 1 ? '' : 's'}).`)
+  }
+
+  if (priced === 0) {
+    return emptyLine('food', 'No current food prices are held for this basket, so a food cost cannot be calculated.')
+  }
+
+  if (missing.length) {
+    warnings.push(
+      `${missing.length} of ${FOOD_BASKET.length} basket items have no current price and are excluded: ${missing.join(', ')}. ` +
+        `We hold historical prices for most of these, but only from the ZWL era before April 2024, which cannot be carried forward to today. ` +
+        `Your real food cost is higher than the figure shown.`,
+    )
+  }
+
+  return {
+    categoryId: 'food', categoryName: meta.name, domain: meta.domain, isEssential: true,
+    amount: Number(total.toFixed(2)), currency, basis: 'observation',
+    confidence: confSum / priced, asOf: newest,
+    sources: [...sources.values()], steps,
+    assumptions: [
+      `Quantities assume ${eq.toFixed(1)} adult-equivalents (each adult counts 1.0, each child 0.6) on a "${p.lifestyle}" basket.`,
+      'These are stated assumptions about typical consumption, not measurements of your household. Adjust them to match what you actually buy.',
+      `Priced from ${priced} of ${FOOD_BASKET.length} basket items.`,
+    ],
+    warnings,
+  }
+}
+
+function electricityLine(p: HouseholdProfile, currency: string): CostLine {
+  const meta = categoryMeta('electricity')
+  const r = computeElectricity(p.electricityKwh)
+  if (r.confidence === 0) return emptyLine('electricity', r.warnings[0] ?? 'No tariff held.')
+
+  let amount = r.value
+  const warnings = [...r.warnings]
+  if (r.currency !== currency) {
+    const c = tryConvert(r.value, r.currency, currency, p.rateBasis, r.asOf ?? new Date().toISOString().slice(0, 10))
+    if (c) amount = c.value
+    else warnings.push(`Could not convert the electricity tariff from ${r.currency} to ${currency} at the ${p.rateBasis} rate.`)
+  }
+
+  return {
+    categoryId: 'electricity', categoryName: meta.name, domain: meta.domain, isEssential: true,
+    amount: Number(amount.toFixed(2)), currency, basis: 'tariff',
+    confidence: r.confidence, asOf: r.asOf, sources: r.sources, steps: r.steps,
+    assumptions: [`Assumes ${p.electricityKwh} kWh a month.`, ...r.assumptions],
+    warnings,
+  }
+}
+
+function transportLine(p: HouseholdProfile, currency: string): CostLine {
+  const meta = categoryMeta('transport')
+
+  if (p.hasVehicle) {
+    const km = p.vehicleKmPerMonth ?? 800
+    const r = computeVehicleFuel(km, (p.vehicleType ?? 'saver') as VehicleType, { currency })
+    if (r.confidence === 0) return emptyLine('transport', r.warnings[0] ?? 'No fuel price held.')
+    return {
+      categoryId: 'transport', categoryName: meta.name, domain: meta.domain, isEssential: true,
+      amount: r.value, currency: r.currency, basis: 'observation',
+      confidence: r.confidence, asOf: r.asOf, sources: r.sources, steps: r.steps,
+      assumptions: [
+        p.vehicleKmPerMonth ? `Driving ${km} km a month as you entered.` : `Assumes ${km} km a month.`,
+        ...r.assumptions,
+      ],
+      warnings: [
+        ...r.warnings,
+        'Fuel only. Maintenance, insurance, licensing and tolls are excluded because we do not hold reliable data for them.',
+      ],
+    }
+  }
+
+  // Public transport: we do not hold fare observations, so this is an
+  // explicit, labelled gap rather than a guess.
+  return emptyLine(
+    'transport',
+    'Kombi and bus fares are not currently held as data. Public transport cost is not included in this total. Contributing your local fare would help close this gap.',
+  )
+}
+
+function housingLine(p: HouseholdProfile, currency: string): CostLine {
+  const meta = categoryMeta('housing')
+  if (p.tenure === 'family') {
+    return {
+      categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
+      amount: 0, currency, basis: 'estimate', confidence: 1, asOf: null, sources: [],
+      steps: [{ label: 'Housing', detail: 'Living with family — no rent paid', value: 0, unit: currency }],
+      assumptions: ['You indicated you live with family and pay no rent.'], warnings: [],
+    }
+  }
+
+  // Rental listings cannot be collected (propertybook disallows /residential/;
+  // other portals return 403), so rent comes from community contributions
+  // and labelled estimates only. See docs/planning/00-research-findings.md §6.
+  const est = db
+    .select()
+    .from(schema.estimates)
+    .where(inArray(schema.estimates.categoryId, ['housing']))
+    .all()
+    .filter((e) => e.itemId === `rent-${p.housingType}` && (e.locationId === p.locationId || e.locationId == null))
+    .sort((a, b) => (a.locationId === p.locationId ? -1 : 1))[0]
+
+  if (!est) {
+    return emptyLine(
+      'housing',
+      `No rent data is held for a ${HOUSING_TYPES[p.housingType].label.toLowerCase()} here. Rental listings cannot be collected legitimately, so rent relies on community contributions — and we have none for this combination yet. Housing is excluded from this total, which therefore understates your real cost substantially.`,
+    )
+  }
+
+  const mid = (est.valueMin + est.valueMax) / 2
+  let amount = mid
+  const warnings: string[] = []
+  if (est.currency !== currency) {
+    const c = tryConvert(mid, est.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+    if (c) amount = c.value
+    else warnings.push(`Could not convert rent from ${est.currency} to ${currency}.`)
+  }
+
+  const ref = sourceRef(est.author === 'community' ? 'community' : 'editorial')
+  return {
+    categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
+    amount: Number(amount.toFixed(2)), currency,
+    basis: est.author === 'community' ? 'community' : 'estimate',
+    confidence: est.confidence, asOf: est.validFrom, sources: ref ? [ref] : [],
+    steps: [{ label: 'Rent', detail: `${HOUSING_TYPES[p.housingType].label}, range ${est.valueMin}–${est.valueMax} ${est.currency}`, value: Number(amount.toFixed(2)), unit: currency }],
+    assumptions: [est.basisNote],
+    warnings: [
+      ...warnings,
+      'Rent is the least certain figure on this page. We cannot collect rental listings, so this rests on a reference range rather than observed prices.',
+    ],
+  }
+}
+
+function communicationsLine(p: HouseholdProfile, currency: string): CostLine {
+  const meta = categoryMeta('communications')
+  const mobile = p.mobileSpendMonthly ?? 0
+  if (mobile <= 0 && (p.internetPackage ?? 'none') === 'none') {
+    return { ...emptyLine('communications', 'No communications spend entered.'), confidence: 1, warnings: [] }
+  }
+  const steps: CostLine['steps'] = []
+  if (mobile > 0) steps.push({ label: 'Mobile', detail: 'Entered by you', value: mobile, unit: currency })
+
+  return {
+    categoryId: 'communications', categoryName: meta.name, domain: meta.domain, isEssential: true,
+    amount: Number(mobile.toFixed(2)), currency, basis: 'estimate', confidence: mobile > 0 ? 0.9 : 0,
+    asOf: null, sources: [], steps,
+    assumptions: ['Mobile spend is as you entered it.'],
+    warnings: (p.internetPackage ?? 'none') !== 'none'
+      ? ['Fixed internet package prices are held as historical data only and were not included in this total.']
+      : [],
+  }
+}
+
+export function computeHouseholdCost(p: HouseholdProfile, currency = 'USD'): HouseholdCost {
+  const lines: CostLine[] = [
+    housingLine(p, currency),
+    foodLine(p, currency),
+    electricityLine(p, currency),
+    transportLine(p, currency),
+    communicationsLine(p, currency),
+  ]
+
+  const totalEssential = lines.filter((l) => l.isEssential).reduce((a, l) => a + l.amount, 0)
+  const totalDiscretionary = lines.filter((l) => !l.isEssential).reduce((a, l) => a + l.amount, 0)
+  const contributing = lines.filter((l) => l.amount > 0)
+  const confidence = contributing.length
+    ? contributing.reduce((a, l) => a + l.confidence * l.amount, 0) / contributing.reduce((a, l) => a + l.amount, 0)
+    : 0
+
+  const dates = lines.map((l) => l.asOf).filter((d): d is string => !!d).sort()
+  const gaps = lines.filter((l) => l.amount === 0 && l.warnings.length)
+
+  return {
+    lines,
+    totalEssential: Number(totalEssential.toFixed(2)),
+    totalDiscretionary: Number(totalDiscretionary.toFixed(2)),
+    total: Number((totalEssential + totalDiscretionary).toFixed(2)),
+    currency,
+    basis: p.rateBasis,
+    confidence: Number(confidence.toFixed(4)),
+    asOf: dates.length ? dates[dates.length - 1] : null,
+    assumptions: lines.flatMap((l) => l.assumptions),
+    warnings: [
+      ...lines.flatMap((l) => l.warnings),
+      ...(gaps.length
+        ? [`${gaps.length} cost area${gaps.length === 1 ? '' : 's'} could not be calculated and ${gaps.length === 1 ? 'is' : 'are'} missing from this total. Your real cost is higher.`]
+        : []),
+    ],
+  }
+}
+
+export function computeHouseholdAffordability(p: HouseholdProfile, currency = 'USD'): {
+  cost: HouseholdCost
+  affordability: AffordabilityResult
+} {
+  const cost = computeHouseholdCost(p, currency)
+
+  let income = p.incomeMonthly
+  if (p.incomeCurrency !== currency) {
+    const c = tryConvert(income, p.incomeCurrency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+    income = c?.value ?? income
+  }
+
+  const affordability = computeAffordability({
+    netIncome: income,
+    currency,
+    basis: p.rateBasis,
+    essentialCost: cost.totalEssential,
+    discretionaryCost: cost.totalDiscretionary,
+    adults: p.adults,
+    children: p.children,
+  })
+
+  return { cost, affordability }
+}

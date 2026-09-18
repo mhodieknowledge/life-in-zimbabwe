@@ -5,13 +5,14 @@
  * the rows belong to, and how to read the table. Adding a domain is a data
  * change here, not new parsing code.
  */
-import { db, schema } from '../../db'
 import { fetchJson } from '../fetcher'
 import { parsePriceCards, parseUnit, type PriceTable } from './zpc-common'
 import { parseMoneyRange } from '../parse-html'
 import { resolveItem } from '../items'
 import { writeObservation } from '../write'
 import type { Volatility } from '../../quality'
+import { db, schema as dbSchema } from '../../db'
+import { eq } from 'drizzle-orm'
 
 type WpPage = { id: number; modified: string; content: { rendered: string }; title: { rendered: string } }
 
@@ -54,6 +55,46 @@ export const PRICE_TARGETS: PriceTarget[] = [
     pageId: 9518, label: 'Alcoholic drinks', categoryId: 'alcohol', volatility: 'medium',
     preferCurrency: /USD/i,
   },
+
+  // Statutory fees and charges. These are gazetted, change rarely, and are
+  // a real recurring household cost that a groceries-only view misses
+  // entirely — licences, tolls, certificates and fines.
+  {
+    pageId: 10696, label: 'ZINARA toll fees', categoryId: 'transport', volatility: 'static',
+    retailerId: 'zinara', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 19593, label: 'Vehicle licence fees', categoryId: 'vehicle-costs', volatility: 'static',
+    retailerId: 'zinara', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 17121, label: 'CVR vehicle registration fees', categoryId: 'vehicle-costs', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 10972, label: 'VID inspection fees', categoryId: 'vehicle-costs', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /Fee/i,
+  },
+  {
+    pageId: 6341, label: 'Passport & certificate fees', categoryId: 'government-fees', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 19532, label: 'National ID fees', categoryId: 'government-fees', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 11445, label: 'ZBC licence fees', categoryId: 'government-fees', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /Current/i,
+  },
+  {
+    pageId: 18797, label: 'Traffic fines', categoryId: 'government-fees', volatility: 'static',
+    retailerId: 'gov', preferCurrency: /USD/i,
+  },
+  {
+    pageId: 8965, label: 'Econet bundles', categoryId: 'mobile', volatility: 'low',
+    retailerId: 'econet', preferCurrency: /Price/i,
+  },
 ]
 
 /** True when a cell is a date label rather than a product name. */
@@ -94,6 +135,15 @@ function pickPriceColumn(t: PriceTable, prefer?: RegExp): { col: number; currenc
     return null
   }
   return { col: best, currency }
+}
+
+const domainCache = new Map<string, string | null>()
+function domainFor(categoryId: string): string | null {
+  if (!domainCache.has(categoryId)) {
+    const c = db.select().from(dbSchema.categories).where(eq(dbSchema.categories.id, categoryId)).get()
+    domainCache.set(categoryId, c?.domain ?? null)
+  }
+  return domainCache.get(categoryId) ?? null
 }
 
 export async function collectPriceTarget(target: PriceTarget, log: (s: string) => void): Promise<number> {
@@ -138,7 +188,9 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
         if (!money) continue
 
         const unitCell = target.unitCol != null ? row[target.unitCol] ?? '' : ''
-        const { unit, quantity, explicit } = unitCell ? parseUnit(unitCell) : { unit: 'each', quantity: 1, explicit: false }
+        const { unit, quantity, explicit, baseUnit } = unitCell
+          ? parseUnit(unitCell)
+          : { unit: 'each', quantity: 1, explicit: false, baseUnit: 'count' as const }
 
         try {
           const item = resolveItem(rawName, target.categoryId, unit)
@@ -149,16 +201,18 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
             locationId: target.locationId ?? null,
             valueMin: money.min,
             valueMax: money.max,
-            currency: money.currency || price.currency,
+            currency: money.currency ?? price.currency,
             rawUnit: unit,
             rawQuantity: quantity,
             canonicalUnit: item.canonicalUnit,
             quantityIsCanonical: explicit,
+            observedUnit: baseUnit,
             observedAt,
             sourceId: 'zimpricecheck',
             sourceKind: 'aggregator',
             volatility: target.volatility,
             method: 'scrape',
+            domain: domainFor(target.categoryId),
             fetchId: res.fetchId,
             note: unitCell ? `Sold by ${unitCell}` : null,
           })
