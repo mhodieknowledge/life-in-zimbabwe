@@ -1,7 +1,10 @@
 node_modules/
 .next/
-out/
-build/
+# Anchor build-output ignores to the repo root: a bare `build/` also matches
+# app/(site)/build, which silently excluded a real page from git and from
+# Tailwind's source scanner (it respects .gitignore).
+/out/
+/build/
 *.tsbuildinfo
 next-env.d.ts
 .env

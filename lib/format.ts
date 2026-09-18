@@ -51,3 +51,12 @@ export function confidenceLabel(c: number): { label: string; dots: 1 | 2 | 3 } {
   if (c >= 0.4) return { label: 'Moderate confidence', dots: 2 }
   return { label: 'Low confidence', dots: 1 }
 }
+
+/** Truncate on a word boundary so descriptions never end mid-word. */
+export function truncate(s: string | null | undefined, max: number): string | undefined {
+  if (!s) return undefined
+  if (s.length <= max) return s
+  const cut = s.slice(0, max)
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[,;:.\s]+$/, '')}…`
+}
