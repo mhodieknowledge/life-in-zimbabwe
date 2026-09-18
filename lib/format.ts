@@ -60,3 +60,18 @@ export function truncate(s: string | null | undefined, max: number): string | un
   const lastSpace = cut.lastIndexOf(' ')
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[,;:.\s]+$/, '')}…`
 }
+
+/** Readable unit names. "per l" reads badly; "per litre" does not. */
+const UNIT_NAMES: Record<string, string> = {
+  l: 'litre',
+  kg: 'kg',
+  count: 'each',
+  kwh: 'unit (kWh)',
+  gb: 'GB',
+  month: 'month',
+}
+
+export function unitName(unit: string | null | undefined): string {
+  if (!unit) return 'unit'
+  return UNIT_NAMES[unit] ?? unit
+}

@@ -33,6 +33,15 @@ export type PriceTarget = {
   unitCol?: number
   /** Preferred currency column header pattern. */
   preferCurrency?: RegExp
+  /** Unit these prices are quoted per, when the table does not say. */
+  unitPer?: 'kg' | 'l' | 'count'
+  /**
+   * For tables describing ONE product whose rows are price variants rather
+   * than different products — the LP gas table lists "ZERA maximum price"
+   * and "black market price" for the same commodity. Without this, the
+   * price-type label becomes the item name.
+   */
+  singleItem?: string
 }
 
 export const PRICE_TARGETS: PriceTarget[] = [
@@ -45,11 +54,11 @@ export const PRICE_TARGETS: PriceTarget[] = [
     // The page also carries a `fuel_history` card, collected separately as a
     // time series so its date column is not mistaken for product names.
     pageId: 5321, label: 'Fuel prices', categoryId: 'fuel', volatility: 'medium',
-    matchCardKey: /^fuel$/, preferCurrency: /USD/i,
+    matchCardKey: /^fuel$/, preferCurrency: /USD/i, unitPer: 'l',
   },
   {
     pageId: 18785, label: 'LP gas prices', categoryId: 'gas', volatility: 'medium',
-    preferCurrency: /USD/i,
+    preferCurrency: /USD/i, unitPer: 'kg', singleItem: 'LP Gas',
   },
   {
     pageId: 9518, label: 'Alcoholic drinks', categoryId: 'alcohol', volatility: 'medium',
@@ -188,12 +197,15 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
         if (!money) continue
 
         const unitCell = target.unitCol != null ? row[target.unitCol] ?? '' : ''
-        const { unit, quantity, explicit, baseUnit } = unitCell
+        const parsedUnit = unitCell
           ? parseUnit(unitCell)
           : { unit: 'each', quantity: 1, explicit: false, baseUnit: 'count' as const }
+        const { quantity, explicit } = parsedUnit
+        const unit = target.unitPer && !unitCell ? target.unitPer : parsedUnit.unit
+        const baseUnit = target.unitPer ?? parsedUnit.baseUnit
 
         try {
-          const item = resolveItem(rawName, target.categoryId, unit)
+          const item = resolveItem(target.singleItem ?? rawName, target.categoryId, unit)
           const r = writeObservation({
             itemId: item.id,
             categoryId: target.categoryId,
@@ -205,7 +217,7 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
             rawUnit: unit,
             rawQuantity: quantity,
             canonicalUnit: item.canonicalUnit,
-            quantityIsCanonical: explicit,
+            quantityIsCanonical: explicit || (target.unitPer != null && !unitCell),
             observedUnit: baseUnit,
             observedAt,
             sourceId: 'zimpricecheck',
@@ -214,7 +226,11 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
             method: 'scrape',
             domain: domainFor(target.categoryId),
             fetchId: res.fetchId,
-            note: unitCell ? `Sold by ${unitCell}` : null,
+            note: target.singleItem
+              ? rawName
+              : unitCell
+                ? `Sold by ${unitCell}`
+                : null,
           })
           if (r.written) written++
           else skipped++

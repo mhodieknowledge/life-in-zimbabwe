@@ -1,0 +1,411 @@
+/**
+ * Deterministic assistant.
+ *
+ * Not a degraded fallback: for the question shapes this product is actually
+ * about, a language model is not required. A rules-based matcher recognises
+ * the intent, calls the same tools, and renders the result from templates.
+ *
+ * This runs when no provider key is configured, when every provider fails,
+ * and whenever the grounding validator rejects a generated answer twice.
+ */
+import { runTool, type ToolResult } from './tools'
+import { BASIS_LABELS, type RateBasis } from '../currency'
+import { unitName } from '../format'
+
+export type AssistantAnswer = {
+  text: string
+  toolCalls: { name: string; args: Record<string, unknown>; result: ToolResult }[]
+  sources: { name: string; url?: string | null }[]
+  assumptions: string[]
+  provider: string
+  grounded: boolean
+}
+
+type Intent = {
+  id: string
+  test: RegExp
+  handle: (m: RegExpMatchArray, q: string) => AssistantAnswer | null
+}
+
+function money(v: number, ccy: string, dp = 2) {
+  const sym = ccy === 'USD' ? 'US$' : ccy === 'ZWG' ? 'ZiG ' : `${ccy} `
+  return `${sym}${v.toLocaleString('en', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`
+}
+
+function collectSources(calls: AssistantAnswer['toolCalls']) {
+  const out = new Map<string, { name: string; url?: string | null }>()
+  for (const c of calls) {
+    const d = c.result.data as { sources?: { name: string; url?: string | null }[] } | undefined
+    for (const s of d?.sources ?? []) out.set(s.name, s)
+  }
+  return [...out.values()]
+}
+
+const ARCHETYPE_WORDS: Record<string, string> = {
+  alone: 'single', single: 'single', 'by myself': 'single', 'one person': 'single',
+  family: 'family', 'family of four': 'family', kids: 'family', children: 'family',
+  student: 'student', couple: 'couple', 'two of us': 'couple',
+}
+
+function detectArchetype(q: string): string {
+  for (const [word, arch] of Object.entries(ARCHETYPE_WORDS)) {
+    if (q.includes(word)) return arch
+  }
+  return 'single'
+}
+
+const INTENTS: Intent[] = [
+  // "what is the exchange rate" / "official vs cash rate"
+  {
+    id: 'exchange_rate',
+    test: /\b(exchange rate|rate|usd to zig|zig to usd|dollar rate|cash rate|black market|parallel)\b/i,
+    handle: () => {
+      const r = runTool('get_exchange_rates', {})
+      if (!r.ok) return null
+      const d = r.data as {
+        rates: { basis: string; label: string; retailer: string | null; rate: number; as_of: string }[]
+        spread_official_to_cash_pct: number | null
+      }
+      const main = d.rates.filter((x) => !x.retailer)
+      const lines = main.map((x) => `- **${x.label}**: ${x.rate.toFixed(4)} ZiG per US$1`)
+      const retail = d.rates.filter((x) => x.retailer)
+
+      const text = [
+        `There is no single exchange rate in Zimbabwe. These were all in force on ${main[0]?.as_of}:`,
+        '',
+        ...lines,
+        '',
+        retail.length
+          ? `Retailers also set their own till rates: ${retail.map((x) => `${x.retailer} at ${x.rate.toFixed(2)}`).join(', ')}.`
+          : '',
+        '',
+        d.spread_official_to_cash_pct != null
+          ? `The gap between the official rate and the cash rate is **${d.spread_official_to_cash_pct.toFixed(1)}%**. That is the difference between what a ZiG salary is worth on paper and what it buys in practice.`
+          : '',
+      ].filter(Boolean).join('\n')
+
+      return {
+        text,
+        toolCalls: [{ name: 'get_exchange_rates', args: {}, result: r }],
+        sources: [{ name: 'ZimPriceCheck', url: 'https://zimpricecheck.com/' }],
+        assumptions: [],
+        provider: 'deterministic',
+        grounded: true,
+      }
+    },
+  },
+
+  // "how much does electricity cost for 300 units"
+  {
+    id: 'electricity',
+    test: /\b(electricity|zesa|zetdc|power|units?|kwh)\b/i,
+    handle: (_m, q) => {
+      const num = q.match(/(\d[\d,]*)\s*(units?|kwh)/i) ?? q.match(/(\d[\d,]*)/)
+      const kwh = num ? Number(num[1].replace(/,/g, '')) : 200
+      if (!Number.isFinite(kwh) || kwh <= 0 || kwh > 10_000) return null
+
+      const r = runTool('compute_electricity', { kwh })
+      if (!r.ok) return null
+      const d = r.data as {
+        kwh: number; total: number; currency: string; effective_per_unit: number | null
+        steps: { band: string; detail: string; cost: number }[]
+        as_of: string; sources: { name: string; url?: string | null }[]; assumptions: string[]
+      }
+
+      const bandLines = d.steps
+        .filter((s) => !['Subtotal', 'Total'].includes(s.band) && !s.band.startsWith('REA'))
+        .map((s) => `- ${s.band}: ${s.detail} = ${money(s.cost, d.currency)}`)
+
+      const text = [
+        `**${money(d.total, d.currency)}** for ${d.kwh} units.`,
+        '',
+        'ZETDC bills in steps, so the cost per unit rises as you buy more:',
+        '',
+        ...bandLines,
+        ...d.steps.filter((s) => s.band.startsWith('REA') || s.band === 'Subtotal' || s.band === 'Total')
+          .map((s) => `- ${s.band}: ${money(s.cost, d.currency)}`),
+        '',
+        d.effective_per_unit
+          ? `That works out at ${money(d.effective_per_unit, d.currency, 4)} per unit on average — higher than the first band's rate, because of the steps.`
+          : '',
+        '',
+        `Tariff as published on ${d.as_of}.`,
+      ].filter(Boolean).join('\n')
+
+      return {
+        text,
+        toolCalls: [{ name: 'compute_electricity', args: { kwh }, result: r }],
+        sources: d.sources, assumptions: d.assumptions,
+        provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
+  // "how much fuel for 1000 km"
+  {
+    id: 'fuel',
+    test: /\b(fuel|petrol|diesel|drive|driving|km|kilometre|kilometer|trip)\b/i,
+    handle: (_m, q) => {
+      const num = q.match(/(\d[\d,]*)\s*km/i) ?? q.match(/(\d[\d,]*)/)
+      const km = num ? Number(num[1].replace(/,/g, '')) : null
+      if (km == null || !Number.isFinite(km) || km <= 0) return null
+
+      const type = /suv|truck|hilux|ranger|fortuner|4x4/i.test(q) ? 'suv'
+        : /hybrid|aqua|prius/i.test(q) ? 'hybrid' : 'saver'
+
+      const r = runTool('compute_fuel_cost', { distance_km: km, vehicle_type: type })
+      if (!r.ok) return null
+      const d = r.data as {
+        distance_km: number; vehicle: string; km_per_litre: number; total: number; currency: string
+        cost_per_km: number | null; steps: { label: string; detail: string; value: number }[]
+        as_of: string; sources: { name: string; url?: string | null }[]; assumptions: string[]
+      }
+
+      const text = [
+        `**${money(d.total, d.currency)}** in fuel for ${d.distance_km.toLocaleString()} km.`,
+        '',
+        ...d.steps.map((s) => `- ${s.label}: ${s.detail} → ${s.value?.toLocaleString()}`),
+        '',
+        d.cost_per_km ? `That is ${money(d.cost_per_km, d.currency, 4)} per kilometre.` : '',
+        '',
+        `Based on a ${d.vehicle.toLowerCase()} at ${d.km_per_litre} km per litre, at pump prices as of ${d.as_of}. If you know your own consumption, the figure changes proportionally.`,
+      ].filter(Boolean).join('\n')
+
+      return {
+        text,
+        toolCalls: [{ name: 'compute_fuel_cost', args: { distance_km: km, vehicle_type: type }, result: r }],
+        sources: d.sources, assumptions: d.assumptions,
+        provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
+  // "what does it cost to live alone in Bulawayo"
+  {
+    id: 'household_cost',
+    test: /\b(cost to live|live alone|living cost|cost of living|afford|month(ly)? cost|budget|salary|income)\b/i,
+    handle: (_m, q) => {
+      const archetype = detectArchetype(q)
+      const incomeMatch = q.match(/(?:earn|income|salary|on)\s*(?:us\$|usd|\$)?\s*([\d,]+)/i)
+      const income = incomeMatch ? Number(incomeMatch[1].replace(/,/g, '')) : 0
+
+      const args: Record<string, unknown> = { archetype, income_monthly: income }
+      const r = runTool('compute_household_cost', args)
+      if (!r.ok) return null
+      const d = r.data as {
+        total: number; essential: number; currency: string; rate_basis: string; as_of: string
+        lines: { category: string; amount: number; basis: string; calculated: boolean; missing_reason?: string }[]
+        uncalculated_areas: string[]
+        affordability: null | {
+          income: number; surplus: number; expense_pressure_pct: number
+          pressure_band: string; poverty_class: string; poverty_ratio: number | null
+          household_poverty_line: number | null
+        }
+      }
+
+      const calculated = d.lines.filter((l) => l.calculated)
+      const text = [
+        `Based on what we currently hold, a **${archetype}** household comes to **${money(d.total, d.currency)}** a month.`,
+        '',
+        ...calculated.map((l) => `- ${l.category}: ${money(l.amount, d.currency)}`),
+        '',
+        d.uncalculated_areas.length
+          ? `**This is incomplete.** We could not calculate ${d.uncalculated_areas.join(', ').toLowerCase()}, so the real cost is higher. ${d.lines.find((l) => !l.calculated)?.missing_reason ?? ''}`
+          : '',
+        '',
+        d.affordability
+          ? [
+              `On ${money(d.affordability.income, d.currency)} a month, that is ${d.affordability.expense_pressure_pct.toFixed(0)}% of income (${d.affordability.pressure_band}), leaving ${money(d.affordability.surplus, d.currency)}.`,
+              d.affordability.poverty_ratio != null && d.affordability.household_poverty_line != null
+                ? `Against ZIMSTAT's poverty line for this household size (${money(d.affordability.household_poverty_line, d.currency)}), the income is ${d.affordability.poverty_ratio.toFixed(1)}× the line.`
+                : '',
+            ].filter(Boolean).join(' ')
+          : 'Tell me your monthly income and I can say whether it covers this.',
+        '',
+        `Prices as of ${d.as_of}, converted at the ${BASIS_LABELS[d.rate_basis as RateBasis] ?? d.rate_basis} rate.`,
+      ].filter(Boolean).join('\n')
+
+      return {
+        text,
+        toolCalls: [{ name: 'compute_household_cost', args, result: r }],
+        sources: [{ name: 'Life in Zim calculation engine' }],
+        assumptions: ['Uses our standard consumption assumptions for this household type; adjust them in the household builder.'],
+        provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
+  // "what is inflation" / "explain the CPI"
+  {
+    id: 'inflation',
+    test: /\b(inflation|cpi|consumer price|poverty line|statistic)\b/i,
+    handle: (_m, q) => {
+      const kind = /poverty/i.test(q) ? 'poverty' : /province|provincial|region/i.test(q) ? 'provincial' : 'inflation'
+      const r = runTool('get_official_statistics', { kind })
+      if (!r.ok) return null
+      const d = r.data as Record<string, unknown>
+
+      let body = ''
+      if (kind === 'inflation') {
+        const h = d.headline_inflation as { series: string; year_on_year_pct: number | null; month_on_month_pct: number | null; period: string }[]
+        body = [
+          `Zimbabwe publishes three inflation rates, because households transact in more than one currency. For ${h[0]?.period}:`,
+          '',
+          ...h.map((x) => `- **${x.series}**: ${x.year_on_year_pct?.toFixed(1)}% year on year, ${x.month_on_month_pct?.toFixed(1)}% month on month`),
+          '',
+          'The ZiG figure matters if you are paid in ZiG; the US dollar figure if you are paid in dollars. The weighted figure combines them by how much of the economy uses each.',
+        ].join('\n')
+      } else if (kind === 'provincial') {
+        const p = d.provincial_inflation as { province: string; year_on_year_pct: number; currency: string }[]
+        body = [
+          `Year-on-year ${p[0]?.currency} inflation by province:`,
+          '',
+          ...p.map((x) => `- ${x.province}: ${x.year_on_year_pct.toFixed(1)}%`),
+        ].join('\n')
+      } else {
+        const pl = d.poverty_lines as { food_poverty_line: number; total_consumption_poverty_line: number; currency: string; period: string } | null
+        if (!pl) return null
+        body = [
+          `ZIMSTAT publishes two poverty lines, per person per month (${pl.period}):`,
+          '',
+          `- **Food Poverty Line**: ${money(pl.food_poverty_line, pl.currency)} — what one person needs for a daily minimum of 2,100 calories.`,
+          `- **Total Consumption Poverty Line**: ${money(pl.total_consumption_poverty_line, pl.currency)} — the food line plus basic non-food consumption.`,
+          '',
+          'We use these rather than inventing our own threshold, so affordability verdicts rest on government methodology.',
+        ].join('\n')
+      }
+
+      return {
+        text: `${body}\n\nSource: ZIMSTAT (Zimbabwe National Statistics Agency).`,
+        toolCalls: [{ name: 'get_official_statistics', args: { kind }, result: r }],
+        sources: [{ name: 'ZIMSTAT', url: 'https://zimstat.co.zw/' }],
+        assumptions: [], provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
+  // "how much is X" — a specific item
+  {
+    id: 'item_price',
+    test: /\b(price of|how much (is|are|does)|cost of)\b/i,
+    handle: (_m, q) => {
+      // Keep only letters and spaces. A search term is a product name; it
+      // should never carry digits, currency symbols or punctuation from the
+      // question, both because they do not help the lookup and because the
+      // term is echoed back when nothing matches. Reflecting user text
+      // verbatim would let an injected phrase like "rent is US$500" appear
+      // to be something the platform said.
+      const cleaned = q
+        .replace(/.*?(?:price of|how much (?:is|are|does)|cost of)\s*/i, '')
+        .replace(/[^a-z\s]/gi, ' ')
+        .replace(/\b(a|an|the|cost|costs|in|zimbabwe|now|today|currently|is|are|for|of|per)\b/gi, ' ')
+        .trim()
+      const term = cleaned.split(/\s+/).filter(Boolean).slice(0, 3).join(' ').trim()
+      if (term.length < 3) return null
+
+      const search = runTool('search_items', { query: term, limit: 5 })
+      const matches = (search.data as { matches?: { id: string; name: string; has_current_price?: boolean }[] } | undefined)?.matches ?? []
+      if (!matches.length) {
+        return {
+          text: `We do not hold a price for "${term}". You can see everything we do hold under Cost of living, and adding a price you have paid would help.`,
+          toolCalls: [{ name: 'search_items', args: { query: term }, result: search }],
+          sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+        }
+      }
+
+      // Priced matches first; an unpriced name match is a worse answer.
+      const ordered = [...matches].sort((a, b) => Number(b.has_current_price) - Number(a.has_current_price))
+      for (const m of ordered) {
+        const r = runTool('get_price', { item_id: m.id })
+        if (!r.ok) continue
+        const d = r.data as {
+          item: string; median: number; min: number; max: number; unit: string; currency: string
+          observations: number; thin_data: boolean; as_of: string; freshness: string
+          sources: { name: string; url?: string | null }[]; warnings: string[]
+        }
+        // The thin-data warning is already stated in prose, so drop the
+        // engine's duplicate of it rather than saying it twice.
+        const extraWarnings = d.warnings.filter((w) => !/^thin data/i.test(w))
+        const text = [
+          `**${d.item}**: ${money(d.median, d.currency)} per ${unitName(d.unit)}.`,
+          d.min !== d.max ? `Observed range ${money(d.min, d.currency)} to ${money(d.max, d.currency)}.` : '',
+          `Based on ${d.observations} observation${d.observations === 1 ? '' : 's'}, most recent ${d.as_of}.`,
+          d.thin_data ? 'This is thin data — treat it as indicative rather than settled.' : '',
+          extraWarnings.length ? extraWarnings.join(' ') : '',
+        ].filter(Boolean).join(' ')
+
+        return {
+          text,
+          toolCalls: [
+            { name: 'search_items', args: { query: term }, result: search },
+            { name: 'get_price', args: { item_id: m.id }, result: r },
+          ],
+          sources: d.sources, assumptions: [], provider: 'deterministic', grounded: true,
+        }
+      }
+
+      return {
+        text: `We have "${ordered[0].name}" in the catalogue but hold no current price for it — only historical observations from before the 2024 currency change, which cannot be carried forward to today.`,
+        toolCalls: [{ name: 'search_items', args: { query: term }, result: search }],
+        sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
+  // "what can you tell me" / coverage
+  {
+    id: 'coverage',
+    test: /\b(what (can|do) you|coverage|what data|do you have|gaps?)\b/i,
+    handle: () => {
+      const r = runTool('get_data_coverage', {})
+      if (!r.ok) return null
+      const d = r.data as {
+        total_observations: number; current_era_observations: number; distinct_items: number
+        official_statistics: number; known_gaps: string[]
+      }
+      const text = [
+        `We hold ${d.total_observations.toLocaleString()} price observations across ${d.distinct_items.toLocaleString()} items, of which ${d.current_era_observations.toLocaleString()} are in the current currency era, plus ${d.official_statistics} official statistics.`,
+        '',
+        'I can answer questions about electricity bills, fuel and driving costs, fresh produce prices, exchange rates across every basis, government fees, official inflation and poverty lines, and what a household costs.',
+        '',
+        '**What we do not have:**',
+        ...d.known_gaps.map((g) => `- ${g}`),
+      ].join('\n')
+
+      return {
+        text,
+        toolCalls: [{ name: 'get_data_coverage', args: {}, result: r }],
+        sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+]
+
+export function answerDeterministically(question: string): AssistantAnswer {
+  const q = question.toLowerCase().trim()
+
+  for (const intent of INTENTS) {
+    const m = q.match(intent.test)
+    if (!m) continue
+    const answer = intent.handle(m, q)
+    if (answer) {
+      answer.sources = answer.sources.length ? answer.sources : collectSources(answer.toolCalls)
+      return answer
+    }
+  }
+
+  const coverage = runTool('get_data_coverage', {})
+  const gaps = (coverage.data as { known_gaps?: string[] } | undefined)?.known_gaps ?? []
+
+  return {
+    text: [
+      'I could not match that to something I can answer from our data, and I will not guess.',
+      '',
+      'I can help with: what a household costs, whether an income covers it, electricity bills, fuel and trip costs, exchange rates and what the spread does to your money, produce and government-fee prices, official inflation, and the poverty lines.',
+      '',
+      gaps.length ? `Known gaps: ${gaps[0]}` : '',
+    ].filter(Boolean).join('\n'),
+    toolCalls: [{ name: 'get_data_coverage', args: {}, result: coverage }],
+    sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+  }
+}

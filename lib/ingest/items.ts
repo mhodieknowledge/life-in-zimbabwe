@@ -24,6 +24,8 @@ export function slugify(s: string): string {
 /** Strip packaging noise so "Bath soap Geisha 225g" and "Geisha bath soap" converge. */
 export function canonicalise(raw: string): string {
   return raw
+    // Source tables wrap cell text, so names arrive with embedded newlines.
+    .replace(/\s+/g, ' ')
     .replace(/\b\d+(\.\d+)?\s*(kg|g|ml|l|litres?|units?|pack|packet|ea)\b/gi, '')
     .replace(/[()]/g, ' ')
     .replace(/\s{2,}/g, ' ')

@@ -26,6 +26,22 @@ type TableData = {
 const INDEX_URL = 'https://zimpricecheck.com/wp-json/wp/v2/zpc_table?per_page=100&_fields=id,title,modified&orderby=id&order=asc'
 
 /** Map a table title to one of our categories. Unmapped tables are skipped. */
+/**
+ * Some tables mix domains: the "Family Basket" series lists rent and
+ * transport alongside groceries. Row-level names therefore override the
+ * table-level category, so a rent row is not filed under food.
+ */
+export function categoriseRow(name: string, tableCategory: string): string {
+  const n = name.toLowerCase()
+  if (/\brent\b|accommodation|lodging/.test(n)) return 'housing'
+  if (/\b(bus|kombi|commuter|taxi|transport fare)\b/.test(n)) return 'public-transport'
+  if (/\b(electricity|zesa|kwh|units of power)\b/.test(n)) return 'electricity'
+  if (/\bwater\b/.test(n) && !/bottled|mineral/.test(n)) return 'water'
+  if (/\b(school fees|tuition|levy)\b/.test(n)) return 'education'
+  if (/\b(medical|clinic|consultation)\b/.test(n)) return 'health'
+  return tableCategory
+}
+
 export function categoriseTable(title: string): string | null {
   const t = title.toLowerCase()
   if (/grocer|supermarket|basket|koala|food|cooking oil|mealie|maize/.test(t)) return 'food-staples'
@@ -114,11 +130,12 @@ export async function collectZpcTables(log: (s: string) => void): Promise<number
           if (!money) continue
 
           const retailerId = RETAILER_COLUMNS[col.id.toLowerCase()] ?? null
+          const rowCategory = categoriseRow(rawName, categoryId)
           try {
-            const item = resolveItem(rawName, categoryId)
+            const item = resolveItem(rawName, rowCategory)
             const r = writeObservation({
               itemId: item.id,
-              categoryId,
+              categoryId: rowCategory,
               retailerId,
               valueMin: money.min,
               valueMax: money.max,
