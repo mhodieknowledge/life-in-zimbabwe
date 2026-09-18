@@ -175,8 +175,23 @@ export function formatMoney(m: Money, opts: { decimals?: number; compact?: boole
   return `${symbol}${n}`
 }
 
-/** Era for a date, so charts can render breaks instead of interpolating. */
-export function eraFor(date: string): 'ZWL' | 'ZWG' | 'USD' {
+/**
+ * The era a series point belongs to, used by charts to decide where to draw
+ * a discontinuity.
+ *
+ * Era follows the CURRENCY, not the date: the US dollar ran continuously
+ * through the 2024 redenomination, so a USD series must not be broken at
+ * that date. Only the ZWL to ZiG transition is a real discontinuity.
+ */
+export function seriesEra(currency: string, date: string): 'ZWL' | 'ZWG' | 'USD' {
+  if (currency === 'USD') return 'USD'
+  if (currency === 'ZWL') return 'ZWL'
+  if (currency === 'ZWG') return 'ZWG'
+  return date < REDENOMINATION.date ? 'ZWL' : 'ZWG'
+}
+
+/** Era for a date in local-currency terms. */
+export function eraFor(date: string): 'ZWL' | 'ZWG' {
   return date < REDENOMINATION.date ? 'ZWL' : 'ZWG'
 }
 

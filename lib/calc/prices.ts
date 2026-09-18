@@ -203,17 +203,34 @@ export function getPrice(
   }
 }
 
-/** Time series for an item, grouped by currency era so charts break rather than interpolate. */
+/**
+ * Time series for an item, grouped by currency era so charts break rather
+ * than interpolate.
+ *
+ * Unlike a current-price lookup, a trend must NOT filter on confidence:
+ * confidence decays with age by design, so a freshness threshold would
+ * quietly delete exactly the history the chart exists to show. We exclude
+ * only observations with a severe validation flag — data that is wrong,
+ * rather than merely old.
+ */
 export function getSeries(
   itemId: string,
-  opts: { from?: string; to?: string; minConfidence?: number } = {},
+  opts: { from?: string; to?: string; includeFlagged?: boolean } = {},
 ): { period: string; value: number; currency: string; n: number }[] {
   const rows = db
     .select()
     .from(schema.priceObservations)
     .where(and(eq(schema.priceObservations.itemId, itemId), isNull(schema.priceObservations.supersededBy)))
     .all()
-    .filter((r) => r.confidence >= (opts.minConfidence ?? 0.1))
+    .filter((r) => {
+      if (opts.includeFlagged || !r.qualityFlags) return true
+      try {
+        const flags = JSON.parse(r.qualityFlags) as { severity: string }[]
+        return !flags.some((f) => f.severity === 'severe')
+      } catch {
+        return true
+      }
+    })
     .filter((r) => (opts.from ? r.observedAt >= opts.from : true))
     .filter((r) => (opts.to ? r.observedAt <= opts.to : true))
 
@@ -222,7 +239,10 @@ export function getSeries(
     const period = r.observedAt.slice(0, 7)
     const key = `${period}|${r.currency}`
     const b = buckets.get(key) ?? { values: [], currency: r.currency }
-    b.values.push((r.valueMin + r.valueMax) / 2)
+    // Prefer the normalised per-unit value where the row has one, so a
+    // pack price and a per-kg price are not averaged together.
+    const useNorm = r.normValueMin != null && r.normValueMax != null
+    b.values.push(useNorm ? ((r.normValueMin ?? 0) + (r.normValueMax ?? 0)) / 2 : (r.valueMin + r.valueMax) / 2)
     buckets.set(key, b)
   }
 

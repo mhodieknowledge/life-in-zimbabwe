@@ -73,15 +73,21 @@ export function LineChart({
 
   return (
     <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img"
-           aria-label={title} style={{ overflow: 'visible' }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={title}
+        // width:100% with height:auto lets the viewBox aspect ratio govern,
+        // so the chart fills its column instead of being letterboxed.
+        style={{ width: '100%', height: 'auto', overflow: 'visible' }}
+      >
         <title>{title}</title>
         {description && <desc>{description}</desc>}
         <g transform={`translate(${m.left},${m.top})`}>
           {ticks.map((t) => (
             <g key={t} transform={`translate(0,${y(t)})`}>
               <line x1={0} x2={iw} stroke="var(--rule)" strokeWidth={1} />
-              <text x={-8} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--ink-mute)" className="num">
+              <text x={-8} dy="0.32em" textAnchor="end" fill="var(--ink-mute)" className="num chart-tick">
                 {valueFormat(t)}
               </text>
             </g>
@@ -116,7 +122,7 @@ export function LineChart({
             return (
               <g key={`brk-${i}`}>
                 <line x1={mid} x2={mid} y1={0} y2={ih} stroke="var(--rule-strong)" strokeWidth={1} strokeDasharray="3 3" />
-                <text x={mid + 4} y={10} fontSize={9} fill="var(--ink-mute)" className="unit-label">
+                <text x={mid + 4} y={10} fill="var(--ink-mute)" className="unit-label chart-note">
                   {run[0].era} era
                 </text>
               </g>
@@ -126,7 +132,7 @@ export function LineChart({
           <line x1={0} x2={iw} y1={ih} y2={ih} stroke="var(--rule-strong)" strokeWidth={1} />
           {data.map((d, i) =>
             i % labelEvery === 0 ? (
-              <text key={d.label} x={x(d.label)} y={ih + 16} textAnchor="middle" fontSize={10} fill="var(--ink-mute)">
+              <text key={d.label} x={x(d.label)} y={ih + 20} textAnchor="middle" fill="var(--ink-mute)" className="chart-axis">
                 {d.label}
               </text>
             ) : null,
@@ -150,8 +156,6 @@ export function LineChart({
 
 export function BarChart({
   data,
-  height = 240,
-  width = 720,
   currency = '',
   valueFormat = (v: number) => v.toFixed(0),
   title,
@@ -167,51 +171,65 @@ export function BarChart({
 }) {
   if (!data.length) return <EmptyChart title={title} />
 
-  const m = { top: 8, right: 56, bottom: 8, left: 132 }
-  const iw = width - m.left - m.right
-  const ih = height - m.top - m.bottom
+  // Rendered as HTML rather than SVG. A horizontal bar chart is a ledger
+  // with proportional bars, and HTML keeps the labels at a real font size
+  // on narrow screens instead of scaling them down with a viewBox.
+  const max = Math.max(...data.map((d) => Math.abs(d.value)), 1e-9)
+  const hasNegative = data.some((d) => d.value < 0)
 
-  const y = scaleBand<string>().domain(data.map((d) => d.label)).range([0, ih]).padding(0.28)
-  const maxV = Math.max(...data.map((d) => Math.abs(d.value)), 1)
-  const x = scaleLinear().domain([Math.min(0, ...data.map((d) => d.value)), maxV]).range([0, iw]).nice()
-  const zero = x(0)
-
-  const toneVar = (t?: string) =>
+  const tone = (t?: string) =>
     t === 'good' ? 'var(--good)' : t === 'official' ? 'var(--official)' : t === 'mute' ? 'var(--rule-strong)' : 'var(--accent)'
 
   return (
-    <figure className="m-0">
-      <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} role="img" aria-label={title}>
-        <title>{title}</title>
-        <g transform={`translate(${m.left},${m.top})`}>
+    <figure className="m-0" role="group" aria-label={title}>
+      <table className="w-full border-collapse text-[14px]">
+        <caption className="sr-only">{title}</caption>
+        <tbody>
           {data.map((d) => {
-            const bw = Math.abs(x(d.value) - zero)
-            const bx = d.value >= 0 ? zero : x(d.value)
+            const pct = (Math.abs(d.value) / max) * 100
             const isHi = highlight === d.label
             return (
-              <g key={d.label}>
-                <text x={-10} y={(y(d.label) ?? 0) + y.bandwidth() / 2} dy="0.32em" textAnchor="end"
-                      fontSize={12} fontWeight={isHi ? 700 : 500} fill={isHi ? 'var(--ink)' : 'var(--ink-soft)'}>
+              <tr key={d.label}>
+                <th
+                  scope="row"
+                  className="w-[38%] max-w-[11rem] py-1.5 pr-3 text-left align-middle font-normal"
+                  style={{ color: isHi ? 'var(--ink)' : 'var(--ink-soft)', fontWeight: isHi ? 700 : 500 }}
+                >
                   {d.label}
-                </text>
-                <rect x={bx} y={y(d.label)} width={Math.max(bw, 1)} height={y.bandwidth()}
-                      fill={toneVar(d.tone)} opacity={isHi ? 1 : 0.8} rx={1} />
-                <text x={bx + bw + 8} y={(y(d.label) ?? 0) + y.bandwidth() / 2} dy="0.32em"
-                      fontSize={12} fill="var(--ink-soft)" className="num" fontWeight={isHi ? 700 : 400}>
-                  {valueFormat(d.value)}
-                </text>
-              </g>
+                </th>
+                <td className="py-1.5 align-middle">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="relative flex-1"
+                      style={{ height: 14, background: 'var(--rule)', borderRadius: 1 }}
+                    >
+                      <div
+                        style={{
+                          position: 'absolute',
+                          left: hasNegative && d.value < 0 ? undefined : 0,
+                          right: hasNegative && d.value < 0 ? '50%' : undefined,
+                          width: `${hasNegative ? pct / 2 : pct}%`,
+                          height: '100%',
+                          background: tone(d.tone),
+                          opacity: isHi ? 1 : 0.85,
+                          borderRadius: 1,
+                        }}
+                      />
+                    </div>
+                    <span
+                      className="num shrink-0 tabular-nums"
+                      style={{ minWidth: '4.5rem', textAlign: 'right', fontWeight: isHi ? 700 : 400 }}
+                    >
+                      {valueFormat(d.value)}
+                    </span>
+                  </div>
+                </td>
+              </tr>
             )
           })}
-          <line x1={zero} x2={zero} y1={0} y2={ih} stroke="var(--rule-strong)" strokeWidth={1} />
-        </g>
-      </svg>
-      <figcaption className="sr-only">
-        <table>
-          <caption>{title}</caption>
-          <tbody>{data.map((d) => <tr key={d.label}><td>{d.label}</td><td>{valueFormat(d.value)} {currency}</td></tr>)}</tbody>
-        </table>
-      </figcaption>
+        </tbody>
+      </table>
+      {currency && <figcaption className="sr-only">Values in {currency}</figcaption>}
     </figure>
   )
 }

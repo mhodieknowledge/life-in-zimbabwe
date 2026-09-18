@@ -170,15 +170,31 @@ export function validate(o: ObservationCandidate): QualityFlag[] {
   return flags
 }
 
-/** Modified z-score on the median absolute deviation. Flags, never deletes. */
+/**
+ * Modified z-score for outlier detection. Flags, never deletes.
+ *
+ * Normally scaled by the median absolute deviation. When more than half the
+ * values are identical the MAD is zero and the score is undefined — which
+ * would silently let an extreme outlier through — so we fall back to the
+ * mean absolute deviation with its own consistency constant.
+ */
 export function outlierScores(values: number[]): number[] {
   if (values.length < 3) return values.map(() => 0)
+
   const sorted = [...values].sort((a, b) => a - b)
   const median = sorted[Math.floor(sorted.length / 2)]
-  const deviations = values.map((v) => Math.abs(v - median)).sort((a, b) => a - b)
-  const mad = deviations[Math.floor(deviations.length / 2)]
-  if (mad === 0) return values.map(() => 0)
-  return values.map((v) => (0.6745 * (v - median)) / mad)
+
+  const deviations = values.map((v) => Math.abs(v - median))
+  const sortedDev = [...deviations].sort((a, b) => a - b)
+  const mad = sortedDev[Math.floor(sortedDev.length / 2)]
+
+  if (mad > 0) {
+    return values.map((v) => (0.6745 * (v - median)) / mad)
+  }
+
+  const meanAd = deviations.reduce((a, d) => a + d, 0) / deviations.length
+  if (meanAd === 0) return values.map(() => 0) // every value identical
+  return values.map((v) => (v - median) / (1.253314 * meanAd))
 }
 
 export function dedupeHash(parts: {

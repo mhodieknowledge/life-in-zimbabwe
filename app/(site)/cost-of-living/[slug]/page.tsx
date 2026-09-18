@@ -6,7 +6,7 @@ import { categoryBySlug, itemsInCategory, categorySummaries } from '@/lib/db/que
 import { getSeries } from '@/lib/calc/prices'
 import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
 import { fmtMoney, fmtMonth, relativeAge, fmtDate } from '@/lib/format'
-import { eraFor } from '@/lib/currency'
+import { seriesEra } from '@/lib/currency'
 import { SectionHead, Ledger, LedgerRow, GapNotice, Badge, StatRow } from '@/components/data/ui'
 import { LineChart } from '@/components/charts/primitives'
 import { eq } from 'drizzle-orm'
@@ -38,7 +38,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const chartData = series.map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,
-    era: s.currency === 'ZWL' ? 'ZWL' : eraFor(`${s.period}-01`),
+    era: seriesEra(s.currency, `${s.period}-01`),
     n: s.n,
   }))
 

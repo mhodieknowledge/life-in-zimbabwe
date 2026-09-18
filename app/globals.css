@@ -246,3 +246,33 @@ table { border-collapse: collapse; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
 }
+
+/*
+ * SVG chart text.
+ *
+ * Text inside an SVG is drawn in viewBox units, so it shrinks with the
+ * chart on narrow screens: a 12px label in a 720-unit viewBox renders at
+ * about 6px on a phone. We therefore set the nominal size in CSS and raise
+ * it at narrow widths, so the *rendered* size stays legible everywhere.
+ */
+.chart-axis { font-size: 12px; }
+.chart-tick { font-size: 12px; }
+.chart-note { font-size: 11px; }
+.map-name   { font-size: 14px; }
+.map-value  { font-size: 17px; }
+
+@media (max-width: 900px) {
+  .chart-axis { font-size: 16px; }
+  .chart-tick { font-size: 16px; }
+  .chart-note { font-size: 14px; }
+  .map-name   { font-size: 17px; }
+  .map-value  { font-size: 21px; }
+}
+
+@media (max-width: 640px) {
+  .chart-axis { font-size: 22px; }
+  .chart-tick { font-size: 22px; }
+  .chart-note { font-size: 19px; }
+  .map-name   { font-size: 21px; }
+  .map-value  { font-size: 26px; }
+}

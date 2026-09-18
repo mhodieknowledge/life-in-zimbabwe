@@ -65,16 +65,16 @@ export function ZimbabweMap({
               </rect>
               <text
                 x={p.x * cell + gap + (p.w * cell - gap) / 2}
-                y={p.y * cell + gap + (p.h * cell - gap) / 2 - 6}
-                textAnchor="middle" fontSize={10.5} fontWeight={600}
+                y={p.y * cell + gap + (p.h * cell - gap) / 2 - 7}
+                textAnchor="middle" fontWeight={600} className="map-name"
                 fill={dark ? 'var(--ground)' : 'var(--ink)'}
               >
                 {p.short}
               </text>
               <text
                 x={p.x * cell + gap + (p.w * cell - gap) / 2}
-                y={p.y * cell + gap + (p.h * cell - gap) / 2 + 12}
-                textAnchor="middle" fontSize={13} className="num" fontWeight={700}
+                y={p.y * cell + gap + (p.h * cell - gap) / 2 + 14}
+                textAnchor="middle" className="num map-value" fontWeight={700}
                 fill={dark ? 'var(--ground)' : 'var(--ink)'}
               >
                 {has ? `${format(v)}${unit}` : '—'}

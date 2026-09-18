@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { db, schema } from '@/lib/db'
 import { getSeries } from '@/lib/calc/prices'
 import { headlineInflation } from '@/lib/db/queries'
-import { eraFor, REDENOMINATION } from '@/lib/currency'
+import { seriesEra, REDENOMINATION } from '@/lib/currency'
 import { fmtMonth, fmtDate } from '@/lib/format'
 import { SectionHead, GapNotice, Ledger, LedgerRow, Badge } from '@/components/data/ui'
 import { LineChart } from '@/components/charts/primitives'
@@ -49,7 +49,7 @@ export default async function TrendsPage({
   const chartData = series.map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,
-    era: s.currency === 'ZWL' ? 'ZWL' : eraFor(`${s.period}-01`),
+    era: seriesEra(s.currency, `${s.period}-01`),
     n: s.n,
   }))
 
