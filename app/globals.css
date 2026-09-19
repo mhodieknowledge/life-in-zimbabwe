@@ -555,7 +555,7 @@ table { border-collapse: collapse; width: 100%; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px; height: 42px;
+  width: 44px; height: 44px;
   border-radius: var(--radius-full);
   color: var(--text-2);
   cursor: pointer;
@@ -617,7 +617,7 @@ table { border-collapse: collapse; width: 100%; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px; height: 42px;
+  width: 44px; height: 44px;
   border-radius: var(--radius-full);
   color: var(--text-2);
   cursor: pointer;
@@ -1437,4 +1437,85 @@ table { border-collapse: collapse; width: 100%; }
   .liz-footer__links {
     row-gap: 0;
   }
+}
+
+/* --------------------------------------------------------------------------
+   Appearance control
+   -------------------------------------------------------------------------- */
+
+.liz-theme {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-2);
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+/* Until the stored choice has been read, no option is highlighted — better
+   than highlighting the wrong one for a frame. */
+.liz-theme[data-ready='false'] .liz-theme__opt[aria-checked='true'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+
+.liz-theme__opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.liz-theme__opt:hover { color: var(--text); }
+
+.liz-theme__opt[aria-checked='true'] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--elev-1);
+}
+
+.liz-theme__opt:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Header variant: icons only, so three options cost ~110px not ~240px. */
+.liz-theme--compact .liz-theme__opt {
+  width: 34px;
+  height: 30px;
+  padding: 0;
+}
+
+/* The header is already tight at phone width, and the drawer carries the
+   full control there. */
+.liz-theme--compact { display: none; }
+@media (min-width: 900px) {
+  .liz-theme--compact { display: inline-flex; }
+}
+
+@media (pointer: coarse) {
+  .liz-tab { min-height: 44px; }
+  .liz-theme__opt { min-height: 44px; }
+  .liz-theme--compact .liz-theme__opt { min-width: 40px; min-height: 44px; }
+}
+
+/* Drawer placement */
+.liz-drawer__appearance {
+  padding: 14px 20px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }

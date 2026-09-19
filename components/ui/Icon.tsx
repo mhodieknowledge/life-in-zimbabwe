@@ -58,6 +58,22 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   water_drop: () => <path d="M12 3.5c3.3 3.8 5.5 6.6 5.5 9.4a5.5 5.5 0 0 1-11 0c0-2.8 2.2-5.6 5.5-9.4Z" />,
   wifi: () => <><path d="M2.8 8.8a14 14 0 0 1 18.4 0" /><path d="M6 12.2a9.2 9.2 0 0 1 12 0" /><path d="M9.2 15.6a4.6 4.6 0 0 1 5.6 0" /><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none" /></>,
   smartphone: () => <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><line x1="10.5" y1="18.5" x2="13.5" y2="18.5" /></>,
+
+  /* Appearance controls. Same 24px grid, same 2px stroke as the rest. */
+  sun: () => (
+    <>
+      <circle cx="12" cy="12" r="4.2" />
+      <line x1="12" y1="2.5" x2="12" y2="4.8" />
+      <line x1="12" y1="19.2" x2="12" y2="21.5" />
+      <line x1="2.5" y1="12" x2="4.8" y2="12" />
+      <line x1="19.2" y1="12" x2="21.5" y2="12" />
+      <line x1="5.3" y1="5.3" x2="6.9" y2="6.9" />
+      <line x1="17.1" y1="17.1" x2="18.7" y2="18.7" />
+      <line x1="5.3" y1="18.7" x2="6.9" y2="17.1" />
+      <line x1="17.1" y1="6.9" x2="18.7" y2="5.3" />
+    </>
+  ),
+  moon: () => <path d="M20 14.2A8.4 8.4 0 0 1 9.8 4 8.4 8.4 0 1 0 20 14.2Z" />,
   router: () => <><rect x="3.5" y="13" width="17" height="7" rx="2" /><circle cx="7.5" cy="16.5" r="1" fill="currentColor" stroke="none" /><line x1="11" y1="16.5" x2="17" y2="16.5" /><path d="M8.5 9.5a5 5 0 0 1 7 0" /><path d="M6 6.8a8.6 8.6 0 0 1 12 0" /></>,
   account_balance: () => <><path d="M4 9.5 12 4l8 5.5" /><line x1="3.5" y1="20" x2="20.5" y2="20" /><line x1="6.5" y1="11.5" x2="6.5" y2="17" /><line x1="10.5" y1="11.5" x2="10.5" y2="17" /><line x1="13.5" y1="11.5" x2="13.5" y2="17" /><line x1="17.5" y1="11.5" x2="17.5" y2="17" /></>,
   account_balance_wallet: () => <><rect x="3.5" y="5.5" width="17" height="14" rx="2.5" /><path d="M16 11h4.5v4H16a2 2 0 0 1 0-4Z" /></>,

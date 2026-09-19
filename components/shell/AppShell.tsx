@@ -7,6 +7,7 @@
  */
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
+import { ThemeToggle } from './ThemeToggle'
 import { rateSpread } from '@/lib/db/queries'
 
 const PRIMARY_NAV = [
@@ -100,6 +101,7 @@ export async function TopAppBar() {
           </nav>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ThemeToggle compact />
             <RateTicker />
             <label
               htmlFor="liz-drawer"
@@ -133,6 +135,11 @@ export async function TopAppBar() {
             </Link>
           ))}
         </nav>
+
+        <div className="liz-drawer__appearance">
+          <span className="t-label">Appearance</span>
+          <ThemeToggle />
+        </div>
 
         <div className="liz-drawer__foot">
           <RateTicker />

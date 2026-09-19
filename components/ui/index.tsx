@@ -336,6 +336,7 @@ export function Segmented({
             role="tab"
             aria-selected={on}
             scroll={false}
+            className="liz-tab"
             style={{
               display: 'inline-flex',
               alignItems: 'center',

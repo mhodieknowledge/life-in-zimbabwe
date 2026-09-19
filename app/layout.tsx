@@ -31,8 +31,24 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // The pre-paint script below mutates this element, so the server markup
+    // and the first client render legitimately differ.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/*
+          Applies the stored theme before the first paint. A React effect
+          would run after the browser has already painted, which is exactly
+          the flash of the wrong theme this avoids. Deliberately tiny, and
+          it fails silently where storage is blocked — the CSS media query
+          is then still in charge.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('liz-theme');" +
+              "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})()",
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link

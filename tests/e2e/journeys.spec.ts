@@ -193,3 +193,59 @@ test('the mobile drawer opens and closes without JavaScript state', async ({ pag
   await expect(drawer).toBeVisible()
   await expect(drawer.getByRole('link', { name: /explore/i }).first()).toBeVisible()
 })
+
+test.describe('appearance', () => {
+  test('defaults to the operating system preference', async ({ browser }) => {
+    for (const [scheme, expected] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(18, 18, 18)']] as const) {
+      const ctx = await browser.newContext({ colorScheme: scheme })
+      const page = await ctx.newPage()
+      await open(page, '/')
+      // No explicit choice stored, so the media query is in charge.
+      expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull()
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(expected)
+      await ctx.close()
+    }
+  })
+
+  test('an explicit choice overrides the system and survives a reload', async ({ browser }) => {
+    // Chosen against the grain: a light theme on a device set to dark.
+    const ctx = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1280, height: 900 } })
+    const page = await ctx.newPage()
+    await open(page, '/')
+
+    // The control reports when its handler is live; clicking before that
+    // lands on inert markup and silently does nothing.
+    await expect(page.locator('.liz-theme--compact')).toHaveAttribute('data-ready', 'true')
+    await page.locator('.liz-theme--compact .liz-theme__opt[aria-label="Light"]').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)')
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    // Read before any effect could have run: the pre-paint script must have
+    // already applied it, or the page flashes the wrong theme.
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light')
+
+    await expect(page.locator('.liz-theme--compact')).toHaveAttribute('data-ready', 'true')
+    await page.locator('.liz-theme--compact .liz-theme__opt[aria-label="System"]').click()
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 18, 18)')
+    await ctx.close()
+  })
+
+  test('the control is reachable on a phone, in the drawer', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const page = await ctx.newPage()
+    await open(page, '/')
+
+    // The compact header control is hidden at phone width by design.
+    await expect(page.locator('.liz-theme--compact')).toBeHidden()
+
+    await page.locator('.liz-menu-btn').click()
+    const drawerControl = page.locator('.liz-drawer__appearance .liz-theme')
+    await expect(drawerControl).toBeVisible()
+    await expect(drawerControl).toHaveAttribute('data-ready', 'true')
+    await drawerControl.locator('.liz-theme__opt', { hasText: 'Dark' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await ctx.close()
+  })
+})
