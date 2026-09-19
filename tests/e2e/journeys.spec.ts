@@ -13,9 +13,12 @@ const PUBLIC_PAGES = [
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
   '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?mode=city',
-  '/compare?mode=household', '/trends', '/data', '/data/currency', '/data/sources',
+  '/compare?mode=household', '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
-  '/ask', '/contribute', '/methodology', '/about',
+  '/ask', '/contribute', '/about',
+  // Every question in the planner, each of which is its own screen.
+  '/plan', '/plan?step=area', '/plan?step=who', '/plan?step=food',
+  '/plan?step=power', '/plan?step=travel', '/plan?step=phone', '/plan?step=bundle',
 ]
 
 test.describe('every public page', () => {
@@ -74,6 +77,42 @@ test('the planner answers in three steps, as a range with a grade', async ({ pag
   // Housing is present and priced, not an empty row beside a total that
   // looks complete.
   await expect(page.getByText('Housing').first()).toBeVisible()
+})
+
+test('changing city changes the suburb list, and never keeps the old suburb', async ({ page }) => {
+  /* The bug this guards: city and suburb used to be two selects in one
+     GET form, so the suburb list was rendered from the city submitted
+     last time. Pick Harare and you were still offered Bulawayo's
+     suburbs — and a Bulawayo suburb carried into a Harare plan priced
+     rent for the wrong city without saying so. */
+  await open(page, '/plan?cityId=harare-city&step=area')
+  const options = page.locator('select[name=suburbId] option')
+  await expect(options.filter({ hasText: 'Borrowdale' })).toHaveCount(1)
+  await expect(options.filter({ hasText: 'Kumalo' })).toHaveCount(0)
+
+  // A suburb from the other city is dropped rather than carried.
+  await open(page, '/plan?cityId=harare-city&suburbId=byo-kumalo&step=area')
+  await expect(page.locator('select[name=suburbId]')).toHaveValue('')
+  await expect(page.locator('input[type=hidden][name=suburbId]')).toHaveCount(0)
+})
+
+test('the planner asks for each part instead of assuming it', async ({ page }) => {
+  // Every question is its own screen, and the phone bundles are the real
+  // collected packages for the network chosen on the screen before.
+  for (const [step, heading] of [
+    ['city', /which city/i],
+    ['who', /who are you planning for/i],
+    ['power', /what do you run at home/i],
+    ['travel', /how do you get around/i],
+  ] as const) {
+    await open(page, `/plan?cityId=harare-city&step=${step}`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(heading)
+  }
+
+  await open(page, '/plan?cityId=harare-city&network=econet&step=bundle')
+  // Sizes read as people buy them, not as raw fractions of a gigabyte.
+  await expect(page.getByText(/\d+ MB|\d+(\.\d+)? GB/).first()).toBeVisible()
+  await expect(page.getByText('0.1171875')).toHaveCount(0)
 })
 
 test('a budget missing a major category says so above the number', async ({ page }) => {

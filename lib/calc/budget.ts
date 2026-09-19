@@ -26,6 +26,7 @@ import { computeTransport, type TransportMode, type TripDistance, type TripFrequ
 import { computeMobile, bundlesForNetwork, pickBundle, type Network } from './mobile'
 import { estimateHousing, suggestHome, type PropertyType } from './housing'
 import { foodBasketCost } from './basket'
+import { essentialsCost } from './essentials'
 import {
   type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
   roundRange, roundSensibly, weakest, ZERO_RANGE,
@@ -91,12 +92,19 @@ export type BudgetProfile = {
   farePerTrip?: number
   phones?: { network: Network; bundleItemId: string }[]
   internetMonthly?: number
+  /**
+   * Whether to price soap, washing powder and toothpaste.
+   *
+   * Off unless the planner asks for it, because a budget should contain
+   * what someone chose to put in it.
+   */
+  includeEssentials?: boolean
   incomeMonthly?: number
   incomeCurrency?: string
 }
 
 export type BudgetCategoryId =
-  | 'housing' | 'food' | 'transport' | 'electricity'
+  | 'housing' | 'food' | 'essentials' | 'transport' | 'electricity'
   | 'water' | 'internet' | 'mobile' | 'other'
 
 export type BudgetCategory = {
@@ -138,6 +146,7 @@ export type Budget = {
 const LABELS: Record<BudgetCategoryId, string> = {
   housing: 'Housing',
   food: 'Food',
+  essentials: 'Washing & bathroom',
   transport: 'Transport',
   electricity: 'Electricity',
   water: 'Water',
@@ -228,6 +237,33 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
     warnings,
     sources: r.sources,
     detail: [{ label: 'Items priced', value: `${r.priced} of ${r.total}` }],
+  }
+}
+
+async function essentialsCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  const r = await essentialsCost(p.adults, p.children, currency)
+  if (!r) return empty('essentials', 'No current prices for soap or washing powder.')
+
+  const confidence = gradeConfidence({
+    observations: r.observations,
+    asOf: r.asOf,
+    spread: 0.4,
+    localityMatch: 'national',
+    sourceKind: 'observation',
+  })
+
+  return {
+    id: 'essentials', label: LABELS.essentials,
+    range: bandAround(r.typical, confidence),
+    confidence,
+    missing: false,
+    /* Not major: a budget missing its soap is still a usable budget, and
+       marking it major would flag every plan that left it switched off. */
+    major: false,
+    assumptions: [`Soap, washing powder and toothpaste for ${p.adults + p.children} ${p.adults + p.children === 1 ? 'person' : 'people'}.`],
+    warnings: r.warnings,
+    sources: r.sources,
+    detail: r.lines.map((l) => ({ label: l.label, value: `${currency === 'USD' ? 'US$' : ''}${l.monthly.toFixed(2)}` })),
   }
 }
 
@@ -363,6 +399,7 @@ export async function computeBudget(p: BudgetProfile, currency = 'USD'): Promise
   const categories: BudgetCategory[] = [
     await housingCategory(p),
     await foodCategory(p, currency),
+    ...(p.includeEssentials ? [await essentialsCategory(p, currency)] : []),
     await transportCategory(p, currency),
     await electricityCategory(p),
     waterCategory(),
