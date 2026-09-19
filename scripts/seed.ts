@@ -1,5 +1,6 @@
 import { db, schema } from '../lib/db'
 import { CATEGORIES, CITIES, CURRENCY_ERAS, MARKETS, PROVINCES, RETAILERS, SOURCES } from '../data/reference'
+import { seedHousing } from '../lib/db/seed-housing'
 
 async function seed() {
   await db.transaction(async (tx) => {
@@ -65,9 +66,17 @@ async function seed() {
     }
   })
 
+  /* Suburbs and their rent bands. Outside the transaction above because
+     it is its own unit of work, but inside the same seed so that every
+     environment that has cities also has the suburbs under them — the
+     housing picker is empty without these. */
+  const housing = await seedHousing()
+
   const counts = {
     sources: (await db.select().from(schema.sources).all()).length,
     locations: (await db.select().from(schema.locations).all()).length,
+    suburbs: housing.suburbs,
+    housingRanges: housing.ranges,
     categories: (await db.select().from(schema.categories).all()).length,
     retailers: (await db.select().from(schema.retailers).all()).length,
     eras: (await db.select().from(schema.currencyEras).all()).length,
