@@ -57,8 +57,8 @@ function Wordmark() {
 }
 
 /** The rate spread, always visible. It reframes every other number. */
-function RateTicker() {
-  const spread = rateSpread()
+async function RateTicker() {
+  const spread = await rateSpread()
   if (!spread) return null
 
   return (
@@ -81,7 +81,7 @@ function RateTicker() {
   )
 }
 
-export function TopAppBar() {
+export async function TopAppBar() {
   return (
     <>
       {/* Drawer state lives in a checkbox so navigation works without JS */}

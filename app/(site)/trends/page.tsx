@@ -23,13 +23,13 @@ export default async function TrendsPage({
   const sp = await searchParams
   const selected = (Array.isArray(sp.item) ? sp.item[0] : sp.item) ?? 'petrol'
 
-  const candidates = trendCandidates(4).slice(0, 40)
-  const items = itemNames(candidates.map((c) => c.id))
+  const candidates = (await trendCandidates(4)).slice(0, 40)
+  const items = await itemNames(candidates.map((c) => c.id))
 
-  const series = getSeries(selected)
+  const series = await getSeries(selected)
   const item = items.get(selected)
-  const inflation = headlineInflation()
-  const movers = priceMovers(8)
+  const inflation = await headlineInflation()
+  const movers = await priceMovers(8)
 
   const data = series.map((s) => ({
     label: fmtMonth(s.period),

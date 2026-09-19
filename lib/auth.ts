@@ -30,15 +30,15 @@ export function verifyPassword(password: string, stored: string): boolean {
 
 export type SessionUser = { id: number; email: string; displayName: string | null; role: string }
 
-export function createSession(userId: number): { id: string; expiresAt: number } {
+export async function createSession(userId: number): Promise<{ id: string; expiresAt: number }> {
   const id = randomBytes(32).toString('hex')
   const expiresAt = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86_400
-  db.insert(schema.sessions).values({ id, userId, expiresAt }).run()
+  await db.insert(schema.sessions).values({ id, userId, expiresAt }).run()
   return { id, expiresAt }
 }
 
-export function destroySession(id: string) {
-  db.delete(schema.sessions).where(eq(schema.sessions.id, id)).run()
+export async function destroySession(id: string) {
+  await db.delete(schema.sessions).where(eq(schema.sessions.id, id)).run()
 }
 
 export async function currentUser(): Promise<SessionUser | null> {
@@ -46,7 +46,7 @@ export async function currentUser(): Promise<SessionUser | null> {
   const token = store.get(SESSION_COOKIE)?.value
   if (!token) return null
 
-  const row = db
+  const row = await db
     .select({
       id: schema.users.id,
       email: schema.users.email,

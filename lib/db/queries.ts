@@ -21,9 +21,9 @@ export type RateSnapshot = {
   flags: { code: string; severity: string; message: string }[]
 }
 
-export function latestRates(): RateSnapshot[] {
-  const rows = [...refRates()].sort((a, b) => b.observedAt.localeCompare(a.observedAt))
-  const retailers = refRetailerNames()
+export async function latestRates(): Promise<RateSnapshot[]> {
+  const rows = [...(await refRates())].sort((a, b) => b.observedAt.localeCompare(a.observedAt))
+  const retailers = (await refRetailerNames())
 
   const seen = new Map<string, RateSnapshot>()
   for (const r of rows) {
@@ -43,13 +43,13 @@ export function latestRates(): RateSnapshot[] {
   return [...seen.values()]
 }
 
-export function rateFor(basis: RateBasis, retailerId?: string): RateSnapshot | null {
-  return latestRates().find((r) => r.basis === basis && (retailerId ? r.retailerId === retailerId : !r.retailerId)) ?? null
+export async function rateFor(basis: RateBasis, retailerId?: string): Promise<RateSnapshot | null> {
+  return (await latestRates()).find((r) => r.basis === basis && (retailerId ? r.retailerId === retailerId : !r.retailerId)) ?? null
 }
 
 /** The official / cash spread — the platform's central fact. */
-export function rateSpread(): { official: number; cash: number; spreadPct: number; observedAt: string } | null {
-  const rates = latestRates()
+export async function rateSpread(): Promise<{ official: number; cash: number; spreadPct: number; observedAt: string } | null> {
+  const rates = (await latestRates())
   const official = rates.find((r) => r.basis === 'official')
   const cash = rates.find((r) => r.basis === 'cash')
   if (!official || !cash) return null
@@ -72,8 +72,8 @@ export type StatRow = {
   note: string | null
 }
 
-export function latestStats(series: string[], measure?: string): StatRow[] {
-  const rows = db.select().from(schema.officialStatistics).orderBy(desc(schema.officialStatistics.period)).all()
+export async function latestStats(series: string[], measure?: string): Promise<StatRow[]> {
+  const rows = await db.select().from(schema.officialStatistics).orderBy(desc(schema.officialStatistics.period)).all()
   const out: StatRow[] = []
   const seen = new Set<string>()
   for (const r of rows) {
@@ -87,13 +87,13 @@ export function latestStats(series: string[], measure?: string): StatRow[] {
   return out
 }
 
-export function headlineInflation(): { series: string; label: string; yoy: number | null; mom: number | null; period: string }[] {
+export async function headlineInflation(): Promise<{ series: string; label: string; yoy: number | null; mom: number | null; period: string }[]> {
   const defs = [
     { series: 'cpi_zwg', label: 'ZiG (ZWG)' },
     { series: 'cpi_usd', label: 'US dollar' },
     { series: 'cpi_weighted', label: 'Weighted' },
   ]
-  const rows = latestStats(defs.map((d) => d.series))
+  const rows = await latestStats(defs.map((d) => d.series))
   return defs.map((d) => {
     const yoy = rows.find((r) => r.series === d.series && r.measure === 'yoy_pct' && r.geographyId === 'zw')
     const mom = rows.find((r) => r.series === d.series && r.measure === 'mom_pct' && r.geographyId === 'zw')
@@ -101,10 +101,10 @@ export function headlineInflation(): { series: string; label: string; yoy: numbe
   })
 }
 
-export function provincialInflation(currency: 'ZWG' | 'USD'): { locationId: string; name: string; yoy: number; mom: number }[] {
+export async function provincialInflation(currency: 'ZWG' | 'USD'): Promise<{ locationId: string; name: string; yoy: number; mom: number }[]> {
   const series = currency === 'ZWG' ? 'cpi_zwg_provincial' : 'cpi_usd_provincial'
-  const rows = latestStats([series])
-  const locations = new Map(db.select().from(schema.locations).all().map((l) => [l.id, l.name]))
+  const rows = await latestStats([series])
+  const locations = new Map((await db.select().from(schema.locations).all()).map((l) => [l.id, l.name]))
 
   const byLoc = new Map<string, { yoy?: number; mom?: number }>()
   for (const r of rows) {
@@ -135,10 +135,10 @@ export type CategorySummary = {
   freshness: ReturnType<typeof freshnessState> | null
 }
 
-export function categorySummaries(): CategorySummary[] {
-  const cats = db.select().from(schema.categories).orderBy(schema.categories.sortOrder).all()
+export async function categorySummaries(): Promise<CategorySummary[]> {
+  const cats = await db.select().from(schema.categories).orderBy(schema.categories.sortOrder).all()
 
-  const counts = db
+  const counts = await db
     .select({
       categoryId: schema.priceObservations.categoryId,
       total: sql<number>`count(*)`,
@@ -184,8 +184,8 @@ export function categorySummaries(): CategorySummary[] {
   })
 }
 
-export function categoryBySlug(slug: string) {
-  return db.select().from(schema.categories).where(eq(schema.categories.slug, slug)).get()
+export async function categoryBySlug(slug: string) {
+  return await db.select().from(schema.categories).where(eq(schema.categories.slug, slug)).get()
 }
 
 export type ItemSummary = {
@@ -260,10 +260,10 @@ const CURRENT_ERA = and(
 )
 
 /** Current-era items in a category, with representative prices. */
-export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
-  const ids = [categoryId, ...refCategories().filter((c) => c.parentId === categoryId).map((c) => c.id)]
+export async function itemsInCategory(categoryId: string, limit = 60): Promise<ItemSummary[]> {
+  const ids = [categoryId, ...(await refCategories()).filter((c) => c.parentId === categoryId).map((c) => c.id)]
 
-  const rows = db
+  const rows = (await db
     .select({
       obs: schema.priceObservations,
       itemName: schema.items.canonicalName,
@@ -271,14 +271,14 @@ export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
     .from(schema.priceObservations)
     .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
     .where(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)))
-    .all()
+    .all())
     .map((r) => ({ ...r.obs, itemName: r.itemName }))
 
   return summariseByItem(rows, limit)
 }
 
-export function dataCoverage() {
-  const obs = db.select({
+export async function dataCoverage() {
+  const obs = await db.select({
     total: sql<number>`count(*)`,
     current: sql<number>`sum(case when ${schema.priceObservations.observedAt} >= ${REDENOMINATION.date} and ${schema.priceObservations.currency} != 'ZWL' then 1 else 0 end)`,
     items: sql<number>`count(distinct ${schema.priceObservations.itemId})`,
@@ -286,10 +286,10 @@ export function dataCoverage() {
     latest: sql<string>`max(${schema.priceObservations.observedAt})`,
   }).from(schema.priceObservations).get()
 
-  const stats = db.select({ n: sql<number>`count(*)` }).from(schema.officialStatistics).get()
-  const rates = db.select({ n: sql<number>`count(*)` }).from(schema.exchangeRates).get()
-  const sources = db.select().from(schema.sources).where(eq(schema.sources.isActive, true)).all()
-  const runs = db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(12).all()
+  const stats = await db.select({ n: sql<number>`count(*)` }).from(schema.officialStatistics).get()
+  const rates = await db.select({ n: sql<number>`count(*)` }).from(schema.exchangeRates).get()
+  const sources = await db.select().from(schema.sources).where(eq(schema.sources.isActive, true)).all()
+  const runs = await db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(12).all()
 
   return {
     observations: Number(obs?.total ?? 0),
@@ -304,19 +304,19 @@ export function dataCoverage() {
   }
 }
 
-export function sourceCatalogue() {
-  const sources = db.select().from(schema.sources).all()
-  const counts = db
+export async function sourceCatalogue() {
+  const sources = await db.select().from(schema.sources).all()
+  const counts = await db
     .select({ sourceId: schema.priceObservations.sourceId, n: sql<number>`count(*)`, latest: sql<string>`max(${schema.priceObservations.observedAt})` })
     .from(schema.priceObservations)
     .groupBy(schema.priceObservations.sourceId)
     .all()
-  const statCounts = db
+  const statCounts = await db
     .select({ sourceId: schema.officialStatistics.sourceId, n: sql<number>`count(*)` })
     .from(schema.officialStatistics)
     .groupBy(schema.officialStatistics.sourceId)
     .all()
-  const fetchStats = db
+  const fetchStats = await db
     .select({ sourceId: schema.fetches.sourceId, n: sql<number>`count(*)`, last: sql<number>`max(${schema.fetches.requestedAt})` })
     .from(schema.fetches)
     .groupBy(schema.fetches.sourceId)
@@ -332,8 +332,8 @@ export function sourceCatalogue() {
   }))
 }
 
-export function locations(kind?: string) {
-  const all = refLocations()
+export async function locations(kind?: string) {
+  const all = (await refLocations())
   return kind ? all.filter((l) => l.kind === kind) : all
 }
 
@@ -362,7 +362,7 @@ export type Mover = {
  * fabricated zero, and cross-era pairs are excluded because a ZWL value and
  * a ZiG value are not comparable.
  */
-export function priceMovers(limit = 6): Mover[] {
+export async function priceMovers(limit = 6): Promise<Mover[]> {
   /*
    * Narrow to candidate items in SQL first. An item can only be a mover if
    * it has two distinct months in a single currency that is not ZWL — the
@@ -370,7 +370,7 @@ export function priceMovers(limit = 6): Mover[] {
    * observation we hold. Applying them here turns a full-table read into a
    * read of the handful of items that can possibly qualify.
    */
-  const candidates = db
+  const candidates = await db
     .select({
       itemId: schema.priceObservations.itemId,
       currencies: sql<number>`count(distinct ${schema.priceObservations.currency})`,
@@ -389,7 +389,7 @@ export function priceMovers(limit = 6): Mover[] {
 
   if (!candidates.length) return []
 
-  const rows = db
+  const rows = await db
     .select({
       obs: schema.priceObservations,
       itemName: schema.items.canonicalName,
@@ -466,10 +466,10 @@ export function priceMovers(limit = 6): Mover[] {
 }
 
 /** Aggregate current-era observation counts for a set of category ids. */
-export function countForCategories(categoryIds: string[]): { count: number; latest: string | null } {
+export async function countForCategories(categoryIds: string[]): Promise<{ count: number; latest: string | null }> {
   if (!categoryIds.length) return { count: 0, latest: null }
 
-  const row = db
+  const row = await db
     .select({
       items: sql<number>`count(distinct ${schema.priceObservations.itemId})`,
       latest: sql<string | null>`max(${schema.priceObservations.observedAt})`,
@@ -490,10 +490,10 @@ export function countForCategories(categoryIds: string[]): { count: number; late
  * this instead: observations whose locationId is the city or one of its
  * markets, and nothing else.
  */
-export function itemsAtLocation(locationIds: string[], limit = 24): ItemSummary[] {
+export async function itemsAtLocation(locationIds: string[], limit = 24): Promise<ItemSummary[]> {
   if (!locationIds.length) return []
 
-  const rows = db
+  const rows = (await db
     .select({
       obs: schema.priceObservations,
       itemName: schema.items.canonicalName,
@@ -501,15 +501,15 @@ export function itemsAtLocation(locationIds: string[], limit = 24): ItemSummary[
     .from(schema.priceObservations)
     .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
     .where(and(CURRENT_ERA, inArray(schema.priceObservations.locationId, locationIds)))
-    .all()
+    .all())
     .map((r) => ({ ...r.obs, itemName: r.itemName }))
 
   return summariseByItem(rows, limit)
 }
 
 /** Observation counts per location, with market counts rolled into their city. */
-export function observationCountsByLocation(): Map<string, number> {
-  const rows = db
+export async function observationCountsByLocation(): Promise<Map<string, number>> {
+  const rows = await db
     .select({
       locationId: schema.priceObservations.locationId,
       n: sql<number>`count(*)`,
@@ -523,7 +523,7 @@ export function observationCountsByLocation(): Map<string, number> {
   for (const r of rows) if (r.locationId) byLoc.set(r.locationId, Number(r.n))
 
   // A price recorded at Mbare Musika is a Harare price.
-  for (const l of refLocations()) {
+  for (const l of (await refLocations())) {
     if (l.kind === 'market' && l.parentId && byLoc.has(l.id)) {
       byLoc.set(l.parentId, (byLoc.get(l.parentId) ?? 0) + byLoc.get(l.id)!)
     }
@@ -532,8 +532,8 @@ export function observationCountsByLocation(): Map<string, number> {
 }
 
 /** Items with enough distinct months to draw a trend line. */
-export function trendCandidates(minMonths = 4): { id: string; name: string; months: number }[] {
-  return db
+export async function trendCandidates(minMonths = 4): Promise<{ id: string; name: string; months: number }[]> {
+  return (await db
     .select({
       id: schema.priceObservations.itemId,
       name: schema.items.canonicalName,
@@ -543,15 +543,15 @@ export function trendCandidates(minMonths = 4): { id: string; name: string; mont
     .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
     .groupBy(schema.priceObservations.itemId, schema.items.canonicalName)
     .having(sql`count(distinct substr(${schema.priceObservations.observedAt}, 1, 7)) >= ${minMonths}`)
-    .all()
+    .all())
     .map((r) => ({ id: r.id, name: r.name, months: Number(r.months) }))
     .sort((a, b) => b.months - a.months)
 }
 
 /** Canonical names for a set of item ids. */
-export function itemNames(ids: string[]): Map<string, string> {
+export async function itemNames(ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
-  const rows = db
+  const rows = await db
     .select({ id: schema.items.id, name: schema.items.canonicalName })
     .from(schema.items)
     .where(inArray(schema.items.id, ids))

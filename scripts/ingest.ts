@@ -16,7 +16,7 @@ import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
 type Collector = { name: string; run: (log: (s: string) => void) => Promise<number> }
 
 const COLLECTORS: Collector[] = [
-  { name: 'exchange-rates', run: async (log) => { await probeRbz(log); return collectExchangeRates(log) } },
+  { name: 'exchange-rates', run: async (log) => { await probeRbz(log); return await collectExchangeRates(log) } },
   { name: 'zesa-tariff', run: collectZesaTariff },
   { name: 'zpc-prices', run: collectZpcPrices },
   { name: 'fuel-history', run: collectFuelHistory },
@@ -28,7 +28,7 @@ async function runOne(c: Collector) {
   const lines: string[] = []
   const log = (s: string) => { lines.push(s); console.log(s) }
 
-  const run = db.insert(schema.ingestionRuns)
+  const run = await db.insert(schema.ingestionRuns)
     .values({ collector: c.name, status: 'running' })
     .returning({ id: schema.ingestionRuns.id })
     .get()
@@ -47,7 +47,7 @@ async function runOne(c: Collector) {
     log(`  FAILED: ${e instanceof Error ? e.message : String(e)}`)
   }
 
-  db.update(schema.ingestionRuns)
+  await db.update(schema.ingestionRuns)
     .set({
       finishedAt: Math.floor(Date.now() / 1000),
       status, observationsWritten: written, errors,

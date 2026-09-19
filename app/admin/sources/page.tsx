@@ -17,7 +17,7 @@ async function toggleSource(formData: FormData) {
   if (!user) redirect('/admin/login')
   const id = String(formData.get('id'))
   const active = formData.get('active') === 'true'
-  db.update(schema.sources).set({ isActive: active }).where(eq(schema.sources.id, id)).run()
+  await db.update(schema.sources).set({ isActive: active }).where(eq(schema.sources.id, id)).run()
   redirect('/admin/sources')
 }
 
@@ -25,9 +25,9 @@ export default async function AdminSources() {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
 
-  const sources = sourceCatalogue()
-  const runs = db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(20).all()
-  const blocked = db.select().from(schema.fetches).where(eq(schema.fetches.robotsAllowed, false)).limit(20).all()
+  const sources = await sourceCatalogue()
+  const runs = await db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(20).all()
+  const blocked = await db.select().from(schema.fetches).where(eq(schema.fetches.robotsAllowed, false)).limit(20).all()
 
   const active = sources.filter((s) => s.isActive).length
 

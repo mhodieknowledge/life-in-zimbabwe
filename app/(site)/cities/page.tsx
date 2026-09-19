@@ -12,12 +12,12 @@ export const metadata: Metadata = {
   description: 'How living costs and official inflation differ across Zimbabwe.',
 }
 
-export default function CitiesPage() {
-  const cities = locations('city')
-  const zwg = provincialInflation('ZWG')
-  const usd = provincialInflation('USD')
+export default async function CitiesPage() {
+  const cities = await locations('city')
+  const zwg = await provincialInflation('ZWG')
+  const usd = await provincialInflation('USD')
 
-  const byLoc = observationCountsByLocation()
+  const byLoc = await observationCountsByLocation()
 
   const provinceName = new Map(zwg.map((p) => [p.locationId, p.name]))
 

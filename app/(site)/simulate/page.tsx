@@ -56,8 +56,8 @@ export default async function SimulatePage({ searchParams }: { searchParams: Pro
       k === 'rateBasis' ? v !== profile.rateBasis : v != null && v !== 0 && v !== false,
     )
 
-  const result = simulate(profile, delta, profile.incomeCurrency)
-  const drivers = attribution(result.lineDeltas)
+  const result = await simulate(profile, delta, profile.incomeCurrency)
+  const drivers = await attribution(result.lineDeltas)
   const movers = result.lineDeltas.filter((d) => Math.abs(d.change) > 0.005)
   const money = (v: number) => fmtMoney(v, result.currency, { decimals: 2 })
 

@@ -32,7 +32,7 @@ async function submit(formData: FormData) {
     redirect('/contribute?error=' + encodeURIComponent(msg))
   }
 
-  const result = submitContribution(parsed.data, { fingerprint })
+  const result = await submitContribution(parsed.data, { fingerprint })
   if (!result.ok) redirect('/contribute?error=' + encodeURIComponent(result.error))
 
   redirect('/contribute?done=' + encodeURIComponent(result.message) + '&status=' + result.status)
@@ -65,9 +65,9 @@ export default async function ContributePage({
   const error = one('error')
   const done = one('done')
 
-  const cities = locations('city')
-  const cats = [...refCategories()].sort((a, b) => a.sortOrder - b.sortOrder)
-  const stats = contributionStats()
+  const cities = await locations('city')
+  const cats = [...(await refCategories())].sort((a, b) => a.sortOrder - b.sortOrder)
+  const stats = await contributionStats()
   const today = new Date().toISOString().slice(0, 10)
 
   return (

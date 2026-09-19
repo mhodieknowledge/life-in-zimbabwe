@@ -38,7 +38,7 @@ export default async function AskPage({
   const question = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.slice(0, 500)
   const answer = question ? await ask(question) : null
   const providers = availableProviders()
-  const coverage = dataCoverage()
+  const coverage = await dataCoverage()
 
   const found = answer?.toolCalls.filter((c) => c.result.ok).length ?? 0
 

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
-  const loc = db.select().from(schema.locations).where(eq(schema.locations.id, slug)).get()
+  const loc = await db.select().from(schema.locations).where(eq(schema.locations.id, slug)).get()
   if (!loc) return { title: 'Place not found' }
   return {
     title: `Cost of living in ${loc.name}`,
@@ -23,15 +23,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CityPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const loc = db.select().from(schema.locations).where(eq(schema.locations.id, slug)).get()
+  const loc = await db.select().from(schema.locations).where(eq(schema.locations.id, slug)).get()
   if (!loc) notFound()
 
-  const zwg = provincialInflation('ZWG').find((p) => p.locationId === loc.province)
-  const usd = provincialInflation('USD').find((p) => p.locationId === loc.province)
+  const zwg = (await provincialInflation('ZWG')).find((p) => p.locationId === loc.province)
+  const usd = (await provincialInflation('USD')).find((p) => p.locationId === loc.province)
 
   // Walk the whole subtree: prices are tagged to markets (Mbare Musika),
   // which sit under a city, which sits under a province.
-  const all = db.select().from(schema.locations).all()
+  const all = await db.select().from(schema.locations).all()
   const descendants: typeof all = []
   const queue = [loc.id]
   while (queue.length) {
@@ -45,14 +45,16 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   }
   const children = descendants
   const localIds = [loc.id, ...descendants.map((c) => c.id)]
-  const local = itemsAtLocation(localIds, 18)
+  const local = await itemsAtLocation(localIds, 18)
   const localCount = local.reduce((s, i) => s + i.n, 0)
 
-  const archetypes = ARCHETYPES.map((a) => {
-    const profile = archetypeProfile(a.id, { locationId: loc.id })
-    const { cost } = computeHouseholdAffordability(profile, 'USD')
-    return { ...a, profile, cost }
-  })
+  const archetypes = await Promise.all(
+    ARCHETYPES.map(async (a) => {
+      const profile = archetypeProfile(a.id, { locationId: loc.id })
+      const { cost } = await computeHouseholdAffordability(profile, 'USD')
+      return { ...a, profile, cost }
+    }),
+  )
 
   // The headline figure is the household everyone recognises.
   const family = archetypes.find((a) => a.id === 'family') ?? archetypes[0]

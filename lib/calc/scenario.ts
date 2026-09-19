@@ -26,7 +26,7 @@ export type ScenarioDelta = {
   locationId?: string
 }
 
-export function applyDelta(base: HouseholdProfile, d: ScenarioDelta): HouseholdProfile {
+export async function applyDelta(base: HouseholdProfile, d: ScenarioDelta): Promise<HouseholdProfile> {
   const p: HouseholdProfile = { ...base }
   if (d.electricityKwhChange) p.electricityKwh = Math.max(0, p.electricityKwh + d.electricityKwhChange)
   if (d.incomeChangeAbs) p.incomeMonthly = Math.max(0, p.incomeMonthly + d.incomeChangeAbs)
@@ -64,14 +64,14 @@ export type ScenarioResult = {
   warnings: string[]
 }
 
-export function simulate(
+export async function simulate(
   base: HouseholdProfile,
   delta: ScenarioDelta,
   currency = 'USD',
-): ScenarioResult {
-  const before = computeHouseholdAffordability(base, currency)
-  const afterProfile = applyDelta(base, delta)
-  const after = computeHouseholdAffordability(afterProfile, currency)
+): Promise<ScenarioResult> {
+  const before = await computeHouseholdAffordability(base, currency)
+  const afterProfile = await applyDelta(base, delta)
+  const after = await computeHouseholdAffordability(afterProfile, currency)
 
   // Adjustments the data cannot express as a profile change. A rent rise is
   // applied directly because we hold no rent observations to re-derive from;
@@ -136,7 +136,7 @@ export function simulate(
  * Category contribution to a total change.
  * Answers "what is driving this" with arithmetic rather than narrative.
  */
-export function attribution(deltas: LineDelta[]): { categoryName: string; share: number; change: number }[] {
+export async function attribution(deltas: LineDelta[]): Promise<{ categoryName: string; share: number; change: number }[]> {
   const totalChange = deltas.reduce((a, d) => a + d.change, 0)
   if (totalChange === 0) return []
   return deltas

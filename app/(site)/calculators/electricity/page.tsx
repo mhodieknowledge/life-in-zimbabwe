@@ -23,9 +23,9 @@ export default async function ElectricityCalc({
   const raw = Array.isArray(sp.kwh) ? sp.kwh[0] : sp.kwh
   const kwh = Math.max(0, Math.min(5000, Number(raw ?? 200) || 0))
 
-  const tariff = loadElectricityTariff()
-  const result = computeElectricity(kwh)
-  const inZig = tryConvert(result.value, 'USD', 'ZWG', 'official', new Date().toISOString().slice(0, 10))
+  const tariff = await loadElectricityTariff()
+  const result = await computeElectricity(kwh)
+  const inZig = await tryConvert(result.value, 'USD', 'ZWG', 'official', new Date().toISOString().slice(0, 10))
 
   if (!tariff) {
     return (

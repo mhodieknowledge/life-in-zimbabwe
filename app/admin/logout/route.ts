@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: Request) {
   const store = await cookies()
   const token = store.get(SESSION_COOKIE)?.value
-  if (token) destroySession(token)
+  if (token) await destroySession(token)
   store.delete(SESSION_COOKIE)
   return NextResponse.redirect(new URL('/admin/login', req.url))
 }

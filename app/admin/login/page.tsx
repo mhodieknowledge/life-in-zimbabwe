@@ -20,7 +20,7 @@ async function signIn(formData: FormData) {
   const password = String(formData.get('password') ?? '')
   if (!email || !password) redirect('/admin/login?error=' + encodeURIComponent('Email and password are required.'))
 
-  const user = db.select().from(schema.users).where(eq(schema.users.email, email)).get()
+  const user = await db.select().from(schema.users).where(eq(schema.users.email, email)).get()
 
   // Same message and similar work either way, so the response does not
   // reveal whether an account exists.
@@ -28,7 +28,7 @@ async function signIn(formData: FormData) {
     redirect('/admin/login?error=' + encodeURIComponent('Those details were not recognised.'))
   }
 
-  const session = createSession(user.id)
+  const session = await createSession(user.id)
   await setSessionCookie(session.id, session.expiresAt)
   redirect('/admin')
 }

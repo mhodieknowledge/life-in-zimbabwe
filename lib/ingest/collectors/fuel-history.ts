@@ -42,8 +42,8 @@ export function parseTechzimCurrent(html: string): { date: string; petrol: numbe
 export async function collectFuelHistory(log: (s: string) => void): Promise<number> {
   let written = 0
 
-  const petrol = resolveItem('Petrol', 'fuel', 'litre')
-  const diesel = resolveItem('Diesel', 'fuel', 'litre')
+  const petrol = await resolveItem('Petrol', 'fuel', 'litre')
+  const diesel = await resolveItem('Diesel', 'fuel', 'litre')
 
   // 1. Techzim monthly series.
   const tz = await politeFetch('techzim', TECHZIM_URL, { maxAgeMs: 24 * 60 * 60 * 1000 })
@@ -53,7 +53,7 @@ export async function collectFuelHistory(log: (s: string) => void): Promise<numb
       const iso = parseLooseDate(pt.d)
       if (!iso) continue
       for (const [item, value] of [[petrol, pt.p], [diesel, pt.di]] as const) {
-        const r = writeObservation({
+        const r = await writeObservation({
           itemId: item.id, categoryId: 'fuel', valueMin: value, valueMax: value,
           currency: 'USD', rawUnit: 'litre', rawQuantity: 1, canonicalUnit: 'l',
           quantityIsCanonical: true, observedAt: iso,
@@ -90,7 +90,7 @@ export async function collectFuelHistory(log: (s: string) => void): Promise<numb
             if (col < 0) continue
             const money = parseMoneyRange(row[col] ?? '')
             if (!money) continue
-            const r = writeObservation({
+            const r = await writeObservation({
               itemId: item.id, categoryId: 'fuel', valueMin: money.min, valueMax: money.max,
               currency: 'USD', rawUnit: 'litre', rawQuantity: 1, canonicalUnit: 'l',
               quantityIsCanonical: true, observedAt: iso,

@@ -97,8 +97,8 @@ export async function ask(question: string): Promise<AssistantAnswer> {
 
   // No provider configured: the deterministic engine is the assistant.
   if (!providers.length) {
-    const a = answerDeterministically(question)
-    record(question, a, Date.now() - started)
+    const a = await answerDeterministically(question)
+    await record(question, a, Date.now() - started)
     return a
   }
 
@@ -106,7 +106,7 @@ export async function ask(question: string): Promise<AssistantAnswer> {
     try {
       const answer = await runWithProvider(provider.id, question)
       if (answer) {
-        record(question, answer, Date.now() - started)
+        await record(question, answer, Date.now() - started)
         return answer
       }
     } catch {
@@ -114,8 +114,8 @@ export async function ask(question: string): Promise<AssistantAnswer> {
     }
   }
 
-  const fallback = answerDeterministically(question)
-  record(question, fallback, Date.now() - started)
+  const fallback = await answerDeterministically(question)
+  await record(question, fallback, Date.now() - started)
   return fallback
 }
 
@@ -133,7 +133,7 @@ async function runWithProvider(providerId: string, question: string): Promise<As
     let tokens = 0
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const res = await provider.chat(messages, toolSpecs())
+      const res = await provider.chat(messages, await toolSpecs())
       tokens += res.tokens ?? 0
 
       if (!res.toolCalls.length) {
@@ -155,7 +155,7 @@ async function runWithProvider(providerId: string, question: string): Promise<As
 
       messages.push({ role: 'assistant', content: res.text || '(calling tools)' })
       for (const call of res.toolCalls) {
-        const result = runTool(call.name, call.args)
+        const result = await runTool(call.name, call.args)
         calls.push({ name: call.name, args: call.args, result })
         messages.push({
           role: 'tool',
@@ -188,9 +188,9 @@ function gatherAssumptions(calls: AssistantAnswer['toolCalls']) {
   return [...out]
 }
 
-function record(question: string, answer: AssistantAnswer, latencyMs: number) {
+async function record(question: string, answer: AssistantAnswer, latencyMs: number) {
   try {
-    db.insert(schema.aiQueries).values({
+    await db.insert(schema.aiQueries).values({
       question,
       answerHash: createHash('sha256').update(answer.text).digest('hex').slice(0, 16),
       toolsUsed: JSON.stringify(answer.toolCalls.map((c) => c.name)),

@@ -62,8 +62,8 @@ const CLASSES: [string, string][] = [
   ['Comfortable headroom', 'above 2.5×'],
 ]
 
-export default function Methodology() {
-  const poverty = loadPovertyLines()
+export default async function Methodology() {
+  const poverty = await loadPovertyLines()
 
   return (
     <div className="page page-narrow" style={{ paddingBottom: 48 }}>

@@ -1,10 +1,10 @@
 import { db, schema } from '../lib/db'
 import { CATEGORIES, CITIES, CURRENCY_ERAS, MARKETS, PROVINCES, RETAILERS, SOURCES } from '../data/reference'
 
-function seed() {
-  db.transaction((tx) => {
+async function seed() {
+  await db.transaction(async (tx) => {
     for (const s of SOURCES) {
-      tx.insert(schema.sources).values({
+      await tx.insert(schema.sources).values({
         id: s.id, name: s.name, kind: s.kind, homepageUrl: s.homepageUrl ?? null,
         licenceNote: s.licenceNote, robotsPolicy: s.robotsPolicy ?? null,
         defaultConfidence: s.defaultConfidence, isActive: true,
@@ -14,18 +14,18 @@ function seed() {
       }).run()
     }
 
-    tx.insert(schema.locations).values({ id: 'zw', name: 'Zimbabwe', kind: 'country', isMajor: true })
+    await tx.insert(schema.locations).values({ id: 'zw', name: 'Zimbabwe', kind: 'country', isMajor: true })
       .onConflictDoNothing().run()
 
     for (const p of PROVINCES) {
-      tx.insert(schema.locations).values({
+      await tx.insert(schema.locations).values({
         id: p.id, name: p.name, kind: 'province', parentId: 'zw', province: p.id,
         lat: p.lat, lon: p.lon, isMajor: true,
       }).onConflictDoUpdate({ target: schema.locations.id, set: { name: p.name, lat: p.lat, lon: p.lon } }).run()
     }
 
     for (const c of CITIES) {
-      tx.insert(schema.locations).values({
+      await tx.insert(schema.locations).values({
         id: c.id, name: c.name, kind: 'city', parentId: c.province, province: c.province,
         lat: c.lat, lon: c.lon, population: c.population, isMajor: c.isMajor,
       }).onConflictDoUpdate({
@@ -35,20 +35,20 @@ function seed() {
     }
 
     for (const m of MARKETS) {
-      tx.insert(schema.locations).values({
+      await tx.insert(schema.locations).values({
         id: m.id, name: m.name, kind: 'market', parentId: m.parentId, province: m.province, isMajor: false,
       }).onConflictDoNothing().run()
     }
 
     for (const e of CURRENCY_ERAS) {
-      tx.insert(schema.currencyEras).values({
+      await tx.insert(schema.currencyEras).values({
         id: e.id, code: e.code, name: e.name, validFrom: e.validFrom, validTo: e.validTo,
         redenominationFactor: e.redenominationFactor, note: e.note,
       }).onConflictDoUpdate({ target: schema.currencyEras.id, set: { note: e.note, validTo: e.validTo } }).run()
     }
 
     for (const c of CATEGORIES) {
-      tx.insert(schema.categories).values({
+      await tx.insert(schema.categories).values({
         id: c.id, parentId: c.parentId ?? null, name: c.name, slug: c.slug, domain: c.domain,
         isEssential: c.isEssential, volatility: c.volatility, coicopCode: c.coicopCode ?? null,
         description: c.description ?? null, sortOrder: c.sortOrder,
@@ -59,18 +59,18 @@ function seed() {
     }
 
     for (const r of RETAILERS) {
-      tx.insert(schema.retailers).values({
+      await tx.insert(schema.retailers).values({
         id: r.id, name: r.name, kind: r.kind, locationId: (r as { locationId?: string }).locationId ?? null,
       }).onConflictDoUpdate({ target: schema.retailers.id, set: { name: r.name, kind: r.kind } }).run()
     }
   })
 
   const counts = {
-    sources: db.select().from(schema.sources).all().length,
-    locations: db.select().from(schema.locations).all().length,
-    categories: db.select().from(schema.categories).all().length,
-    retailers: db.select().from(schema.retailers).all().length,
-    eras: db.select().from(schema.currencyEras).all().length,
+    sources: (await db.select().from(schema.sources).all()).length,
+    locations: (await db.select().from(schema.locations).all()).length,
+    categories: (await db.select().from(schema.categories).all()).length,
+    retailers: (await db.select().from(schema.retailers).all()).length,
+    eras: (await db.select().from(schema.currencyEras).all()).length,
   }
   console.log('seeded:', counts)
 }

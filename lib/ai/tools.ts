@@ -34,7 +34,7 @@ export type ToolDef = {
   name: string
   description: string
   schema: z.ZodTypeAny
-  run: (args: Record<string, unknown>) => ToolResult
+  run: (args: Record<string, unknown>) => Promise<ToolResult>
 }
 
 /**
@@ -77,11 +77,11 @@ export const TOOLS: ToolDef[] = [
       query: z.string().min(1).describe('Part of an item name, e.g. "tomato" or "petrol"'),
       limit: z.number().int().min(1).max(25).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const { query, limit = 10 } = a as { query: string; limit?: number }
       const q = query.trim().toLowerCase()
 
-      const rows = db
+      const rows = await db
         .select()
         .from(schema.items)
         .where(or(like(schema.items.canonicalName, `%${q}%`), like(schema.items.id, `%${q}%`)))
@@ -91,14 +91,14 @@ export const TOOLS: ToolDef[] = [
       // Which items actually have a current-era price. An item we can price
       // is far more useful to rank first than an incidental name match.
       const priced = new Set(
-        db
+        (await db
           .select({
             itemId: schema.priceObservations.itemId,
             observedAt: schema.priceObservations.observedAt,
             currency: schema.priceObservations.currency,
           })
           .from(schema.priceObservations)
-          .all()
+          .all())
           .filter((o) => o.observedAt >= REDENOMINATION.date && o.currency !== 'ZWL')
           .map((o) => o.itemId),
       )
@@ -144,11 +144,11 @@ export const TOOLS: ToolDef[] = [
       basis: z.enum(RATE_BASES).optional(),
       current_era_only: z.boolean().optional().describe('Default true. Historical ZWL prices cannot be carried forward.'),
     }),
-    run: (a) => {
+    run: async (a) => {
       const { item_id, currency = 'USD', basis = 'official', current_era_only = true } = a as {
         item_id: string; currency?: string; basis?: RateBasis; current_era_only?: boolean
       }
-      const p = getPrice(item_id, { currency, basis, currentEraOnly: current_era_only })
+      const p = await getPrice(item_id, { currency, basis, currentEraOnly: current_era_only })
       if (!p || p.n === 0) {
         return { ok: false, error: `No current price held for "${item_id}". Do not estimate one; tell the user we do not have it.` }
       }
@@ -166,9 +166,9 @@ export const TOOLS: ToolDef[] = [
     name: 'get_price_history',
     description: 'Monthly median price series for an item. Values in the ZWL era are not comparable with ZiG-era values.',
     schema: z.object({ item_id: z.string(), from: z.string().optional(), to: z.string().optional() }),
-    run: (a) => {
+    run: async (a) => {
       const { item_id, from, to } = a as { item_id: string; from?: string; to?: string }
-      const s = getSeries(item_id, { from, to })
+      const s = await getSeries(item_id, { from, to })
       if (!s.length) return { ok: false, error: `No price history for "${item_id}".` }
       return wrap({
         points: s.map((p) => ({ period: p.period, value: Number(p.value.toFixed(4)), currency: p.currency, observations: p.n })),
@@ -185,9 +185,9 @@ export const TOOLS: ToolDef[] = [
     description:
       'Every USD/ZiG rate currently in force — official, maximum business, informal, cash and individual retailer till rates — plus the spread between official and cash.',
     schema: z.object({}),
-    run: () => {
-      const rates = latestRates()
-      const spread = rateSpread()
+    run: async () => {
+      const rates = await latestRates()
+      const spread = await rateSpread()
       return wrap({
         rates: rates.map((r) => ({
           basis: r.basis, label: BASIS_LABELS[r.basis as RateBasis] ?? r.basis,
@@ -208,10 +208,10 @@ export const TOOLS: ToolDef[] = [
       to: z.enum(['USD', 'ZWG']),
       basis: z.enum(RATE_BASES).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const { amount, from, to, basis = 'official' } = a as { amount: number; from: string; to: string; basis?: RateBasis }
       try {
-        const m = convert(amount, from, to, basis, new Date().toISOString().slice(0, 10))
+        const m = await convert(amount, from, to, basis, new Date().toISOString().slice(0, 10))
         return wrap({
           input: amount, from, to, basis, basis_label: BASIS_LABELS[basis],
           rate: m.rate, rate_date: m.rateDate, result: Number(m.value.toFixed(4)),
@@ -227,9 +227,9 @@ export const TOOLS: ToolDef[] = [
     description:
       'Cost of a monthly electricity purchase under the stepped ZETDC tariff, including the rural electrification levy. Returns the band-by-band derivation.',
     schema: z.object({ kwh: z.number().min(0).max(10_000) }),
-    run: (a) => {
+    run: async (a) => {
       const { kwh } = a as { kwh: number }
-      const r = computeElectricity(kwh)
+      const r = await computeElectricity(kwh)
       if (r.confidence === 0) return { ok: false, error: r.warnings[0] ?? 'No tariff held.' }
       return wrap({
         kwh, total: r.value, currency: r.currency,
@@ -250,11 +250,11 @@ export const TOOLS: ToolDef[] = [
       vehicle_type: z.enum(['saver', 'hybrid', 'suv']).optional(),
       km_per_litre: z.number().min(1).max(60).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const { distance_km, vehicle_type = 'saver', km_per_litre } = a as {
         distance_km: number; vehicle_type?: VehicleType; km_per_litre?: number
       }
-      const r = computeVehicleFuel(distance_km, vehicle_type, { kmPerLitre: km_per_litre, currency: 'USD' })
+      const r = await computeVehicleFuel(distance_km, vehicle_type, { kmPerLitre: km_per_litre, currency: 'USD' })
       if (r.confidence === 0) return { ok: false, error: r.warnings[0] ?? 'No fuel price held.' }
       return wrap({
         distance_km, vehicle: VEHICLE_CATEGORIES[vehicle_type].label,
@@ -285,7 +285,7 @@ export const TOOLS: ToolDef[] = [
       vehicle_km_per_month: z.number().min(0).max(20_000).optional(),
       lifestyle: z.enum(['lean', 'modest', 'comfortable']).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const x = a as Record<string, unknown>
       const base = x.archetype ? archetypeProfile(String(x.archetype)) : (profileSchema.parse({}) as HouseholdProfile)
       const profile: HouseholdProfile = {
@@ -302,7 +302,7 @@ export const TOOLS: ToolDef[] = [
         lifestyle: ((x.lifestyle as HouseholdProfile['lifestyle']) ?? base.lifestyle),
       }
 
-      const { cost, affordability } = computeHouseholdAffordability(profile, profile.incomeCurrency)
+      const { cost, affordability } = await computeHouseholdAffordability(profile, profile.incomeCurrency)
       return wrap({
         total: cost.total, essential: cost.totalEssential, discretionary: cost.totalDiscretionary,
         currency: cost.currency, rate_basis: cost.basis, as_of: cost.asOf, confidence: cost.confidence,
@@ -342,7 +342,7 @@ export const TOOLS: ToolDef[] = [
       vehicle_km_change: z.number().optional(),
       rate_basis: z.enum(RATE_BASES).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const x = a as Record<string, unknown>
       const base = archetypeProfile(String(x.archetype ?? 'single'), {
         incomeMonthly: (x.income_monthly as number) ?? 0,
@@ -357,7 +357,7 @@ export const TOOLS: ToolDef[] = [
         vehicleKmChange: x.vehicle_km_change as number | undefined,
         rateBasis: x.rate_basis as RateBasis | undefined,
       }
-      const r = simulate(base, delta, base.incomeCurrency)
+      const r = await simulate(base, delta, base.incomeCurrency)
       return wrap({
         before_total: r.baseline.total, after_total: Number(r.scenario.total.toFixed(2)),
         change: Number(r.totalChange.toFixed(2)),
@@ -380,21 +380,21 @@ export const TOOLS: ToolDef[] = [
       kind: z.enum(['inflation', 'provincial', 'poverty', 'all']).optional(),
       currency: z.enum(['ZWG', 'USD']).optional(),
     }),
-    run: (a) => {
+    run: async (a) => {
       const { kind = 'all', currency = 'ZWG' } = a as { kind?: string; currency?: 'ZWG' | 'USD' }
       const out: Record<string, unknown> = {}
       if (kind === 'inflation' || kind === 'all') {
-        out.headline_inflation = headlineInflation().map((i) => ({
+        out.headline_inflation = (await headlineInflation()).map((i) => ({
           series: i.label, year_on_year_pct: i.yoy, month_on_month_pct: i.mom, period: i.period,
         }))
       }
       if (kind === 'provincial' || kind === 'all') {
-        out.provincial_inflation = provincialInflation(currency).map((p) => ({
+        out.provincial_inflation = (await provincialInflation(currency)).map((p) => ({
           province: p.name, year_on_year_pct: p.yoy, month_on_month_pct: p.mom, currency,
         }))
       }
       if (kind === 'poverty' || kind === 'all') {
-        const p = loadPovertyLines()
+        const p = await loadPovertyLines()
         out.poverty_lines = p ? {
           food_poverty_line: p.fpl, total_consumption_poverty_line: p.tcpl,
           currency: p.currency, period: p.period, per: 'person per month', document: p.documentUrl,
@@ -409,8 +409,8 @@ export const TOOLS: ToolDef[] = [
     name: 'get_tariff',
     description: 'The structure of a published utility tariff, band by band.',
     schema: z.object({ service: z.enum(['electricity']) }),
-    run: () => {
-      const t = loadElectricityTariff()
+    run: async () => {
+      const t = await loadElectricityTariff()
       if (!t) return { ok: false, error: 'No tariff held.' }
       return wrap({
         name: t.name, currency: t.currency, levy_name: t.levyName,
@@ -426,8 +426,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'What data the platform holds and does not hold, including known gaps. Use this when asked what the platform can answer, or before saying something is unavailable.',
     schema: z.object({}),
-    run: () => {
-      const c = dataCoverage()
+    run: async () => {
+      const c = await dataCoverage()
       return wrap({
         total_observations: c.observations,
         current_era_observations: c.currentObservations,
@@ -435,7 +435,7 @@ export const TOOLS: ToolDef[] = [
         earliest: c.earliest, latest: c.latest,
         official_statistics: c.officialStatistics,
         exchange_rate_observations: c.exchangeRates,
-        sources: sourceCatalogue().filter((s) => s.isActive).map((s) => ({ name: s.name, kind: s.kind, rows: s.observations + s.statistics })),
+        sources: (await sourceCatalogue()).filter((s) => s.isActive).map((s) => ({ name: s.name, kind: s.kind, rows: s.observations + s.statistics })),
         known_gaps: [
           'No current supermarket staple prices (mealie meal, bread, cooking oil, sugar). Historical ones exist but only from the pre-2024 ZWL era.',
           'No rent data: property portals either disallow crawling residential listings or block automated access.',
@@ -449,7 +449,7 @@ export const TOOLS: ToolDef[] = [
 
 export const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]))
 
-export function runTool(name: string, args: Record<string, unknown>): ToolResult {
+export async function runTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const tool = TOOLS_BY_NAME.get(name)
   if (!tool) return { ok: false, error: `Unknown tool: ${name}` }
   const parsed = tool.schema.safeParse(args)
@@ -457,7 +457,7 @@ export function runTool(name: string, args: Record<string, unknown>): ToolResult
     return { ok: false, error: `Invalid arguments for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}` }
   }
   try {
-    return tool.run(parsed.data as Record<string, unknown>)
+    return await tool.run(parsed.data as Record<string, unknown>)
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }

@@ -22,7 +22,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        npx tsx scripts/migrate.ts
+        npx tsx scripts/migrate.mts
         npx tsx scripts/seed.ts
         exec npm run start
     restart: unless-stopped
@@ -40,7 +40,7 @@ services:
     command:
       - |
         while true; do
-          npx tsx scripts/migrate.ts
+          npx tsx scripts/migrate.mts
           npx tsx scripts/seed.ts
           npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
           sleep 21600

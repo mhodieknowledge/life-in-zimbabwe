@@ -16,10 +16,10 @@ export const metadata: Metadata = {
 
 const ORDER: RateBasis[] = ['official', 'interbank_max', 'informal_low', 'informal_high', 'cash']
 
-export default function CurrencyPage() {
-  const rates = latestRates()
-  const spread = rateSpread()
-  const poverty = loadPovertyLines()
+export default async function CurrencyPage() {
+  const rates = await latestRates()
+  const spread = await rateSpread()
+  const poverty = await loadPovertyLines()
 
   const headline = ORDER.map((b) => rates.find((r) => r.basis === b && !r.retailerId)).filter(Boolean)
   const retailers = rates.filter((r) => r.retailerId).sort((a, b) => b.rate - a.rate)

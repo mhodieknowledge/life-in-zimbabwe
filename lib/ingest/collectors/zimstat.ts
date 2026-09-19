@@ -148,18 +148,18 @@ export async function collectZimstat(log: (s: string) => void): Promise<number> 
     if (!parsed) { log(`  ${pdf.source_url}: could not determine reporting period — skipped rather than guessed`); continue }
 
     const publishedAt = pdf.date.slice(0, 10)
-    const insert = (series: string, geographyId: string | null, measure: string, value: number, currency: string, note?: string) => {
-      const r = db.insert(schema.officialStatistics).values({
+    const insert = async (series: string, geographyId: string | null, measure: string, value: number, currency: string, note?: string) => {
+      const r = await db.insert(schema.officialStatistics).values({
         series, geographyId, period: parsed.period, measure, value, currency,
         sourceId: 'zimstat', documentUrl: pdf.source_url, publishedAt, note: note ?? null,
       }).onConflictDoNothing().run()
-      written += r.changes
+      written += r.rowsAffected
     }
 
-    for (const i of parsed.inflation) insert(i.series, 'zw', i.measure, i.value, i.currency)
-    for (const p of parsed.provincial) insert(p.series, p.province, p.measure, p.value, p.currency)
+    for (const i of parsed.inflation) await insert(i.series, 'zw', i.measure, i.value, i.currency)
+    for (const p of parsed.provincial) await insert(p.series, p.province, p.measure, p.value, p.currency)
     for (const p of parsed.poverty) {
-      insert(p.series, 'zw', 'level', p.value, p.currency,
+      await insert(p.series, 'zw', 'level', p.value, p.currency,
         p.series === 'poverty_fpl'
           ? 'Food Poverty Line: the monthly amount one person needs for a daily minimum intake of 2,100 calories.'
           : 'Total Consumption Poverty Line: the FPL plus the non-food consumption of a person deemed extremely poor.')

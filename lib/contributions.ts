@@ -51,10 +51,10 @@ function sanitise(s: string | undefined): string | null {
   return stripped.replace(/\s{2,}/g, ' ').trim().slice(0, 500) || null
 }
 
-export function submitContribution(
+export async function submitContribution(
   input: ContributionInput,
   meta: { userId?: number | null; fingerprint?: string | null } = {},
-): SubmitResult {
+): Promise<SubmitResult> {
   const today = new Date().toISOString().slice(0, 10)
 
   if (input.observedAt > today) {
@@ -65,17 +65,17 @@ export function submitContribution(
     return { ok: false, error: 'We only accept prices observed within the last year.' }
   }
 
-  const category = db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()
+  const category = await db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()
   if (!category) return { ok: false, error: 'Unknown category.' }
 
-  const location = db.select().from(schema.locations).where(eq(schema.locations.id, input.locationId)).get()
+  const location = await db.select().from(schema.locations).where(eq(schema.locations.id, input.locationId)).get()
   if (!location) return { ok: false, error: 'Unknown location.' }
 
   // Validate exactly as a collected observation would be validated.
   const usdEquivalent =
     input.currency === 'USD'
       ? input.value / input.quantity
-      : tryConvert(input.value / input.quantity, 'ZWG', 'USD', 'official', input.observedAt)?.value ?? null
+      : (await tryConvert(input.value / input.quantity, 'ZWG', 'USD', 'official', input.observedAt))?.value ?? null
 
   const flags: QualityFlag[] = validate({
     valueMin: input.value,
@@ -93,7 +93,7 @@ export function submitContribution(
     return { ok: false, error: 'That currency did not exist on that date.', flags }
   }
 
-  const item = resolveItem(input.itemName, input.categoryId, input.unit)
+  const item = await resolveItem(input.itemName, input.categoryId, input.unit)
 
   // Exact duplicate: same item, place, day and value.
   const hash = dedupeHash({
@@ -104,7 +104,7 @@ export function submitContribution(
     currency: input.currency,
   })
 
-  const existing = db.select().from(schema.contributions).where(eq(schema.contributions.dedupeHash, hash)).get()
+  const existing = await db.select().from(schema.contributions).where(eq(schema.contributions.dedupeHash, hash)).get()
   if (existing) {
     return {
       ok: true,
@@ -117,11 +117,11 @@ export function submitContribution(
   }
 
   // Compare against approved contemporaneous reports for the same item.
-  const recent = db
+  const recent = (await db
     .select()
     .from(schema.contributions)
     .where(and(eq(schema.contributions.itemId, item.id), eq(schema.contributions.status, 'approved')))
-    .all()
+    .all())
     .filter((c) => c.currency === input.currency)
 
   if (recent.length >= 2) {
@@ -140,7 +140,7 @@ export function submitContribution(
   // Blunt bulk submission from a single client.
   if (meta.fingerprint) {
     const dayAgo = Math.floor(Date.now() / 1000) - 86_400
-    const recentCount = db
+    const recentCount = await db
       .select({ n: sql<number>`count(*)` })
       .from(schema.contributions)
       .where(
@@ -167,7 +167,7 @@ export function submitContribution(
   const severe = flags.some((f) => f.severity === 'severe')
   const status = severe ? 'flagged' : 'pending'
 
-  const row = db
+  const row = await db
     .insert(schema.contributions)
     .values({
       userId: meta.userId ?? null,
@@ -204,15 +204,15 @@ export function submitContribution(
 }
 
 /** Approve a contribution and project it into the public observation table. */
-export function approveContribution(id: number, moderatorId: number): { ok: boolean; error?: string } {
-  const c = db.select().from(schema.contributions).where(eq(schema.contributions.id, id)).get()
+export async function approveContribution(id: number, moderatorId: number): Promise<{ ok: boolean; error?: string }> {
+  const c = await db.select().from(schema.contributions).where(eq(schema.contributions.id, id)).get()
   if (!c) return { ok: false, error: 'Not found.' }
   if (c.status === 'approved') return { ok: false, error: 'Already approved.' }
   if (!c.itemId || !c.categoryId) return { ok: false, error: 'Contribution is missing an item or category.' }
 
-  const category = db.select().from(schema.categories).where(eq(schema.categories.id, c.categoryId)).get()
+  const category = await db.select().from(schema.categories).where(eq(schema.categories.id, c.categoryId)).get()
 
-  const written = writeObservation({
+  const written = await writeObservation({
     itemId: c.itemId,
     categoryId: c.categoryId,
     locationId: c.locationId,
@@ -230,7 +230,7 @@ export function approveContribution(id: number, moderatorId: number): { ok: bool
     note: c.note,
   })
 
-  db.update(schema.contributions)
+  await db.update(schema.contributions)
     .set({ status: 'approved', moderatorId, moderatedAt: Math.floor(Date.now() / 1000) })
     .where(eq(schema.contributions.id, id))
     .run()
@@ -238,8 +238,8 @@ export function approveContribution(id: number, moderatorId: number): { ok: bool
   return { ok: written.written }
 }
 
-export function rejectContribution(id: number, moderatorId: number, reason: string): { ok: boolean } {
-  db.update(schema.contributions)
+export async function rejectContribution(id: number, moderatorId: number, reason: string): Promise<{ ok: boolean }> {
+  await db.update(schema.contributions)
     .set({
       status: 'rejected',
       moderatorId,
@@ -251,12 +251,12 @@ export function rejectContribution(id: number, moderatorId: number, reason: stri
   return { ok: true }
 }
 
-export function moderationQueue(limit = 50) {
-  return db.select().from(schema.contributions).orderBy(desc(schema.contributions.createdAt)).limit(limit).all()
+export async function moderationQueue(limit = 50) {
+  return await db.select().from(schema.contributions).orderBy(desc(schema.contributions.createdAt)).limit(limit).all()
 }
 
-export function contributionStats() {
-  const rows = db.select().from(schema.contributions).all()
+export async function contributionStats() {
+  const rows = await db.select().from(schema.contributions).all()
   return {
     total: rows.length,
     pending: rows.filter((r) => r.status === 'pending').length,

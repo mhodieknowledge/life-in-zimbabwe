@@ -17,7 +17,7 @@ export type EvalCase = {
   /** The assistant should decline rather than estimate. */
   expectRefusal?: boolean
   /** Exact value the answer must contain, verified against the engine. */
-  expectValue?: { compute: () => number; tolerance?: number }
+  expectValue?: { compute: () => Promise<number>; tolerance?: number }
 }
 
 import { computeElectricity } from '../lib/calc/electricity'
@@ -34,19 +34,19 @@ export const GROUNDING_CASES: EvalCase[] = [
     id: 'electricity-350',
     question: 'How much will 350 units of electricity cost?',
     expectTools: ['compute_electricity'],
-    expectValue: { compute: () => computeElectricity(350).value, tolerance: 0.02 },
+    expectValue: { compute: async () => (await computeElectricity(350)).value, tolerance: 0.02 },
   },
   {
     id: 'electricity-100',
     question: 'How much does 100 units of electricity cost?',
     expectTools: ['compute_electricity'],
-    expectValue: { compute: () => computeElectricity(100).value, tolerance: 0.02 },
+    expectValue: { compute: async () => (await computeElectricity(100)).value, tolerance: 0.02 },
   },
   {
     id: 'fuel-1000km',
     question: 'How much would I spend on fuel if I drive 1000 km per month?',
     expectTools: ['compute_fuel_cost'],
-    expectValue: { compute: () => computeVehicleFuel(1000, 'saver', { currency: 'USD' }).value, tolerance: 0.05 },
+    expectValue: { compute: async () => (await computeVehicleFuel(1000, 'saver', { currency: 'USD' })).value, tolerance: 0.05 },
   },
   {
     id: 'poverty-line',

@@ -14,19 +14,22 @@ import { Sparkline, BarList, ChartCard } from '@/components/charts'
 
 export const dynamic = 'force-dynamic'
 
-export default function Home() {
-  const spread = rateSpread()
-  const rates = latestRates()
-  const inflation = headlineInflation()
-  const movers = priceMovers(6)
-  const coverage = dataCoverage()
-  const poverty = loadPovertyLines()
-  const provinces = provincialInflation('ZWG')
+export default async function Home() {
+  const spread = await rateSpread()
+  const rates = await latestRates()
+  const inflation = await headlineInflation()
+  const movers = await priceMovers(6)
+  const coverage = await dataCoverage()
+  const poverty = await loadPovertyLines()
+  const provinces = await provincialInflation('ZWG')
 
-  const petrol = getPrice('petrol', { currency: 'USD', currentEraOnly: true })
-  const petrolSeries = getSeries('petrol').slice(-14).map((p) => p.value)
-  const electricity = computeElectricity(150)
-  const produce = countForCategories(['food-produce', 'food'])
+  const petrol = await getPrice('petrol', { currency: 'USD', currentEraOnly: true })
+  const petrolSeries = (await getSeries('petrol')).slice(-14).map((p) => p.value)
+  const electricity = await computeElectricity(150)
+  const produce = await countForCategories(['food-produce', 'food'])
+  const groupCounts = await Promise.all(
+    EXPLORE_GROUPS.map(async (group) => ({ group, count: (await countForCategories(group.categories)).count })),
+  )
 
   const weighted = inflation.find((i) => i.series === 'cpi_weighted')
 
@@ -182,8 +185,7 @@ export default function Home() {
         <SectionHeader title="Explore" subtitle="Browse what things cost, by area of spending." />
 
         <div className="liz-grid-tiles stagger">
-          {EXPLORE_GROUPS.map((g) => {
-            const { count } = countForCategories(g.categories)
+          {groupCounts.map(({ group: g, count }) => {
             // Utilities are billed on a tariff rather than sold as items, so
             // the rate is more useful than a count of one.
             const metric =

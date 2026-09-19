@@ -14,12 +14,12 @@ export const metadata: Metadata = {
   description: "Zimbabwe's official inflation, provincial price indices and poverty lines.",
 }
 
-export default function DataPage() {
-  const inflation = headlineInflation()
-  const zwg = provincialInflation('ZWG')
-  const usd = provincialInflation('USD')
-  const poverty = loadPovertyLines()
-  const coverage = dataCoverage()
+export default async function DataPage() {
+  const inflation = await headlineInflation()
+  const zwg = await provincialInflation('ZWG')
+  const usd = await provincialInflation('USD')
+  const poverty = await loadPovertyLines()
+  const coverage = await dataCoverage()
 
   return (
     <div className="page" style={{ paddingBottom: 40 }}>

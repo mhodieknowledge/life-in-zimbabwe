@@ -17,11 +17,11 @@ if (password.length < 10) {
   process.exit(1)
 }
 
-const existing = db.select().from(schema.users).where(eq(schema.users.email, email)).get()
+const existing = await db.select().from(schema.users).where(eq(schema.users.email, email)).get()
 if (existing) {
-  db.update(schema.users).set({ passwordHash: hashPassword(password), role }).where(eq(schema.users.id, existing.id)).run()
+  await db.update(schema.users).set({ passwordHash: hashPassword(password), role }).where(eq(schema.users.id, existing.id)).run()
   console.log(`updated ${email} (${role})`)
 } else {
-  db.insert(schema.users).values({ email, passwordHash: hashPassword(password), role, displayName: email.split('@')[0] }).run()
+  await db.insert(schema.users).values({ email, passwordHash: hashPassword(password), role, displayName: email.split('@')[0] }).run()
   console.log(`created ${email} (${role})`)
 }

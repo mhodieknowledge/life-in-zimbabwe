@@ -197,7 +197,7 @@ behaviour.
 | `sqlite` raw export | `lib/db/index.ts:14` | No native handle exists remotely | Remove the export; nothing outside `lib/db` uses it except `scripts/bench-rows.mts` |
 | `.backup()` | `docs/DEPLOYMENT.md` only | Native-only | Replace with Turso's own point-in-time restore (1 day on free) plus a periodic `turso db dump` |
 | `AUTOINCREMENT` | migration `0000_*.sql`, 11× | **Supported** | None |
-| Drizzle migrator | `scripts/migrate.ts` | Supported via `drizzle-orm/libsql/migrator` | Swap the import |
+| Drizzle migrator | `scripts/migrate.mts` | Supported via `drizzle-orm/libsql/migrator` | Swap the import |
 
 No `ATTACH`, no user-defined functions, no custom collations, no
 `WITHOUT ROWID`, no generated columns, no partial indexes, no `STRICT`
@@ -236,7 +236,7 @@ comfortably inside it. (Public repos get unlimited minutes.)
    as repository secrets. Set `concurrency: { group: ingest }` so two
    scheduled runs can never overlap and race the dedupe check.
 
-**Also moves to Actions:** `scripts/migrate.ts` on deploy. Vercel's build step
+**Also moves to Actions:** `scripts/migrate.mts` on deploy. Vercel's build step
 should *not* run migrations — builds run per-preview and would race.
 
 ---

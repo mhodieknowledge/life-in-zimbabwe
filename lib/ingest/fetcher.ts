@@ -87,7 +87,7 @@ export async function politeFetch(
     const policy = await getRobots(u.origin, USER_AGENT)
     robotsAllowed = isAllowed(policy, u.pathname)
     if (!robotsAllowed) {
-      const row = db.insert(schema.fetches).values({
+      const row = await db.insert(schema.fetches).values({
         sourceId, url, httpStatus: null, robotsAllowed: false,
         collectorVersion: COLLECTOR_VERSION,
         error: `Blocked by robots.txt — ${describe(policy)}`,
@@ -112,7 +112,7 @@ export async function politeFetch(
       const duration = Date.now() - started
       const hash = createHash('sha256').update(body).digest('hex')
 
-      const row = db.insert(schema.fetches).values({
+      const row = await db.insert(schema.fetches).values({
         sourceId, url, httpStatus: res.status, durationMs: duration,
         contentHash: hash, bytes: body.length, robotsAllowed: true,
         collectorVersion: COLLECTOR_VERSION,
@@ -137,7 +137,7 @@ export async function politeFetch(
     }
   }
 
-  const row = db.insert(schema.fetches).values({
+  const row = await db.insert(schema.fetches).values({
     sourceId, url, httpStatus: null, robotsAllowed: true,
     collectorVersion: COLLECTOR_VERSION, error: lastError,
   }).returning({ id: schema.fetches.id }).get()

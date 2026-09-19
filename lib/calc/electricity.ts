@@ -23,13 +23,13 @@ export type TariffWithBands = {
   bands: { seq: number; fromUnits: number; toUnits: number | null; unitPrice: number }[]
 }
 
-export function loadElectricityTariff(at?: string): TariffWithBands | null {
+export async function loadElectricityTariff(at?: string): Promise<TariffWithBands | null> {
   const date = at ?? new Date().toISOString().slice(0, 10)
   return memo(`tariff:electricity:${date}`, () => tariffFor(date))
 }
 
-function tariffFor(date: string): TariffWithBands | null {
-  const t = db
+async function tariffFor(date: string): Promise<TariffWithBands | null> {
+  const t = await db
     .select()
     .from(schema.tariffs)
     .where(
@@ -44,7 +44,7 @@ function tariffFor(date: string): TariffWithBands | null {
     .get()
 
   if (!t) return null
-  const bands = db
+  const bands = await db
     .select()
     .from(schema.tariffBands)
     .where(eq(schema.tariffBands.tariffId, t.id))
@@ -92,8 +92,8 @@ export function stepCost(
   return { subtotal, steps }
 }
 
-export function computeElectricity(kwh: number, at?: string): CalcResult {
-  const tariff = loadElectricityTariff(at)
+export async function computeElectricity(kwh: number, at?: string): Promise<CalcResult> {
+  const tariff = await loadElectricityTariff(at)
   if (!tariff) {
     return {
       value: 0, unit: 'month', currency: 'USD', asOf: null, confidence: 0,
@@ -117,7 +117,7 @@ export function computeElectricity(kwh: number, at?: string): CalcResult {
   }
   allSteps.push({ label: 'Total', detail: 'Subtotal plus levy', value: Number(total.toFixed(2)), unit: 'USD' })
 
-  const source = db.select().from(schema.sources).where(eq(schema.sources.id, tariff.sourceId)).get()
+  const source = await db.select().from(schema.sources).where(eq(schema.sources.id, tariff.sourceId)).get()
   const sources: SourceRef[] = source
     ? [{ id: source.id, name: source.name, url: source.homepageUrl, asOf: tariff.validFrom, kind: source.kind }]
     : []

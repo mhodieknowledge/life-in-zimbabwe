@@ -40,7 +40,7 @@ export type ResolvedItem = { id: string; categoryId: string; canonicalUnit: stri
 
 const cache = new Map<string, ResolvedItem>()
 
-export function resolveItem(rawName: string, categoryId: string, unitHint?: string): ResolvedItem {
+export async function resolveItem(rawName: string, categoryId: string, unitHint?: string): Promise<ResolvedItem> {
   const clean = canonicalise(rawName)
   const slug = slugify(clean || rawName)
   if (!slug) throw new Error(`Cannot resolve item from empty name: ${JSON.stringify(rawName)}`)
@@ -49,7 +49,7 @@ export function resolveItem(rawName: string, categoryId: string, unitHint?: stri
   const hit = cache.get(cacheKey)
   if (hit) return hit
 
-  const existing = db.select().from(schema.items).where(eq(schema.items.slug, slug)).get()
+  const existing = await db.select().from(schema.items).where(eq(schema.items.slug, slug)).get()
   if (existing) {
     const r = { id: existing.id, categoryId: existing.categoryId, canonicalUnit: existing.canonicalUnit }
     cache.set(cacheKey, r)
@@ -59,7 +59,7 @@ export function resolveItem(rawName: string, categoryId: string, unitHint?: stri
   const conv = unitHint ? UNIT_CONVERSIONS[unitHint.toLowerCase()] : undefined
   const canonicalUnit = conv?.unit ?? 'count'
 
-  db.insert(schema.items)
+  await db.insert(schema.items)
     .values({
       id: slug,
       categoryId,

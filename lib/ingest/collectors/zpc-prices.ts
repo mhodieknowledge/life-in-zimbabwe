@@ -147,9 +147,9 @@ function pickPriceColumn(t: PriceTable, prefer?: RegExp): { col: number; currenc
 }
 
 const domainCache = new Map<string, string | null>()
-function domainFor(categoryId: string): string | null {
+async function domainFor(categoryId: string): Promise<string | null> {
   if (!domainCache.has(categoryId)) {
-    const c = db.select().from(dbSchema.categories).where(eq(dbSchema.categories.id, categoryId)).get()
+    const c = await db.select().from(dbSchema.categories).where(eq(dbSchema.categories.id, categoryId)).get()
     domainCache.set(categoryId, c?.domain ?? null)
   }
   return domainCache.get(categoryId) ?? null
@@ -205,8 +205,8 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
         const baseUnit = target.unitPer ?? parsedUnit.baseUnit
 
         try {
-          const item = resolveItem(target.singleItem ?? rawName, target.categoryId, unit)
-          const r = writeObservation({
+          const item = await resolveItem(target.singleItem ?? rawName, target.categoryId, unit)
+          const r = await writeObservation({
             itemId: item.id,
             categoryId: target.categoryId,
             retailerId: target.retailerId ?? null,
@@ -224,7 +224,7 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
             sourceKind: 'aggregator',
             volatility: target.volatility,
             method: 'scrape',
-            domain: domainFor(target.categoryId),
+            domain: await domainFor(target.categoryId),
             fetchId: res.fetchId,
             note: target.singleItem
               ? rawName

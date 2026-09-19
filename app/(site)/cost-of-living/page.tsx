@@ -12,10 +12,14 @@ export const metadata: Metadata = {
   description: 'Browse current Zimbabwean prices by category — food, transport, utilities, government fees and more.',
 }
 
-export default function ExplorePage() {
-  const cats = categorySummaries()
-  const inflation = headlineInflation()
+export default async function ExplorePage() {
+  const cats = await categorySummaries()
+  const inflation = await headlineInflation()
   const weighted = inflation.find((i) => i.series === 'cpi_weighted')
+
+  const groupCounts = await Promise.all(
+    EXPLORE_GROUPS.map(async (group) => ({ group, count: (await countForCategories(group.categories)).count })),
+  )
 
   const withData = cats.filter((c) => c.currentCount > 0).sort((a, b) => b.currentCount - a.currentCount)
   const historicalOnly = cats.filter((c) => c.currentCount === 0 && c.totalCount > 0)
@@ -37,8 +41,7 @@ export default function ExplorePage() {
 
       <section style={{ marginTop: 28 }}>
         <div className="liz-grid-tiles stagger">
-          {EXPLORE_GROUPS.map((g) => {
-            const { count } = countForCategories(g.categories)
+          {groupCounts.map(({ group: g, count }) => {
             return (
               <CategoryTile
                 key={g.id}

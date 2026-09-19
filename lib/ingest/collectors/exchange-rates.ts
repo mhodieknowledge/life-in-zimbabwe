@@ -113,7 +113,7 @@ export async function collectExchangeRates(log: (s: string) => void): Promise<nu
             ])
           : null
 
-      const res = db
+      const res = await db
         .insert(schema.exchangeRates)
         .values({
           base: 'USD', quote: 'ZWG', basis: r.basis, retailerId: r.retailerId ?? null,
@@ -122,7 +122,7 @@ export async function collectExchangeRates(log: (s: string) => void): Promise<nu
         })
         .onConflictDoNothing()
         .run()
-      written += res.changes
+      written += res.rowsAffected
     }
   } else {
     log(`  zimpricecheck FX failed: ${zpc.error}`)
@@ -134,7 +134,7 @@ export async function collectExchangeRates(log: (s: string) => void): Promise<nu
   )
   if (er.data?.rates?.ZWG) {
     const at = new Date(er.data.time_last_update_utc).toISOString().slice(0, 10)
-    const res = db
+    const res = await db
       .insert(schema.exchangeRates)
       .values({
         base: 'USD', quote: 'ZWG', basis: 'official', rate: er.data.rates.ZWG,
@@ -143,7 +143,7 @@ export async function collectExchangeRates(log: (s: string) => void): Promise<nu
       })
       .onConflictDoNothing()
       .run()
-    written += res.changes
+    written += res.rowsAffected
     log(`  er-api: official USD/ZWG ${er.data.rates.ZWG} (${at})`)
   } else {
     log(`  er-api failed: ${er.error}`)

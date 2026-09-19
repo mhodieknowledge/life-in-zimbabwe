@@ -18,7 +18,7 @@ export async function GET() {
   let healthy = true
 
   try {
-    const obs = db.select({ n: sql<number>`count(*)` }).from(schema.priceObservations).get()
+    const obs = await db.select({ n: sql<number>`count(*)` }).from(schema.priceObservations).get()
     checks.database = { ok: true, observations: Number(obs?.n ?? 0) }
   } catch (e) {
     healthy = false
@@ -26,7 +26,7 @@ export async function GET() {
   }
 
   try {
-    const runs = db
+    const runs = await db
       .select()
       .from(schema.ingestionRuns)
       .orderBy(desc(schema.ingestionRuns.startedAt))
@@ -53,7 +53,7 @@ export async function GET() {
   }
 
   try {
-    const latestRate = db
+    const latestRate = await db
       .select()
       .from(schema.exchangeRates)
       .orderBy(desc(schema.exchangeRates.observedAt))

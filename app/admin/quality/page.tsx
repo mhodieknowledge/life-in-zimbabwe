@@ -13,7 +13,7 @@ export default async function QualityPage() {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
 
-  const flagged = db
+  const flagged = await db
     .select()
     .from(schema.priceObservations)
     .where(sql`${schema.priceObservations.qualityFlags} is not null`)
@@ -21,13 +21,13 @@ export default async function QualityPage() {
     .limit(60)
     .all()
 
-  const flaggedRates = db
+  const flaggedRates = await db
     .select()
     .from(schema.exchangeRates)
     .where(sql`${schema.exchangeRates.qualityFlags} is not null`)
     .all()
 
-  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i.canonicalName]))
+  const items = new Map((await db.select().from(schema.items).all()).map((i) => [i.id, i.canonicalName]))
 
   const bySeverity = new Map<string, number>()
   const byCode = new Map<string, number>()
@@ -38,7 +38,7 @@ export default async function QualityPage() {
     }
   }
 
-  const lowConfidence = db
+  const lowConfidence = await db
     .select({ n: sql<number>`count(*)` })
     .from(schema.priceObservations)
     .where(sql`${schema.priceObservations.confidence} < 0.2`)

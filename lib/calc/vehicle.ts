@@ -16,16 +16,16 @@ export const VEHICLE_CATEGORIES = {
 
 export type VehicleType = keyof typeof VEHICLE_CATEGORIES
 
-export function computeVehicleFuel(
+export async function computeVehicleFuel(
   distanceKm: number,
   type: VehicleType,
   opts: { kmPerLitre?: number; currency?: string } = {},
-): CalcResult {
+): Promise<CalcResult> {
   const cat = VEHICLE_CATEGORIES[type]
   const kmpl = opts.kmPerLitre ?? cat.kmPerLitre
   const itemId = cat.fuel === 'diesel' ? 'diesel' : 'petrol'
 
-  const price = getPrice(itemId, { currency: opts.currency ?? 'USD' })
+  const price = await getPrice(itemId, { currency: opts.currency ?? 'USD' })
   if (!price || price.n === 0) {
     return {
       value: 0, unit: 'month', currency: opts.currency ?? 'USD', asOf: null, confidence: 0,
@@ -64,7 +64,7 @@ export function computeVehicleFuel(
 }
 
 /** Full running cost. Non-fuel components are labelled estimates, never observations. */
-export function computeVehicleRunning(
+export async function computeVehicleRunning(
   distanceKm: number,
   type: VehicleType,
   opts: {
@@ -75,8 +75,8 @@ export function computeVehicleRunning(
     tollsMonthly?: number
     currency?: string
   } = {},
-): CalcResult {
-  const fuel = computeVehicleFuel(distanceKm, type, opts)
+): Promise<CalcResult> {
+  const fuel = await computeVehicleFuel(distanceKm, type, opts)
   const maintenance = opts.maintenanceMonthly ?? 0
   const insurance = opts.insuranceMonthly ?? 0
   const licence = opts.licenceMonthly ?? 0

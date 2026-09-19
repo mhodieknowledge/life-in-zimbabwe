@@ -14,7 +14,7 @@ async function approve(formData: FormData) {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
   const id = Number(formData.get('id'))
-  if (Number.isFinite(id)) approveContribution(id, user.id)
+  if (Number.isFinite(id)) await approveContribution(id, user.id)
   redirect('/admin/moderation')
 }
 
@@ -24,7 +24,7 @@ async function reject(formData: FormData) {
   if (!user) redirect('/admin/login')
   const id = Number(formData.get('id'))
   const reason = String(formData.get('reason') ?? 'Not verifiable')
-  if (Number.isFinite(id)) rejectContribution(id, user.id, reason)
+  if (Number.isFinite(id)) await rejectContribution(id, user.id, reason)
   redirect('/admin/moderation')
 }
 
@@ -32,10 +32,10 @@ export default async function ModerationPage() {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
 
-  const queue = moderationQueue(80)
-  const stats = contributionStats()
-  const locations = refLocationMap()
-  const categories = refCategoryMap()
+  const queue = await moderationQueue(80)
+  const stats = await contributionStats()
+  const locations = await refLocationMap()
+  const categories = await refCategoryMap()
 
   const waiting = queue.filter((c) => c.status === 'pending' || c.status === 'flagged')
   const decided = queue.filter((c) => c.status !== 'pending' && c.status !== 'flagged')

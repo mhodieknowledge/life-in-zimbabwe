@@ -24,7 +24,7 @@ export type AssistantAnswer = {
 type Intent = {
   id: string
   test: RegExp
-  handle: (m: RegExpMatchArray, q: string) => AssistantAnswer | null
+  handle: (m: RegExpMatchArray, q: string) => Promise<AssistantAnswer | null>
 }
 
 function money(v: number, ccy: string, dp = 2) {
@@ -59,8 +59,8 @@ const INTENTS: Intent[] = [
   {
     id: 'exchange_rate',
     test: /\b(exchange rate|rate|usd to zig|zig to usd|dollar rate|cash rate|black market|parallel)\b/i,
-    handle: () => {
-      const r = runTool('get_exchange_rates', {})
+    handle: async () => {
+      const r = await runTool('get_exchange_rates', {})
       if (!r.ok) return null
       const d = r.data as {
         rates: { basis: string; label: string; retailer: string | null; rate: number; as_of: string }[]
@@ -99,12 +99,12 @@ const INTENTS: Intent[] = [
   {
     id: 'electricity',
     test: /\b(electricity|zesa|zetdc|power|units?|kwh)\b/i,
-    handle: (_m, q) => {
+    handle: async (_m, q) => {
       const num = q.match(/(\d[\d,]*)\s*(units?|kwh)/i) ?? q.match(/(\d[\d,]*)/)
       const kwh = num ? Number(num[1].replace(/,/g, '')) : 200
       if (!Number.isFinite(kwh) || kwh <= 0 || kwh > 10_000) return null
 
-      const r = runTool('compute_electricity', { kwh })
+      const r = await runTool('compute_electricity', { kwh })
       if (!r.ok) return null
       const d = r.data as {
         kwh: number; total: number; currency: string; effective_per_unit: number | null
@@ -145,7 +145,7 @@ const INTENTS: Intent[] = [
   {
     id: 'fuel',
     test: /\b(fuel|petrol|diesel|drive|driving|km|kilometre|kilometer|trip)\b/i,
-    handle: (_m, q) => {
+    handle: async (_m, q) => {
       const num = q.match(/(\d[\d,]*)\s*km/i) ?? q.match(/(\d[\d,]*)/)
       const km = num ? Number(num[1].replace(/,/g, '')) : null
       if (km == null || !Number.isFinite(km) || km <= 0) return null
@@ -153,7 +153,7 @@ const INTENTS: Intent[] = [
       const type = /suv|truck|hilux|ranger|fortuner|4x4/i.test(q) ? 'suv'
         : /hybrid|aqua|prius/i.test(q) ? 'hybrid' : 'saver'
 
-      const r = runTool('compute_fuel_cost', { distance_km: km, vehicle_type: type })
+      const r = await runTool('compute_fuel_cost', { distance_km: km, vehicle_type: type })
       if (!r.ok) return null
       const d = r.data as {
         distance_km: number; vehicle: string; km_per_litre: number; total: number; currency: string
@@ -184,13 +184,13 @@ const INTENTS: Intent[] = [
   {
     id: 'household_cost',
     test: /\b(cost to live|live alone|living cost|cost of living|afford|month(ly)? cost|budget|salary|income)\b/i,
-    handle: (_m, q) => {
+    handle: async (_m, q) => {
       const archetype = detectArchetype(q)
       const incomeMatch = q.match(/(?:earn|income|salary|on)\s*(?:us\$|usd|\$)?\s*([\d,]+)/i)
       const income = incomeMatch ? Number(incomeMatch[1].replace(/,/g, '')) : 0
 
       const args: Record<string, unknown> = { archetype, income_monthly: income }
-      const r = runTool('compute_household_cost', args)
+      const r = await runTool('compute_household_cost', args)
       if (!r.ok) return null
       const d = r.data as {
         total: number; essential: number; currency: string; rate_basis: string; as_of: string
@@ -239,9 +239,9 @@ const INTENTS: Intent[] = [
   {
     id: 'inflation',
     test: /\b(inflation|cpi|consumer price|poverty line|statistic)\b/i,
-    handle: (_m, q) => {
+    handle: async (_m, q) => {
       const kind = /poverty/i.test(q) ? 'poverty' : /province|provincial|region/i.test(q) ? 'provincial' : 'inflation'
-      const r = runTool('get_official_statistics', { kind })
+      const r = await runTool('get_official_statistics', { kind })
       if (!r.ok) return null
       const d = r.data as Record<string, unknown>
 
@@ -288,7 +288,7 @@ const INTENTS: Intent[] = [
   {
     id: 'item_price',
     test: /\b(price of|how much (is|are|does)|cost of)\b/i,
-    handle: (_m, q) => {
+    handle: async (_m, q) => {
       // Keep only letters and spaces. A search term is a product name; it
       // should never carry digits, currency symbols or punctuation from the
       // question, both because they do not help the lookup and because the
@@ -303,7 +303,7 @@ const INTENTS: Intent[] = [
       const term = cleaned.split(/\s+/).filter(Boolean).slice(0, 3).join(' ').trim()
       if (term.length < 3) return null
 
-      const search = runTool('search_items', { query: term, limit: 5 })
+      const search = await runTool('search_items', { query: term, limit: 5 })
       const matches = (search.data as { matches?: { id: string; name: string; has_current_price?: boolean }[] } | undefined)?.matches ?? []
       if (!matches.length) {
         return {
@@ -316,7 +316,7 @@ const INTENTS: Intent[] = [
       // Priced matches first; an unpriced name match is a worse answer.
       const ordered = [...matches].sort((a, b) => Number(b.has_current_price) - Number(a.has_current_price))
       for (const m of ordered) {
-        const r = runTool('get_price', { item_id: m.id })
+        const r = await runTool('get_price', { item_id: m.id })
         if (!r.ok) continue
         const d = r.data as {
           item: string; median: number; min: number; max: number; unit: string; currency: string
@@ -356,8 +356,8 @@ const INTENTS: Intent[] = [
   {
     id: 'coverage',
     test: /\b(what (can|do) you|coverage|what data|do you have|gaps?)\b/i,
-    handle: () => {
-      const r = runTool('get_data_coverage', {})
+    handle: async () => {
+      const r = await runTool('get_data_coverage', {})
       if (!r.ok) return null
       const d = r.data as {
         total_observations: number; current_era_observations: number; distinct_items: number
@@ -381,20 +381,20 @@ const INTENTS: Intent[] = [
   },
 ]
 
-export function answerDeterministically(question: string): AssistantAnswer {
+export async function answerDeterministically(question: string): Promise<AssistantAnswer> {
   const q = question.toLowerCase().trim()
 
   for (const intent of INTENTS) {
     const m = q.match(intent.test)
     if (!m) continue
-    const answer = intent.handle(m, q)
+    const answer = await intent.handle(m, q)
     if (answer) {
       answer.sources = answer.sources.length ? answer.sources : collectSources(answer.toolCalls)
       return answer
     }
   }
 
-  const coverage = runTool('get_data_coverage', {})
+  const coverage = await runTool('get_data_coverage', {})
   const gaps = (coverage.data as { known_gaps?: string[] } | undefined)?.known_gaps ?? []
 
   return {

@@ -24,9 +24,9 @@ const EXCLUDED = [
   { name: 'Pricelyst', reason: 'placeholder site, not operating', tag: 'No data' },
 ]
 
-export default function SourcesPage() {
-  const sources = sourceCatalogue()
-  const coverage = dataCoverage()
+export default async function SourcesPage() {
+  const sources = await sourceCatalogue()
+  const coverage = await dataCoverage()
   const active = sources.filter((s) => s.isActive)
 
   return (

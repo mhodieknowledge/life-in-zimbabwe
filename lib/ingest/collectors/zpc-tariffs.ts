@@ -67,20 +67,20 @@ export async function collectZesaTariff(log: (s: string) => void): Promise<numbe
   }
 
   const tariffId = `zetdc-domestic-${parsed.asOf}`
-  const existing = db.select().from(schema.tariffs).where(eq(schema.tariffs.id, tariffId)).get()
+  const existing = await db.select().from(schema.tariffs).where(eq(schema.tariffs.id, tariffId)).get()
   if (existing) {
     log(`  zesa tariff ${parsed.asOf} already recorded (${parsed.bands.length} bands)`)
     return 0
   }
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     // Close the previous open-ended tariff so history stays coherent.
-    tx.update(schema.tariffs)
+    await tx.update(schema.tariffs)
       .set({ validTo: parsed.asOf })
       .where(eq(schema.tariffs.service, 'electricity'))
       .run()
 
-    tx.insert(schema.tariffs).values({
+    await tx.insert(schema.tariffs).values({
       id: tariffId,
       providerId: 'zetdc-r',
       service: 'electricity',
@@ -98,7 +98,7 @@ export async function collectZesaTariff(log: (s: string) => void): Promise<numbe
     }).run()
 
     for (const b of parsed.bands) {
-      tx.insert(schema.tariffBands).values({
+      await tx.insert(schema.tariffBands).values({
         tariffId, seq: b.seq, fromUnits: b.fromUnits, toUnits: b.toUnits, unitPrice: b.unitPrice,
       }).run()
     }

@@ -25,11 +25,11 @@ const TTL_MS = 30_000
 type Entry<T> = { value: T; at: number }
 const cache = new Map<string, Entry<unknown>>()
 
-export function memo<T>(key: string, load: () => T): T {
+export async function memo<T>(key: string, load: () => Promise<T> | T): Promise<T> {
   const hit = cache.get(key)
   const now = Date.now()
   if (hit && now - hit.at < TTL_MS) return hit.value as T
-  const value = load()
+  const value = await load()
   cache.set(key, { value, at: now })
   return value
 }
@@ -47,11 +47,11 @@ export function memo<T>(key: string, load: () => T): T {
  */
 const SHORT_TTL_MS = 5_000
 
-export function memoShort<T>(key: string, load: () => T): T {
+export async function memoShort<T>(key: string, load: () => Promise<T> | T): Promise<T> {
   const hit = cache.get(`s:${key}`)
   const now = Date.now()
   if (hit && now - hit.at < SHORT_TTL_MS) return hit.value as T
-  const value = load()
+  const value = await load()
   cache.set(`s:${key}`, { value, at: now })
   return value
 }
@@ -61,36 +61,36 @@ export function clearReferenceCache() {
   cache.clear()
 }
 
-export function refCategories() {
-  return memo('categories', () => db.select().from(schema.categories).all())
+export async function refCategories() {
+  return await memo('categories', async () => await db.select().from(schema.categories).all())
 }
 
-export function refCategoryMap() {
-  return memo('categoryMap', () => new Map(refCategories().map((c) => [c.id, c])))
+export async function refCategoryMap() {
+  return await memo('categoryMap', async () => new Map((await refCategories()).map((c) => [c.id, c])))
 }
 
-export function refLocations() {
-  return memo('locations', () => db.select().from(schema.locations).all())
+export async function refLocations() {
+  return await memo('locations', async () => await db.select().from(schema.locations).all())
 }
 
-export function refLocationMap() {
-  return memo('locationMap', () => new Map(refLocations().map((l) => [l.id, l])))
+export async function refLocationMap() {
+  return await memo('locationMap', async () => new Map((await refLocations()).map((l) => [l.id, l])))
 }
 
-export function refRetailers() {
-  return memo('retailers', () => db.select().from(schema.retailers).all())
+export async function refRetailers() {
+  return await memo('retailers', async () => await db.select().from(schema.retailers).all())
 }
 
-export function refRetailerNames() {
-  return memo('retailerNames', () => new Map(refRetailers().map((r) => [r.id, r.name])))
+export async function refRetailerNames() {
+  return await memo('retailerNames', async () => new Map((await refRetailers()).map((r) => [r.id, r.name])))
 }
 
-export function refSources() {
-  return memo('sources', () => db.select().from(schema.sources).all())
+export async function refSources() {
+  return await memo('sources', async () => await db.select().from(schema.sources).all())
 }
 
-export function refSourceMap() {
-  return memo('sourceMap', () => new Map(refSources().map((s) => [s.id, s])))
+export async function refSourceMap() {
+  return await memo('sourceMap', async () => new Map((await refSources()).map((s) => [s.id, s])))
 }
 
 /**
@@ -99,9 +99,9 @@ export function refSourceMap() {
  * issue two scoped queries per conversion, which is what a household cost
  * used to do for every line.
  */
-export function refRates() {
-  return memo('rates', () =>
-    db.select().from(schema.exchangeRates).orderBy(schema.exchangeRates.observedAt).all(),
+export async function refRates() {
+  return await memo('rates', async () =>
+    await db.select().from(schema.exchangeRates).orderBy(schema.exchangeRates.observedAt).all(),
   )
 }
 
@@ -112,11 +112,11 @@ export function refRates() {
  * touches eighteen of them, and pulling the whole table to find eighteen
  * rows is the pattern this module exists to end.
  */
-export function refItem(id: string) {
-  return memo(`item:${id}`, () => {
-    const item = db.select().from(schema.items).where(eq(schema.items.id, id)).get()
+export async function refItem(id: string) {
+  return await memo(`item:${id}`, async () => {
+    const item = await db.select().from(schema.items).where(eq(schema.items.id, id)).get()
     if (!item) return null
-    const category = refCategoryMap().get(item.categoryId) ?? null
+    const category = (await refCategoryMap()).get(item.categoryId) ?? null
     return { item, category }
   })
 }

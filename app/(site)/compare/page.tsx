@@ -29,7 +29,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams
   const base = parseProfile(sp)
   const mode = one(sp, 'mode') ?? 'basis'
-  const cities = locations('city').filter((l) => l.isMajor)
+  const cities = (await locations('city')).filter((l) => l.isMajor)
 
   /* Every column runs through the same engine, so a difference can only come
      from the input that column changes. */
@@ -58,9 +58,11 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
     }))
   }
 
-  const results = columns.map((c) => ({ ...c, ...computeHouseholdAffordability(c.profile, base.incomeCurrency) }))
+  const results = await Promise.all(
+    columns.map(async (c) => ({ ...c, ...(await computeHouseholdAffordability(c.profile, base.incomeCurrency)) })),
+  )
   const categoryIds = [...new Set(results.flatMap((r) => r.cost.lines.map((l) => l.categoryId)))]
-  const provZwg = provincialInflation('ZWG')
+  const provZwg = await provincialInflation('ZWG')
 
   const totals = results.map((r) => r.cost.total)
   const cheapest = Math.min(...totals)

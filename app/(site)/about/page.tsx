@@ -18,9 +18,9 @@ const AUDIENCES: [string, string, string][] = [
   ['Researchers and journalists', 'Sourced, dated figures with the methodology stated.', 'analytics'],
 ]
 
-export default function About() {
-  const coverage = dataCoverage()
-  const spread = rateSpread()
+export default async function About() {
+  const coverage = await dataCoverage()
+  const spread = await rateSpread()
 
   return (
     <div className="page page-narrow" style={{ paddingBottom: 48 }}>

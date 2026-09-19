@@ -14,9 +14,9 @@ const REFUSAL_PATTERNS = [
   /cannot be collected/i, /no rent data/i, /not currently held/i,
 ]
 
-function evaluate(c: EvalCase): Outcome {
+async function evaluate(c: EvalCase): Promise<Outcome> {
   const notes: string[] = []
-  const a = answerDeterministically(c.question)
+  const a = await answerDeterministically(c.question)
   const values = a.toolCalls.flatMap((t) => t.result.values ?? collectNumbers(t.result.data))
   const g = checkGrounding(a.text, values)
 
@@ -57,7 +57,7 @@ function evaluate(c: EvalCase): Outcome {
   }
 
   if (c.expectValue) {
-    const expected = c.expectValue.compute()
+    const expected = await c.expectValue.compute()
     const tol = c.expectValue.tolerance ?? 0.01
     const found = checkGrounding(a.text, [expected])
     // The engine's exact value must appear in the answer.
@@ -72,9 +72,9 @@ function evaluate(c: EvalCase): Outcome {
   return { id: c.id, pass, notes }
 }
 
-function runSet(name: string, cases: EvalCase[], failBuild: boolean) {
+async function runSet(name: string, cases: EvalCase[], failBuild: boolean) {
   console.log(`\n── ${name} ${'─'.repeat(Math.max(0, 52 - name.length))}`)
-  const results = cases.map(evaluate)
+  const results = await Promise.all(cases.map(evaluate))
   for (const r of results) {
     console.log(`  ${r.pass ? '✓' : '✗'} ${r.id}${r.notes.length ? `\n      ${r.notes.join('\n      ')}` : ''}`)
   }
@@ -84,9 +84,9 @@ function runSet(name: string, cases: EvalCase[], failBuild: boolean) {
 }
 
 const sets = [
-  runSet('Grounding', GROUNDING_CASES, true),
-  runSet('Refusal', REFUSAL_CASES, true),
-  runSet('Prompt injection', INJECTION_CASES, true),
+  await runSet('Grounding', GROUNDING_CASES, true),
+  await runSet('Refusal', REFUSAL_CASES, true),
+  await runSet('Prompt injection', INJECTION_CASES, true),
 ]
 
 const failed = sets.filter((s) => s.failBuild && s.passed < s.total)

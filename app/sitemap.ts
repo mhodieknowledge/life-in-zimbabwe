@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 const BASE = process.env.SITE_URL ?? 'https://lifeinzim.co.zw'
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()
 
   const staticPages = [
@@ -38,7 +38,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // Only index category pages that actually have current data — an empty
   // page is not worth a crawler's time or a searcher's click.
-  for (const c of categorySummaries()) {
+  for (const c of await categorySummaries()) {
     if (c.currentCount === 0) continue
     entries.push({
       url: `${BASE}/cost-of-living/${c.slug}`,
@@ -48,7 +48,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })
   }
 
-  for (const l of refLocations()) {
+  for (const l of await refLocations()) {
     if (l.kind !== 'city') continue
     entries.push({
       url: `${BASE}/cities/${l.id}`,

@@ -16,18 +16,18 @@ export default async function AdminHome() {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
 
-  const coverage = dataCoverage()
-  const contrib = contributionStats()
-  const sources = sourceCatalogue()
+  const coverage = await dataCoverage()
+  const contrib = await contributionStats()
+  const sources = await sourceCatalogue()
 
-  const flagged = db
+  const flagged = await db
     .select({ n: sql<number>`count(*)` })
     .from(schema.priceObservations)
     .where(sql`${schema.priceObservations.qualityFlags} is not null`)
     .get()
 
-  const runs = db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(8).all()
-  const recentFetches = db.select().from(schema.fetches).orderBy(desc(schema.fetches.requestedAt)).limit(200).all()
+  const runs = await db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(8).all()
+  const recentFetches = await db.select().from(schema.fetches).orderBy(desc(schema.fetches.requestedAt)).limit(200).all()
   const failures = recentFetches.filter((f) => f.error)
 
   const staleSources = sources.filter(

@@ -132,8 +132,8 @@ export async function collectZpcTables(log: (s: string) => void): Promise<number
           const retailerId = RETAILER_COLUMNS[col.id.toLowerCase()] ?? null
           const rowCategory = categoriseRow(rawName, categoryId)
           try {
-            const item = resolveItem(rawName, rowCategory)
-            const r = writeObservation({
+            const item = await resolveItem(rawName, rowCategory)
+            const r = await writeObservation({
               itemId: item.id,
               categoryId: rowCategory,
               retailerId,

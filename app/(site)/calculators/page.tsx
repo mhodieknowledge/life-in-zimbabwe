@@ -12,10 +12,10 @@ export const metadata: Metadata = {
   description: 'Work out an electricity bill, a fuel cost or a currency conversion on the same engine the rest of the site uses.',
 }
 
-export default function Calculators() {
-  const tariff = loadElectricityTariff()
-  const petrol = getPrice('petrol', { currency: 'USD', currentEraOnly: true })
-  const spread = rateSpread()
+export default async function Calculators() {
+  const tariff = await loadElectricityTariff()
+  const petrol = await getPrice('petrol', { currency: 'USD', currentEraOnly: true })
+  const spread = await rateSpread()
 
   const tools = [
     {

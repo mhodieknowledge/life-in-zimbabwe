@@ -24,8 +24,19 @@ export default async function FuelCalc({
   const type = (['saver', 'hybrid', 'suv'].includes(one('type') ?? '') ? one('type') : 'saver') as VehicleType
   const kmpl = one('kmpl') ? Math.max(1, Math.min(60, Number(one('kmpl')))) : undefined
 
-  const result = computeVehicleFuel(km, type, { kmPerLitre: kmpl, currency: 'USD' })
+  const result = await computeVehicleFuel(km, type, { kmPerLitre: kmpl, currency: 'USD' })
   const priced = result.confidence > 0
+
+  // Same distance, other vehicles — resolved here so the JSX stays declarative.
+  const alternatives = (
+    await Promise.all(
+      Object.entries(VEHICLE_CATEGORIES).map(async ([k, v]) => ({
+        key: k,
+        vehicle: v,
+        cost: await computeVehicleFuel(km, k as VehicleType, { currency: 'USD' }),
+      })),
+    )
+  ).filter((a) => a.cost.confidence > 0)
 
   const form = (
     <Card variant="outlined" padding={20}>
@@ -144,9 +155,7 @@ export default async function FuelCalc({
           <section style={{ marginTop: 36 }}>
             <SectionHeader title="The same distance, other vehicles" />
             <div className="liz-grid-metrics">
-              {Object.entries(VEHICLE_CATEGORIES).map(([k, v]) => {
-                const alt = computeVehicleFuel(km, k as VehicleType, { currency: 'USD' })
-                if (alt.confidence === 0) return null
+              {alternatives.map(({ key: k, vehicle: v, cost: alt }) => {
                 return (
                   <Card
                     key={k}

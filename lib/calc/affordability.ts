@@ -23,12 +23,12 @@ export type PovertyLines = {
   documentUrl: string | null
 }
 
-export function loadPovertyLines(): PovertyLines | null {
+export async function loadPovertyLines(): Promise<PovertyLines | null> {
   return memo('povertyLines', () => povertyLines())
 }
 
-function povertyLines(): PovertyLines | null {
-  const rows = db
+async function povertyLines(): Promise<PovertyLines | null> {
+  const rows = await db
     .select()
     .from(schema.officialStatistics)
     .where(and(eq(schema.officialStatistics.measure, 'level')))
@@ -107,7 +107,7 @@ export type AffordabilityResult = {
   warnings: string[]
 }
 
-export function computeAffordability(args: {
+export async function computeAffordability(args: {
   netIncome: number
   currency: string
   basis: RateBasis
@@ -116,7 +116,7 @@ export function computeAffordability(args: {
   adults: number
   children: number
   at?: string
-}): AffordabilityResult {
+}): Promise<AffordabilityResult> {
   const at = args.at ?? new Date().toISOString().slice(0, 10)
   const householdSize = args.adults + args.children
   const totalCost = args.essentialCost + args.discretionaryCost
@@ -124,7 +124,7 @@ export function computeAffordability(args: {
   const expensePressure = args.netIncome > 0 ? totalCost / args.netIncome : Number.POSITIVE_INFINITY
   const essentialPressure = args.netIncome > 0 ? args.essentialCost / args.netIncome : Number.POSITIVE_INFINITY
 
-  const lines = loadPovertyLines()
+  const lines = await loadPovertyLines()
   const warnings: string[] = []
   const assumptions: string[] = []
   const steps: CalcStep[] = [
@@ -142,7 +142,7 @@ export function computeAffordability(args: {
   let povertyClass: PovertyClass = 'unknown'
 
   if (lines) {
-    const zimstat = db.select().from(schema.sources).where(eq(schema.sources.id, 'zimstat')).get()
+    const zimstat = await db.select().from(schema.sources).where(eq(schema.sources.id, 'zimstat')).get()
     if (zimstat) {
       sources.push({ id: zimstat.id, name: zimstat.name, url: lines.documentUrl ?? zimstat.homepageUrl, asOf: lines.period, kind: 'official' })
     }
@@ -150,7 +150,7 @@ export function computeAffordability(args: {
     // Express the poverty line in the user's currency at their chosen basis.
     let tcplPerPerson = lines.tcpl
     if (lines.currency !== args.currency) {
-      const c = tryConvert(lines.tcpl, lines.currency, args.currency, args.basis, at)
+      const c = await tryConvert(lines.tcpl, lines.currency, args.currency, args.basis, at)
       if (c) {
         tcplPerPerson = c.value
         assumptions.push(

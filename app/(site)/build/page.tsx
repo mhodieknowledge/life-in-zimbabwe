@@ -48,7 +48,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams
   const step = one(sp, 'step')
   const profile = parseProfile(sp)
-  const cities = locations('city').filter((l) => l.isMajor)
+  const cities = (await locations('city')).filter((l) => l.isMajor)
   const cityName = cities.find((c) => c.id === profile.locationId)?.name ?? 'Zimbabwe'
 
   /* Everything answered so far, minus the step marker, to carry forward. */
@@ -63,7 +63,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   /* Result                                                            */
   /* ---------------------------------------------------------------- */
   if (step === 'result') {
-    const { cost, affordability } = computeHouseholdAffordability(profile, profile.incomeCurrency)
+    const { cost, affordability } = await computeHouseholdAffordability(profile, profile.incomeCurrency)
     const q = profileToQuery(profile)
 
     return (

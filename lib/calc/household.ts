@@ -89,20 +89,20 @@ export const HOUSING_TYPES = {
   'house-4': { label: 'Four-bedroom house', bedrooms: 4 },
 } as const
 
-function sourceRef(id: string): SourceRef | null {
-  const s = refSourceMap().get(id)
+async function sourceRef(id: string): Promise<SourceRef | null> {
+  const s = (await refSourceMap()).get(id)
   return s ? { id: s.id, name: s.name, url: s.homepageUrl, kind: s.kind } : null
 }
 
-function categoryMeta(id: string) {
+async function categoryMeta(id: string) {
   // Called once per cost line, and a comparison renders five households at
   // once — reference data, not a per-render lookup.
-  const c = refCategoryMap().get(id)
+  const c = (await refCategoryMap()).get(id)
   return { name: c?.name ?? id, domain: c?.domain ?? 'other', isEssential: c?.isEssential ?? false }
 }
 
-function emptyLine(categoryId: string, warning: string): CostLine {
-  const meta = categoryMeta(categoryId)
+async function emptyLine(categoryId: string, warning: string): Promise<CostLine> {
+  const meta = await categoryMeta(categoryId)
   return {
     categoryId, categoryName: meta.name, domain: meta.domain, isEssential: meta.isEssential,
     amount: 0, currency: 'USD', basis: 'estimate', confidence: 0, asOf: null,
@@ -110,8 +110,8 @@ function emptyLine(categoryId: string, warning: string): CostLine {
   }
 }
 
-function foodLine(p: HouseholdProfile, currency: string): CostLine {
-  const meta = categoryMeta('food')
+async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
+  const meta = await categoryMeta('food')
   const eq = foodEquivalence(p.adults, p.children)
   const mult = LIFESTYLE_MULTIPLIER[p.lifestyle]
   const steps: CostLine['steps'] = []
@@ -126,9 +126,14 @@ function foodLine(p: HouseholdProfile, currency: string): CostLine {
   for (const entry of FOOD_BASKET) {
     // Current era only: a 2021 ZWL price converted forward is a valid
     // historical point but tells us nothing about today's shopping.
-    const price = entry.candidates
-      .map((id) => getPrice(id, { currency, basis: p.rateBasis, currentEraOnly: true, unit: entry.priceUnit }))
-      .find((r) => r && r.n > 0)
+    // First candidate that actually has observations wins, in the order the
+    // basket declares them. Sequential rather than mapped so the lookup
+    // stops as soon as one hits.
+    let price: Awaited<ReturnType<typeof getPrice>> = null
+    for (const id of entry.candidates) {
+      const r = await getPrice(id, { currency, basis: p.rateBasis, currentEraOnly: true, unit: entry.priceUnit })
+      if (r && r.n > 0) { price = r; break }
+    }
 
     if (!price) {
       missing.push(entry.label)
@@ -153,7 +158,7 @@ function foodLine(p: HouseholdProfile, currency: string): CostLine {
   }
 
   if (priced === 0) {
-    return emptyLine('food', 'No current food prices are held for this basket, so a food cost cannot be calculated.')
+    return await emptyLine('food', 'No current food prices are held for this basket, so a food cost cannot be calculated.')
   }
 
   if (missing.length) {
@@ -178,15 +183,15 @@ function foodLine(p: HouseholdProfile, currency: string): CostLine {
   }
 }
 
-function electricityLine(p: HouseholdProfile, currency: string): CostLine {
-  const meta = categoryMeta('electricity')
-  const r = computeElectricity(p.electricityKwh)
-  if (r.confidence === 0) return emptyLine('electricity', r.warnings[0] ?? 'No tariff held.')
+async function electricityLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
+  const meta = await categoryMeta('electricity')
+  const r = await computeElectricity(p.electricityKwh)
+  if (r.confidence === 0) return await emptyLine('electricity', r.warnings[0] ?? 'No tariff held.')
 
   let amount = r.value
   const warnings = [...r.warnings]
   if (r.currency !== currency) {
-    const c = tryConvert(r.value, r.currency, currency, p.rateBasis, r.asOf ?? new Date().toISOString().slice(0, 10))
+    const c = await tryConvert(r.value, r.currency, currency, p.rateBasis, r.asOf ?? new Date().toISOString().slice(0, 10))
     if (c) amount = c.value
     else warnings.push(`Could not convert the electricity tariff from ${r.currency} to ${currency} at the ${p.rateBasis} rate.`)
   }
@@ -200,13 +205,13 @@ function electricityLine(p: HouseholdProfile, currency: string): CostLine {
   }
 }
 
-function transportLine(p: HouseholdProfile, currency: string): CostLine {
-  const meta = categoryMeta('transport')
+async function transportLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
+  const meta = await categoryMeta('transport')
 
   if (p.hasVehicle) {
     const km = p.vehicleKmPerMonth ?? 800
-    const r = computeVehicleFuel(km, (p.vehicleType ?? 'saver') as VehicleType, { currency })
-    if (r.confidence === 0) return emptyLine('transport', r.warnings[0] ?? 'No fuel price held.')
+    const r = await computeVehicleFuel(km, (p.vehicleType ?? 'saver') as VehicleType, { currency })
+    if (r.confidence === 0) return await emptyLine('transport', r.warnings[0] ?? 'No fuel price held.')
     return {
       categoryId: 'transport', categoryName: meta.name, domain: meta.domain, isEssential: true,
       amount: r.value, currency: r.currency, basis: 'observation',
@@ -224,14 +229,14 @@ function transportLine(p: HouseholdProfile, currency: string): CostLine {
 
   // Public transport: we do not hold fare observations, so this is an
   // explicit, labelled gap rather than a guess.
-  return emptyLine(
+  return await emptyLine(
     'transport',
     'Kombi and bus fares are not currently held as data. Public transport cost is not included in this total. Contributing your local fare would help close this gap.',
   )
 }
 
-function housingLine(p: HouseholdProfile, currency: string): CostLine {
-  const meta = categoryMeta('housing')
+async function housingLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
+  const meta = await categoryMeta('housing')
   if (p.tenure === 'family') {
     return {
       categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
@@ -244,16 +249,16 @@ function housingLine(p: HouseholdProfile, currency: string): CostLine {
   // Rental listings cannot be collected (propertybook disallows /residential/;
   // other portals return 403), so rent comes from community contributions
   // and labelled estimates only. See docs/planning/00-research-findings.md §6.
-  const est = db
+  const est = (await db
     .select()
     .from(schema.estimates)
     .where(inArray(schema.estimates.categoryId, ['housing']))
-    .all()
+    .all())
     .filter((e) => e.itemId === `rent-${p.housingType}` && (e.locationId === p.locationId || e.locationId == null))
     .sort((a, b) => (a.locationId === p.locationId ? -1 : 1))[0]
 
   if (!est) {
-    return emptyLine(
+    return await emptyLine(
       'housing',
       `No rent data is held for a ${HOUSING_TYPES[p.housingType].label.toLowerCase()} here. Rental listings cannot be collected legitimately, so rent relies on community contributions — and we have none for this combination yet. Housing is excluded from this total, which therefore understates your real cost substantially.`,
     )
@@ -263,12 +268,12 @@ function housingLine(p: HouseholdProfile, currency: string): CostLine {
   let amount = mid
   const warnings: string[] = []
   if (est.currency !== currency) {
-    const c = tryConvert(mid, est.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+    const c = await tryConvert(mid, est.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
     if (c) amount = c.value
     else warnings.push(`Could not convert rent from ${est.currency} to ${currency}.`)
   }
 
-  const ref = sourceRef(est.author === 'community' ? 'community' : 'editorial')
+  const ref = await sourceRef(est.author === 'community' ? 'community' : 'editorial')
   return {
     categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
     amount: Number(amount.toFixed(2)), currency,
@@ -283,11 +288,11 @@ function housingLine(p: HouseholdProfile, currency: string): CostLine {
   }
 }
 
-function communicationsLine(p: HouseholdProfile, currency: string): CostLine {
-  const meta = categoryMeta('communications')
+async function communicationsLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
+  const meta = await categoryMeta('communications')
   const mobile = p.mobileSpendMonthly ?? 0
   if (mobile <= 0 && (p.internetPackage ?? 'none') === 'none') {
-    return { ...emptyLine('communications', 'No communications spend entered.'), confidence: 1, warnings: [] }
+    return { ...(await emptyLine('communications', 'No communications spend entered.')), confidence: 1, warnings: [] }
   }
   const steps: CostLine['steps'] = []
   if (mobile > 0) steps.push({ label: 'Mobile', detail: 'Entered by you', value: mobile, unit: currency })
@@ -303,13 +308,13 @@ function communicationsLine(p: HouseholdProfile, currency: string): CostLine {
   }
 }
 
-export function computeHouseholdCost(p: HouseholdProfile, currency = 'USD'): HouseholdCost {
+export async function computeHouseholdCost(p: HouseholdProfile, currency = 'USD'): Promise<HouseholdCost> {
   const lines: CostLine[] = [
-    housingLine(p, currency),
-    foodLine(p, currency),
-    electricityLine(p, currency),
-    transportLine(p, currency),
-    communicationsLine(p, currency),
+    await housingLine(p, currency),
+    await foodLine(p, currency),
+    await electricityLine(p, currency),
+    await transportLine(p, currency),
+    await communicationsLine(p, currency),
   ]
 
   const totalEssential = lines.filter((l) => l.isEssential).reduce((a, l) => a + l.amount, 0)
@@ -341,19 +346,19 @@ export function computeHouseholdCost(p: HouseholdProfile, currency = 'USD'): Hou
   }
 }
 
-export function computeHouseholdAffordability(p: HouseholdProfile, currency = 'USD'): {
+export async function computeHouseholdAffordability(p: HouseholdProfile, currency = 'USD'): Promise<{
   cost: HouseholdCost
   affordability: AffordabilityResult
-} {
-  const cost = computeHouseholdCost(p, currency)
+}> {
+  const cost = await computeHouseholdCost(p, currency)
 
   let income = p.incomeMonthly
   if (p.incomeCurrency !== currency) {
-    const c = tryConvert(income, p.incomeCurrency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+    const c = await tryConvert(income, p.incomeCurrency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
     income = c?.value ?? income
   }
 
-  const affordability = computeAffordability({
+  const affordability = await computeAffordability({
     netIncome: income,
     currency,
     basis: p.rateBasis,

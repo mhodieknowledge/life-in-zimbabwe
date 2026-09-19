@@ -34,10 +34,10 @@ export type PriceLookup = {
 }
 
 const sourceCache = new Map<string, SourceRef>()
-function sourceRef(id: string): SourceRef {
+async function sourceRef(id: string): Promise<SourceRef> {
   const hit = sourceCache.get(id)
   if (hit) return hit
-  const s = db.select().from(schema.sources).where(eq(schema.sources.id, id)).get()
+  const s = await db.select().from(schema.sources).where(eq(schema.sources.id, id)).get()
   const ref: SourceRef = s
     ? { id: s.id, name: s.name, url: s.homepageUrl, kind: s.kind }
     : { id, name: id, kind: 'unknown' }
@@ -52,7 +52,7 @@ function sourceRef(id: string): SourceRef {
  * how severely-flagged observations stay in the record but out of headline
  * figures.
  */
-export function getPrice(
+export async function getPrice(
   itemId: string,
   opts: {
     locationId?: string
@@ -75,31 +75,31 @@ export function getPrice(
      */
     unit?: string
   } = {},
-): PriceLookup | null {
-  return memoShort(`price:${itemId}:${JSON.stringify(opts)}`, () => priceLookup(itemId, opts))
+): Promise<PriceLookup | null> {
+  return await memoShort(`price:${itemId}:${JSON.stringify(opts)}`, () => priceLookup(itemId, opts))
 }
 
-function priceLookup(
+async function priceLookup(
   itemId: string,
   opts: Parameters<typeof getPrice>[1] = {},
-): PriceLookup | null {
+): Promise<PriceLookup | null> {
   const at = opts.at ?? new Date().toISOString().slice(0, 10)
   const minConfidence = opts.minConfidence ?? 0.15
 
   // Item and category are reference data — cached, so a household cost that
   // prices eighteen basket entries does not pay thirty-six round trips for
   // metadata that changes when a collector runs.
-  const meta = refItem(itemId)
+  const meta = await refItem(itemId)
   if (!meta) return null
   const { item, category } = meta
   const volatility = (category?.volatility ?? 'medium') as Volatility
 
-  const rows = observationsFor(itemId, {
+  const rows = (await observationsFor(itemId, {
     at,
     minConfidence,
     currentEraOnly: opts.currentEraOnly,
     maxAgeDays: opts.maxAgeDays,
-  })
+  }))
     // A location-scoped request still accepts national rows, so this one
     // stays in JS rather than becoming an OR that defeats the index.
     .filter((r) => (opts.locationId ? r.locationId === opts.locationId || r.locationId == null : true))
@@ -158,7 +158,7 @@ function priceLookup(
       values.push(raw)
       continue
     }
-    const c = tryConvert(raw, r.currency, targetCurrency, basis, r.observedAt)
+    const c = await tryConvert(raw, r.currency, targetCurrency, basis, r.observedAt)
     if (c) {
       values.push(c.value)
       if (c.eraCrossed) warnings.push(`Some observations were converted across the ${r.currency} era boundary.`)
@@ -171,7 +171,7 @@ function priceLookup(
       median: 0, q1: 0, q3: 0, min: 0, max: 0, n: 0, thin: true,
       currency: targetCurrency, unit: unitLabel,
       observedAt: newest.observedAt, freshness: fresh, confidence: 0,
-      sources: [...new Set(chosen.map((r) => r.sourceId))].map(sourceRef),
+      sources: await Promise.all([...new Set(chosen.map((r) => r.sourceId))].map(sourceRef)),
       warnings: [
         ...warnings,
         `No ${basis} exchange rate is available to express this price in ${targetCurrency}. We do not substitute a different rate basis.`,
@@ -203,7 +203,7 @@ function priceLookup(
     observedAt: newest.observedAt,
     freshness: fresh,
     confidence: Number(confidence.toFixed(4)),
-    sources: [...new Set(chosen.map((r) => r.sourceId))].map(sourceRef),
+    sources: await Promise.all([...new Set(chosen.map((r) => r.sourceId))].map(sourceRef)),
     warnings: [...new Set(warnings)],
   }
 }
@@ -218,15 +218,15 @@ function priceLookup(
  * only observations with a severe validation flag — data that is wrong,
  * rather than merely old.
  */
-export function getSeries(
+export async function getSeries(
   itemId: string,
   opts: { from?: string; to?: string; includeFlagged?: boolean } = {},
-): { period: string; value: number; currency: string; n: number }[] {
-  const rows = db
+): Promise<{ period: string; value: number; currency: string; n: number }[]> {
+  const rows = (await db
     .select()
     .from(schema.priceObservations)
     .where(and(eq(schema.priceObservations.itemId, itemId), isNull(schema.priceObservations.supersededBy)))
-    .all()
+    .all())
     .filter((r) => {
       if (opts.includeFlagged || !r.qualityFlags) return true
       try {
@@ -274,11 +274,11 @@ export function getSeries(
  * history, which for a staple with years of ZWL observations meant dragging
  * hundreds of unusable rows across the wire to discard them.
  */
-function observationsFor(
+async function observationsFor(
   itemId: string,
   key: { at: string; minConfidence: number; currentEraOnly?: boolean; maxAgeDays?: number },
 ) {
-  return memoShort(`obs:${itemId}:${key.at}:${key.minConfidence}:${key.currentEraOnly ?? ''}:${key.maxAgeDays ?? ''}`, () => {
+  return await memoShort(`obs:${itemId}:${key.at}:${key.minConfidence}:${key.currentEraOnly ?? ''}:${key.maxAgeDays ?? ''}`, async () => {
     const where = [
       eq(schema.priceObservations.itemId, itemId),
       isNull(schema.priceObservations.supersededBy),
@@ -298,7 +298,7 @@ function observationsFor(
       where.push(gte(schema.priceObservations.observedAt, floor))
     }
 
-    return db
+    return await db
       .select()
       .from(schema.priceObservations)
       .where(and(...where))

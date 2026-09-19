@@ -77,20 +77,20 @@ export const REDENOMINATION = { date: '2024-04-05', zwlPerZig: 2498.72 }
 export type RateRow = { rate: number; observedAt: string; basis: string; sourceId: string }
 
 /** Most recent rate on or before `at` for the requested basis. No fallback. */
-export function lookupRate(
+export async function lookupRate(
   base: string,
   quote: string,
   basis: RateBasis,
   at: string,
   retailerId?: string,
-): RateRow | null {
+): Promise<RateRow | null> {
   /*
    * Scanned in memory rather than queried. The table is a few dozen rows,
    * and a household cost converts once per line while ingestion converts
    * once per observation — at two scoped queries each (direct then inverse)
    * that was the single largest source of round trips in the app.
    */
-  const rows = refRates()
+  const rows = await refRates()
   let best: RateRow | null = null
   for (const r of rows) {
     if (r.base !== base || r.quote !== quote || r.basis !== basis) continue
@@ -114,14 +114,14 @@ export function lookupRate(
  *  - if no rate exists for that basis on that date, we throw rather than
  *    silently substituting another basis.
  */
-export function convert(
+export async function convert(
   amount: number,
   from: string,
   to: string,
   basis: RateBasis,
   at: string,
   retailerId?: string,
-): Money {
+): Promise<Money> {
   if (from === to) return { value: amount, currency: to }
 
   // Historical ZWL values convert through the documented redenomination.
@@ -130,16 +130,16 @@ export function convert(
     if (to === 'ZWG') {
       return { value: inZig, currency: 'ZWG', eraCrossed: true, rate: 1 / REDENOMINATION.zwlPerZig, rateDate: REDENOMINATION.date }
     }
-    const onward = convert(inZig, 'ZWG', to, basis, at, retailerId)
+    const onward = await convert(inZig, 'ZWG', to, basis, at, retailerId)
     return { ...onward, eraCrossed: true }
   }
 
-  const direct = lookupRate(from, to, basis, at, retailerId)
+  const direct = await lookupRate(from, to, basis, at, retailerId)
   if (direct) {
     return { value: amount * direct.rate, currency: to, basis, rate: direct.rate, rateDate: direct.observedAt }
   }
 
-  const inverse = lookupRate(to, from, basis, at, retailerId)
+  const inverse = await lookupRate(to, from, basis, at, retailerId)
   if (inverse && inverse.rate !== 0) {
     return { value: amount / inverse.rate, currency: to, basis, rate: 1 / inverse.rate, rateDate: inverse.observedAt }
   }
@@ -148,16 +148,16 @@ export function convert(
 }
 
 /** Non-throwing variant for display paths that must degrade gracefully. */
-export function tryConvert(
+export async function tryConvert(
   amount: number,
   from: string,
   to: string,
   basis: RateBasis,
   at: string,
   retailerId?: string,
-): Money | null {
+): Promise<Money | null> {
   try {
-    return convert(amount, from, to, basis, at, retailerId)
+    return await convert(amount, from, to, basis, at, retailerId)
   } catch {
     return null
   }

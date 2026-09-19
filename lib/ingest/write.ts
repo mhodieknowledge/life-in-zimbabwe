@@ -48,7 +48,7 @@ export type ObservationInput = {
 
 export type WriteResult = { written: boolean; reason?: string; flags: QualityFlag[] }
 
-export function writeObservation(o: ObservationInput): WriteResult {
+export async function writeObservation(o: ObservationInput): Promise<WriteResult> {
   const rawQuantity = o.rawQuantity ?? 1
 
   // Normalise to the canonical unit where we can.
@@ -71,7 +71,7 @@ export function writeObservation(o: ObservationInput): WriteResult {
   if (normValueMin != null) {
     if (o.currency === 'USD') usdEquivalentMin = normValueMin
     else {
-      const c = tryConvert(normValueMin, o.currency, 'USD', 'official', o.observedAt)
+      const c = await tryConvert(normValueMin, o.currency, 'USD', 'official', o.observedAt)
       usdEquivalentMin = c?.value ?? null
     }
   }
@@ -101,13 +101,13 @@ export function writeObservation(o: ObservationInput): WriteResult {
     observedAt: o.observedAt, value: o.valueMin, currency: o.currency,
   })
 
-  const dup = db.select({ id: schema.priceObservations.id })
+  const dup = await db.select({ id: schema.priceObservations.id })
     .from(schema.priceObservations)
     .where(eq(schema.priceObservations.dedupeHash, hash))
     .get()
   if (dup) return { written: false, reason: 'duplicate', flags }
 
-  db.insert(schema.priceObservations).values({
+  await db.insert(schema.priceObservations).values({
     itemId: o.itemId,
     categoryId: o.categoryId,
     retailerId: o.retailerId ?? null,

@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
-  const cat = categoryBySlug(slug)
+  const cat = await categoryBySlug(slug)
   if (!cat) return { title: 'Not found' }
   return {
     title: `${cat.name} prices`,
@@ -34,13 +34,13 @@ export default async function CategoryPage({
   const sp = await searchParams
   const one = (k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
 
-  const cat = categoryBySlug(slug)
+  const cat = await categoryBySlug(slug)
   if (!cat) notFound()
 
   const query = (one('q') ?? '').trim()
   const facetId = one('f') ?? 'all'
 
-  const allItems = itemsInCategory(cat.id, 400)
+  const allItems = await itemsInCategory(cat.id, 400)
   const facets = facetsFor(cat.id)
   const activeFacet = facets.find((f) => f.id === facetId)
 
@@ -57,8 +57,8 @@ export default async function CategoryPage({
   const current = Math.min(page, totalPages)
   const items = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
 
-  const summary = categorySummaries().find((c) => c.id === cat.id)
-  const tariff = cat.domain === 'energy' && cat.id === 'electricity' ? loadElectricityTariff() : null
+  const summary = (await categorySummaries()).find((c) => c.id === cat.id)
+  const tariff = cat.domain === 'energy' && cat.id === 'electricity' ? await loadElectricityTariff() : null
 
   // Headline figure: a tariff rate where one exists, otherwise the median
   // across the category. Never a single item's name — statutory fee names
@@ -71,8 +71,12 @@ export default async function CategoryPage({
   const usdItems = allItems.filter((i) => i.currency === 'USD')
   const categoryMedian = medianOf(usdItems.map((i) => i.median))
 
-  const headline = tariff
-    ? fmtMoney(computeElectricity(150).value / 150, 'USD', { decimals: 2 })
+  const tariffUnitCost = tariff ? (await computeElectricity(150)).value / 150 : null
+  const examples = tariff
+    ? await Promise.all([100, 300, 600].map(async (k) => ({ k, r: await computeElectricity(k) })))
+    : []
+  const headline = tariffUnitCost != null
+    ? fmtMoney(tariffUnitCost, 'USD', { decimals: 2 })
     : categoryMedian != null
       ? fmtMoney(categoryMedian, 'USD')
       : null
@@ -84,7 +88,7 @@ export default async function CategoryPage({
 
   // Trend for the longest series held here.
   const trendItem = allItems.slice().sort((a, b) => b.n - a.n)[0]
-  const series = trendItem ? getSeries(trendItem.id) : []
+  const series = trendItem ? await getSeries(trendItem.id) : []
   const chartData = series.map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,
@@ -146,8 +150,7 @@ export default async function CategoryPage({
           </ChartCard>
 
           <div className="liz-grid-examples" style={{ marginTop: 16 }}>
-            {[100, 300, 600].map((k) => {
-              const r = computeElectricity(k)
+            {examples.map(({ k, r }) => {
               return (
                 <Card key={k} variant="filled" padding={16} href="/calculators/electricity">
                   <p className="t-label">{k} units</p>
