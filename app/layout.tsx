@@ -2,29 +2,30 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://lifeinzim.co.zw'),
+  metadataBase: new URL(process.env.SITE_URL ?? 'https://lifeinzim.co.zw'),
   title: {
-    default: 'Life in Zim — what it actually costs to live in Zimbabwe',
+    default: 'Life in Zim — know what life actually costs',
     template: '%s · Life in Zim',
   },
   description:
-    'Cost-of-living intelligence for Zimbabwe. What a household really spends, whether an income covers it, what is driving the change — with every figure sourced, dated and priced in the currency you actually earn.',
+    "Zimbabwe's prices, costs and everyday data in one place. Build your cost of living, compare cities, track prices and ask questions.",
   openGraph: {
     type: 'website',
     siteName: 'Life in Zim',
-    title: 'Life in Zim — what it actually costs to live in Zimbabwe',
-    description:
-      'Household cost models, affordability against official poverty lines, and honest data on what life in Zimbabwe costs.',
+    title: 'Life in Zim — know what life actually costs',
+    description: "Zimbabwe's prices, costs and everyday data in one place.",
   },
   robots: { index: true, follow: true },
+  icons: { icon: '/icon.svg' },
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#efe9df' },
-    { media: '(prefers-color-scheme: dark)', color: '#14100c' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#121212' },
   ],
 }
 
@@ -35,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
           rel="stylesheet"
         />
       </head>

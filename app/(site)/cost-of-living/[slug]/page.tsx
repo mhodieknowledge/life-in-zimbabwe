@@ -1,39 +1,89 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { db, schema } from '@/lib/db'
 import { categoryBySlug, itemsInCategory, categorySummaries } from '@/lib/db/queries'
 import { getSeries } from '@/lib/calc/prices'
 import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
-import { fmtMoney, fmtMonth, relativeAge, fmtDate } from '@/lib/format'
-import { seriesEra } from '@/lib/currency'
-import { SectionHead, Ledger, LedgerRow, GapNotice, Badge, StatRow } from '@/components/data/ui'
-import { LineChart } from '@/components/charts/primitives'
-import { eq } from 'drizzle-orm'
+import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
+import { seriesEra, REDENOMINATION } from '@/lib/currency'
+import { categoryIcon, categorySubtitle, facetsFor } from '@/lib/taxonomy'
+import { PageHeader, SectionHeader, Button, Chip, Card, Icon, Disclosure, EmptyState, FilterChip } from '@/components/ui'
+import { PriceRow, PriceList, StatusChip, KeyValue, Meta } from '@/components/data'
+import { TrendChart, StepChart, ChartCard } from '@/components/charts'
 
 export const dynamic = 'force-dynamic'
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const cat = categoryBySlug(slug)
-  if (!cat) return { title: 'Category not found' }
+  if (!cat) return { title: 'Not found' }
   return {
-    title: `${cat.name} prices in Zimbabwe`,
-    description: cat.description ?? `Current ${cat.name.toLowerCase()} prices in Zimbabwe, with sources, dates and confidence shown for every figure.`,
+    title: `${cat.name} prices`,
+    description: `Current ${cat.name.toLowerCase()} prices in Zimbabwe.`,
   }
 }
 
-export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CategoryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { slug } = await params
+  const sp = await searchParams
+  const one = (k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
+
   const cat = categoryBySlug(slug)
   if (!cat) notFound()
 
-  const items = itemsInCategory(cat.id, 80)
-  const summary = categorySummaries().find((c) => c.id === cat.id)
-  const tariff = cat.domain === 'energy' ? loadElectricityTariff() : null
+  const query = (one('q') ?? '').trim()
+  const facetId = one('f') ?? 'all'
 
-  // Longest-running item in this category, for the trend panel.
-  const trendItem = items.slice().sort((a, b) => b.n - a.n)[0]
+  const allItems = itemsInCategory(cat.id, 400)
+  const facets = facetsFor(cat.id)
+  const activeFacet = facets.find((f) => f.id === facetId)
+
+  const filtered = allItems
+    .filter((i) => (activeFacet ? activeFacet.match.test(i.name) : true))
+    .filter((i) => (query ? i.name.toLowerCase().includes(query.toLowerCase()) : true))
+
+  // Long categories (government fees runs to several hundred rows) are
+  // paginated rather than rendered in full, which otherwise produces a page
+  // tens of thousands of pixels tall.
+  const PAGE_SIZE = 40
+  const page = Math.max(1, Number(one('p') ?? 1) || 1)
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const current = Math.min(page, totalPages)
+  const items = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+
+  const summary = categorySummaries().find((c) => c.id === cat.id)
+  const tariff = cat.domain === 'energy' && cat.id === 'electricity' ? loadElectricityTariff() : null
+
+  // Headline figure: a tariff rate where one exists, otherwise the median
+  // across the category. Never a single item's name — statutory fee names
+  // run to a full citation and destroy the header.
+  const medianOf = (xs: number[]) => {
+    if (!xs.length) return null
+    const sorted = [...xs].sort((a, b) => a - b)
+    return sorted[Math.floor(sorted.length / 2)]
+  }
+  const usdItems = allItems.filter((i) => i.currency === 'USD')
+  const categoryMedian = medianOf(usdItems.map((i) => i.median))
+
+  const headline = tariff
+    ? fmtMoney(computeElectricity(150).value / 150, 'USD', { decimals: 2 })
+    : categoryMedian != null
+      ? fmtMoney(categoryMedian, 'USD')
+      : null
+  const headlineUnit = tariff
+    ? 'per kWh at 150 units'
+    : categoryMedian != null
+      ? `typical · ${usdItems.length} priced`
+      : undefined
+
+  // Trend for the longest series held here.
+  const trendItem = allItems.slice().sort((a, b) => b.n - a.n)[0]
   const series = trendItem ? getSeries(trendItem.id) : []
   const chartData = series.map((s) => ({
     label: fmtMonth(s.period),
@@ -42,162 +92,211 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
     n: s.n,
   }))
 
-  const sources = db.select().from(schema.sources).all()
+  const base = `/cost-of-living/${slug}`
+  const qs = (f: string, pg?: number) => {
+    const p = new URLSearchParams()
+    if (f !== 'all') p.set('f', f)
+    if (query) p.set('q', query)
+    if (pg && pg > 1) p.set('p', String(pg))
+    const s = p.toString()
+    return s ? `${base}?${s}` : base
+  }
 
   return (
-    <div className="wrap py-10 md:py-14">
-      <nav aria-label="Breadcrumb" className="mb-4 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-        <Link href="/cost-of-living" className="no-underline hover:underline">Cost of living</Link>
-        <span aria-hidden="true"> / </span>
-        <span>{cat.name}</span>
-      </nav>
+    <div className="page" style={{ paddingBottom: 40 }}>
+      <PageHeader
+        breadcrumb={[{ label: 'Explore', href: '/cost-of-living' }]}
+        title={cat.name}
+        metric={headline ?? undefined}
+        metricUnit={headlineUnit}
+        chips={
+          <>
+            {summary?.latestObserved && <Chip icon="schedule">Updated {relativeAge(summary.latestObserved)}</Chip>}
+            {cat.isEssential && <Chip tone="primary">Essential</Chip>}
+            <Chip>{cat.volatility} volatility</Chip>
+            {summary && summary.currentCount > 0 && (
+              <Chip tone="positive" icon="check_circle">{summary.currentCount} current</Chip>
+            )}
+          </>
+        }
+        action={
+          tariff ? (
+            <Button href="/calculators/electricity" variant="filled" icon="calculate">Calculate my bill</Button>
+          ) : cat.id === 'fuel' ? (
+            <Button href="/calculators/fuel" variant="filled" icon="calculate">Trip cost</Button>
+          ) : undefined
+        }
+      />
 
-      <header className="max-w-[62ch]">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <p className="unit-label">{cat.domain}</p>
-          {cat.isEssential && <Badge tone="good">Essential</Badge>}
-          <Badge>{cat.volatility} volatility</Badge>
-          {cat.coicopCode && <Badge tone="official">COICOP {cat.coicopCode}</Badge>}
-        </div>
-        <h1 className="text-[clamp(1.8rem,5vw,2.8rem)]">{cat.name}</h1>
-        {cat.description && (
-          <p className="mt-4 text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>{cat.description}</p>
-        )}
-      </header>
-
-      {/* Electricity gets the tariff structure, not a price list — the cost
-          of a unit depends on how many you have already used. */}
+      {/* ---- Tariff structure, where the category is billed not sold ---- */}
       {tariff && (
-        <section className="mt-12">
-          <SectionHead
-            eyebrow="Tariff structure"
-            title="Electricity is billed in steps, not at one rate"
-            lede={`Each band costs more per unit than the last, and the ${tariff.levyName ?? 'levy'} applies on top of all of them. This is why your bill rises faster than your usage.`}
-          />
-          <Ledger>
-            {tariff.bands.map((b) => (
-              <LedgerRow
-                key={b.seq}
-                label={b.toUnits == null ? `${b.fromUnits} units and above` : `${b.fromUnits}–${b.toUnits} units`}
-                value={<span>{fmtMoney(b.unitPrice, tariff.currency, { decimals: 4 })}<span className="unit-label ml-1">/kWh</span></span>}
-              />
-            ))}
-            <LedgerRow
-              label={`${tariff.levyName ?? 'Levy'} on every band`}
-              value={<span>+{(tariff.levyPct * 100).toFixed(0)}%</span>}
-              muted
+        <section style={{ marginTop: 32 }}>
+          <ChartCard title="Current tariff">
+            <StepChart
+              title="ZETDC stepped domestic tariff"
+              bands={tariff.bands.map((b) => ({
+                from: b.fromUnits,
+                to: b.toUnits,
+                price: b.unitPrice,
+                label: b.toUnits == null ? `${b.fromUnits}+` : `${b.fromUnits}–${b.toUnits}`,
+              }))}
+              format={(v) => `$${v.toFixed(2)}`}
             />
-          </Ledger>
+            <Meta parts={['ZERA approved', `from ${relativeAge(tariff.validFrom)}`, tariff.levyName ? `+${(tariff.levyPct * 100).toFixed(0)}% ${tariff.levyName}` : null]} className="num" />
+          </ChartCard>
 
-          <div className="mt-8 grid gap-x-10 md:grid-cols-3">
+          <div className="liz-grid-examples" style={{ marginTop: 16 }}>
             {[100, 300, 600].map((k) => {
               const r = computeElectricity(k)
               return (
-                <StatRow
-                  key={k}
-                  label={`${k} units a month`}
-                  figure={fmtMoney(r.value, r.currency, { decimals: 2 })}
-                  note={
-                    <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                      {fmtMoney(r.value / k, r.currency, { decimals: 4 })} effective per unit
-                    </p>
-                  }
-                />
+                <Card key={k} variant="filled" padding={16} href="/calculators/electricity">
+                  <p className="t-label">{k} units</p>
+                  <p className="t-metric num" style={{ marginTop: 6 }}>
+                    {fmtMoney(r.value, r.currency, { decimals: 2 })}
+                  </p>
+                </Card>
               )
             })}
           </div>
-          <p className="mt-4 text-[13px]">
-            <Link href="/calculators/electricity">Work out your own bill →</Link>
-          </p>
-          <p className="mt-2 text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-            Tariff in force from {fmtDate(tariff.validFrom)}. {tariff.notes}
-          </p>
         </section>
       )}
 
-      {items.length > 0 ? (
-        <section className="mt-12">
-          <SectionHead
-            eyebrow="Current prices"
-            title={`${items.length} item${items.length === 1 ? '' : 's'} with current prices`}
-            lede="Median of the most recent observation per seller. Ranges show the spread we actually observed, not a margin of error."
-          />
-          <Ledger>
-            {items.map((i) => (
-              <LedgerRow
-                key={i.id}
-                label={i.name}
-                sub={i.unit ? `per ${i.unit}` : undefined}
-                meta={
-                  <span className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--ink-mute)' }}>
-                    <span>{relativeAge(i.observedAt)}</span>
-                    <span>·</span>
-                    <span>{i.n} observation{i.n === 1 ? '' : 's'}</span>
-                    {i.retailers > 0 && <><span>·</span><span>{i.retailers} seller{i.retailers === 1 ? '' : 's'}</span></>}
-                    {i.n < 3 && <Badge tone="estimate">Thin data</Badge>}
-                  </span>
-                }
-                value={
-                  <span>
-                    {fmtMoney(i.median, i.currency)}
-                    {i.min !== i.max && (
-                      <span className="unit-label ml-1.5">
-                        {fmtMoney(i.min, i.currency)}–{fmtMoney(i.max, i.currency)}
-                      </span>
-                    )}
-                  </span>
-                }
+      {/* ---- Search & facets ---- */}
+      {allItems.length > 6 && (
+        <section style={{ marginTop: 36 }}>
+          <form method="get" action={base} className="liz-filterbar">
+            <div className="liz-search">
+              <Icon name="search" size={18} style={{ color: 'var(--text-3)' }} />
+              <input
+                type="search"
+                name="q"
+                defaultValue={query}
+                placeholder={`Search ${cat.name.toLowerCase()}`}
+                aria-label={`Search ${cat.name}`}
               />
-            ))}
-          </Ledger>
+            </div>
+            {facetId !== 'all' && <input type="hidden" name="f" value={facetId} />}
+            <Button type="submit" variant="tonal" size="md">Search</Button>
+          </form>
+
+          {facets.length > 0 && (
+            <div className="scroll-x" style={{ display: 'flex', gap: 8, marginTop: 12, paddingBottom: 4 }}>
+              <FilterChip href={qs('all')} selected={facetId === 'all'} count={allItems.length}>All</FilterChip>
+              {facets.map((f) => (
+                <FilterChip
+                  key={f.id}
+                  href={qs(f.id)}
+                  selected={facetId === f.id}
+                  count={allItems.filter((i) => f.match.test(i.name)).length}
+                >
+                  {f.label}
+                </FilterChip>
+              ))}
+            </div>
+          )}
         </section>
-      ) : (
-        <GapNotice>
-          <strong>No current prices in this category.</strong>{' '}
-          {summary && summary.totalCount > 0
-            ? `We hold ${summary.totalCount.toLocaleString()} historical observations here, but all from before the April 2024 currency change. They are shown in trends, and deliberately not converted forward into a present-day figure.`
-            : 'We hold no data here yet.'}{' '}
-          <Link href="/contribute">Contributing a price you have paid</Link> is the fastest way to change that.
-        </GapNotice>
       )}
 
+      {/* ---- Price list ---- */}
+      <section style={{ marginTop: 28 }}>
+        {items.length > 0 ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
+              <p className="t-label">
+                {filtered.length} {filtered.length === 1 ? 'price' : 'prices'}
+                {query && ` matching “${query}”`}
+                {totalPages > 1 && ` · page ${current} of ${totalPages}`}
+              </p>
+              {(query || facetId !== 'all') && (
+                <Link href={base} className="t-sm" style={{ color: 'var(--primary)', fontWeight: 600 }}>Clear</Link>
+              )}
+            </div>
+
+            <PriceList>
+              {items.map((i) => (
+                <PriceRow
+                  key={i.id}
+                  name={i.name}
+                  unit={i.unit ? unitName(i.unit) : null}
+                  price={fmtMoney(i.median, i.currency)}
+                  range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
+                  status={i.n < 3 ? 'thin' : undefined}
+                  meta={[
+                    relativeAge(i.observedAt),
+                    `${i.n} observation${i.n === 1 ? '' : 's'}`,
+                    i.retailers > 0 ? `${i.retailers} seller${i.retailers === 1 ? '' : 's'}` : null,
+                  ].filter(Boolean) as string[]}
+                  href={i.n > 2 ? `/trends?item=${i.id}` : undefined}
+                />
+              ))}
+            </PriceList>
+
+            {totalPages > 1 && (
+              <nav className="liz-pager" aria-label="Pagination">
+                {current > 1 ? (
+                  <Button href={qs(facetId, current - 1)} variant="outlined" size="sm" icon="arrow_back">Previous</Button>
+                ) : <span />}
+                <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
+                  {current} / {totalPages}
+                </span>
+                {current < totalPages ? (
+                  <Button href={qs(facetId, current + 1)} variant="outlined" size="sm" trailingIcon="arrow_forward">Next</Button>
+                ) : <span />}
+              </nav>
+            )}
+          </>
+        ) : allItems.length > 0 ? (
+          <EmptyState icon="search" title="No matches" action="Clear filters" actionHref={base} />
+        ) : tariff ? null : (
+          <EmptyState
+            icon="inbox"
+            title="No current prices"
+            action="Contribute a price"
+            actionHref="/contribute"
+            secondary={summary && summary.totalCount > 0 ? 'View history' : undefined}
+            secondaryHref={summary && summary.totalCount > 0 ? `/trends` : undefined}
+          />
+        )}
+      </section>
+
+      {/* ---- History, behind a disclosure ---- */}
       {chartData.length > 2 && trendItem && (
-        <section className="mt-14">
-          <SectionHead
-            eyebrow="Over time"
-            title={`${trendItem.name} — the longest series we hold here`}
-            lede={
-              chartData.some((d) => d.era === 'ZWL') && chartData.some((d) => d.era !== 'ZWL') ? (
-                <>
-                  This series crosses Zimbabwe&rsquo;s 2024 currency change. The break is drawn as a
-                  break: the figures either side are in different currencies and are not comparable
-                  as a single line.
-                </>
-              ) : (
-                'Median observed price by month.'
-              )
+        <section style={{ marginTop: 44 }}>
+          <ChartCard
+            title={`${trendItem.name} over time`}
+            action={
+              <Link href={`/trends?item=${trendItem.id}`} className="t-sm" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                All trends
+              </Link>
             }
-          />
-          <LineChart
-            title={`${trendItem.name} price over time`}
-            data={chartData}
-            currency={trendItem.currency}
-            valueFormat={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
-            height={260}
-          />
+          >
+            <TrendChart
+              title={`${trendItem.name} price by month`}
+              data={chartData}
+              format={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
+            />
+            {chartData.some((d) => d.era === 'ZWL') && chartData.some((d) => d.era !== 'ZWL') && (
+              <Meta parts={[`Currency changed ${REDENOMINATION.date}`]} />
+            )}
+          </ChartCard>
         </section>
       )}
 
-      <section className="mt-14">
-        <p className="unit-label mb-2">Sources for this category</p>
-        <p className="text-[13px]" style={{ color: 'var(--ink-soft)' }}>
-          {[...new Set(items.map(() => ''))].length >= 0 &&
-            sources
-              .filter((s) => s.isActive && s.kind !== 'editorial')
-              .map((s) => s.name)
-              .join(' · ')}
-        </p>
-        <p className="mt-2 text-[13px]"><Link href="/data/sources">How each source is collected and verified →</Link></p>
+      {/* ---- Sources: a link, not a block of prose ---- */}
+      <section style={{ marginTop: 32 }}>
+        <Disclosure label="Sources & methodology" tone="quiet">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <KeyValue label="Observations held" value={summary?.currentCount.toLocaleString() ?? '0'} />
+            {summary && summary.totalCount > summary.currentCount && (
+              <KeyValue label="Historical (pre-2024 currency)" value={(summary.totalCount - summary.currentCount).toLocaleString()} muted />
+            )}
+            <KeyValue label="Category" value={cat.coicopCode ? `COICOP ${cat.coicopCode}` : cat.domain} muted />
+          </div>
+          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+            <Button href="/data/sources" variant="outlined" size="sm" trailingIcon="arrow_forward">Sources</Button>
+            <Button href="/methodology" variant="text" size="sm" trailingIcon="arrow_forward">Methodology</Button>
+          </div>
+        </Disclosure>
       </section>
     </div>
   )

@@ -1,12 +1,16 @@
 import Link from 'next/link'
-import { headlineInflation, latestRates, rateSpread, categorySummaries, dataCoverage, provincialInflation } from '@/lib/db/queries'
+import {
+  rateSpread, latestRates, headlineInflation, priceMovers,
+  countForCategories, dataCoverage, provincialInflation,
+} from '@/lib/db/queries'
 import { loadPovertyLines } from '@/lib/calc/affordability'
 import { computeElectricity } from '@/lib/calc/electricity'
-import { getPrice } from '@/lib/calc/prices'
-import { fmtDate, fmtMoney, fmtPct, relativeAge, truncate } from '@/lib/format'
-import { BASIS_LABELS, type RateBasis } from '@/lib/currency'
-import { SectionHead, StatRow, GapNotice, Ledger, LedgerRow, Badge } from '@/components/data/ui'
-import { BarChart } from '@/components/charts/primitives'
+import { getPrice, getSeries } from '@/lib/calc/prices'
+import { fmtMoney, relativeAge, unitName } from '@/lib/format'
+import { EXPLORE_GROUPS } from '@/lib/taxonomy'
+import { Button, Card, Icon, SectionHeader, Chip } from '@/components/ui'
+import { MetricWidget, CategoryTile, Trend, StatusChip } from '@/components/data'
+import { Sparkline, BarList, ChartCard } from '@/components/charts'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,316 +18,296 @@ export default function Home() {
   const spread = rateSpread()
   const rates = latestRates()
   const inflation = headlineInflation()
-  const poverty = loadPovertyLines()
+  const movers = priceMovers(6)
   const coverage = dataCoverage()
-  const cats = categorySummaries().filter((c) => c.currentCount > 0)
+  const poverty = loadPovertyLines()
   const provinces = provincialInflation('ZWG')
 
   const petrol = getPrice('petrol', { currency: 'USD', currentEraOnly: true })
+  const petrolSeries = getSeries('petrol').slice(-14).map((p) => p.value)
   const electricity = computeElectricity(150)
+  const produce = countForCategories(['food-produce', 'food'])
+
+  const weighted = inflation.find((i) => i.series === 'cpi_weighted')
 
   return (
     <>
-      {/* ---------------------------------------------------------------- */}
-      {/* Hero: the currency thesis, stated first, because it reframes      */}
-      {/* every other number on the site.                                   */}
-      {/* ---------------------------------------------------------------- */}
-      <section className="wrap pt-10 pb-4 md:pt-16">
-        <div className="grid gap-10 md:grid-cols-[1.15fr_1fr] md:gap-16">
-          <div>
-            <p className="unit-label mb-4">Zimbabwe cost-of-living intelligence</p>
-            <h1 className="text-[clamp(2rem,6vw,3.5rem)]">
-              What does it actually cost to live in Zimbabwe?
+      {/* ============================ HERO ============================ */}
+      <section className="liz-hero">
+        <div className="page liz-hero__inner">
+          <div className="liz-hero__copy anim-rise">
+            <Chip tone="primary" icon="bolt">Updated {relativeAge(coverage.latest)}</Chip>
+
+            <h1 className="t-display" style={{ marginTop: 18 }}>
+              Know what life<br />actually costs.
             </h1>
-            <p className="mt-5 max-w-[56ch] text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-              There is no single answer — and that is the most important thing to understand
-              about money here. The same bread, the same rent, the same tank of fuel costs
-              different amounts depending on which currency you earn and where you spend it.
+
+            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '38ch' }}>
+              Zimbabwe&rsquo;s prices, costs and everyday data in one place.
             </p>
 
-            {spread && (
-              <div className="mt-8">
-                <div className="rule-t rule-b py-5">
-                  <p className="unit-label mb-3">One US dollar, on {fmtDate(spread.observedAt)}</p>
-                  <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-                    <div>
-                      <p className="figure text-[clamp(1.8rem,5vw,2.75rem)] leading-none">
-                        {spread.official.toFixed(2)}
-                      </p>
-                      <p className="unit-label mt-1">ZiG · official rate</p>
-                    </div>
-                    <div aria-hidden="true" className="pb-3 text-[1.4rem]" style={{ color: 'var(--ink-mute)' }}>→</div>
-                    <div>
-                      <p className="figure text-[clamp(1.8rem,5vw,2.75rem)] leading-none" style={{ color: 'var(--accent)' }}>
-                        {spread.cash.toFixed(2)}
-                      </p>
-                      <p className="unit-label mt-1">ZiG · cash rate</p>
-                    </div>
-                    <div className="pb-1">
-                      <p className="num text-[1.1rem] font-semibold" style={{ color: 'var(--accent)' }}>
-                        {spread.spreadPct.toFixed(0)}% apart
-                      </p>
-                      <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                        for the same dollar, the same day
-                      </p>
-                    </div>
-                  </div>
-                </div>
+            <div className="liz-hero__cta">
+              <Button href="/build" variant="filled" size="lg" icon="tune">
+                Build my cost of living
+              </Button>
+              <Button href="/cost-of-living" variant="outlined" size="lg">
+                Explore prices
+              </Button>
+            </div>
 
-                <p className="mt-4 max-w-[58ch] text-[14px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-                  A salary paid in ZiG and a wage paid in US dollars buy very different lives.
-                  Every figure on this site names the rate it used, and you can change it.
+            <Link href="/ask" className="liz-hero__ask">
+              <Icon name="auto_awesome" size={17} />
+              <span>Ask Life in Zim</span>
+              <Icon name="arrow_forward" size={15} />
+            </Link>
+          </div>
+
+          {/* Live data composition — real values, gently animated in */}
+          <div className="liz-hero__viz stagger" aria-label="Live data snapshot">
+            {spread && (
+              <Card variant="elevated" padding={18} className="liz-float liz-float--a">
+                <p className="t-label">USD / ZiG</p>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
+                  <span className="t-metric num">{spread.official.toFixed(2)}</span>
+                  <Icon name="arrow_right_alt" size={18} style={{ color: 'var(--text-3)' }} />
+                  <span className="t-metric num" style={{ color: 'var(--up)' }}>{spread.cash.toFixed(2)}</span>
+                </div>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>
+                  official → cash · {spread.spreadPct.toFixed(0)}% apart
                 </p>
-              </div>
+              </Card>
             )}
 
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/build" className="no-underline">
-                <span className="inline-block px-5 py-2.5 text-[15px] font-semibold"
-                      style={{ background: 'var(--ink)', color: 'var(--ground)' }}>
-                  Build your household picture
-                </span>
-              </Link>
-              <Link href="/cost-of-living" className="no-underline">
-                <span className="inline-block px-5 py-2.5 text-[15px] font-semibold"
-                      style={{ border: '1px solid var(--rule-strong)' }}>
-                  See what things cost
-                </span>
-              </Link>
-            </div>
-            <p className="mt-3 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-              No account needed. Nothing is gated.
-            </p>
-          </div>
-
-          {/* Rate ladder — the whole spread, not a single headline number. */}
-          <aside>
-            <h2 className="unit-label mb-1">Where the rate lands</h2>
-            <p className="mb-3 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-              Every rate below was published for the same day. Which one applies to you depends
-              on how you are paid and where you shop.
-            </p>
-            <Ledger>
-              {rates
-                .filter((r) => !r.retailerId)
-                .sort((a, b) => a.rate - b.rate)
-                .map((r) => (
-                  <LedgerRow
-                    key={`${r.basis}-${r.sourceId}`}
-                    label={BASIS_LABELS[r.basis as RateBasis] ?? r.basis}
-                    sub={r.flags.some((f) => f.severity === 'severe') ? (
-                      <span style={{ color: 'var(--warn)' }}>
-                        Published under this label by the source, whose high and low
-                        informal labels are inverted. Shown as published, not corrected.
-                      </span>
-                    ) : undefined}
-                    value={<span>{r.rate.toFixed(4)}</span>}
-                  />
-                ))}
-              {rates.filter((r) => r.retailerId).length > 0 && (
-                <LedgerRow
-                  label={<span style={{ color: 'var(--ink-mute)' }}>Retailer till rates</span>}
-                  sub={rates.filter((r) => r.retailerId).map((r) => `${r.retailerName}: ${r.rate.toFixed(2)}`).join(' · ')}
-                  value=""
-                  muted
-                />
-              )}
-            </Ledger>
-            <p className="mt-3 text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-              The Reserve Bank's own site is not reachable by automated collection, so the
-              official rate is taken from a published aggregator and cross-checked against an
-              independent feed. <Link href="/data/currency">How we handle rates →</Link>
-            </p>
-          </aside>
-        </div>
-      </section>
-
-      {/* ---------------------------------------------------------------- */}
-      {/* Three inflation numbers, because the state publishes three.        */}
-      {/* ---------------------------------------------------------------- */}
-      <section className="wrap mt-16">
-        <SectionHead
-          eyebrow="Official statistics"
-          title="Zimbabwe measures its own inflation three ways"
-          lede={
-            <>
-              ZIMSTAT publishes a ZiG index, a US dollar index and a weighted index — because one
-              number would not describe the country. Here is the most recent release.
-            </>
-          }
-        />
-        <div className="grid gap-x-10 md:grid-cols-3">
-          {inflation.map((s) => (
-            <StatRow
-              key={s.series}
-              label={`${s.label} · year on year`}
-              figure={s.yoy != null ? `${s.yoy.toFixed(1)}%` : '—'}
-              delta={s.mom != null ? `${fmtPct(s.mom)} month on month` : undefined}
-              deltaTone={s.mom != null ? (s.mom > 0 ? 'up' : s.mom < 0 ? 'down' : 'flat') : undefined}
-              note={
-                <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                  ZIMSTAT · {s.period} <Badge tone="official">Official</Badge>
+            {electricity.confidence > 0 && (
+              <Card variant="elevated" padding={18} className="liz-float liz-float--b">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Icon name="bolt" size={16} fill style={{ color: 'var(--primary)' }} />
+                  <p className="t-label">Electricity</p>
+                </div>
+                <p className="t-metric num" style={{ marginTop: 8 }}>
+                  {fmtMoney(electricity.value / 150, 'USD', { decimals: 2 })}
                 </p>
-              }
-            />
-          ))}
-        </div>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>per unit at 150 kWh</p>
+              </Card>
+            )}
 
-        {provinces.length > 0 && (
-          <div className="mt-10 grid gap-8 md:grid-cols-[1fr_minmax(0,22rem)]">
-            <div>
-              <h3 className="mb-1 text-[1.05rem]">Inflation is not the same everywhere</h3>
-              <p className="mb-4 max-w-[52ch] text-[14px]" style={{ color: 'var(--ink-soft)' }}>
-                Year-on-year ZiG inflation by province, from the same release. The spread between
-                provinces is wider than the national figure suggests.
-              </p>
-              <BarChart
-                title="Year-on-year ZiG inflation by province"
-                data={provinces.map((p) => ({ label: p.name, value: p.yoy, tone: 'official' as const }))}
-                valueFormat={(v) => `${v.toFixed(1)}%`}
-                height={260}
-              />
-            </div>
-            <div className="md:pt-14">
-              <GapNotice tone="info">
-                <strong>Why this matters.</strong> A household in {provinces[0]?.name} faced{' '}
-                {provinces[0]?.yoy.toFixed(1)}% ZiG inflation while one in{' '}
-                {provinces[provinces.length - 1]?.name} faced{' '}
-                {provinces[provinces.length - 1]?.yoy.toFixed(1)}%. National averages hide that.
-              </GapNotice>
-              <Link href="/data" className="text-[14px]">All official statistics →</Link>
-            </div>
+            {petrol && petrol.n > 0 && (
+              <Card variant="elevated" padding={18} className="liz-float liz-float--c">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <div>
+                    <p className="t-label">Petrol</p>
+                    <p className="t-metric num" style={{ marginTop: 8 }}>
+                      {fmtMoney(petrol.median, petrol.currency, { decimals: 2 })}
+                    </p>
+                  </div>
+                  {petrolSeries.length > 2 && <Sparkline values={petrolSeries} label="Petrol price trend" />}
+                </div>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>per litre</p>
+              </Card>
+            )}
+
+            {produce.count > 0 && (
+              <Card variant="elevated" padding={18} className="liz-float liz-float--d">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Icon name="nutrition" size={16} fill style={{ color: 'var(--primary)' }} />
+                  <p className="t-label">Fresh produce</p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 8 }}>
+                  <span className="t-metric num">{produce.count}</span>
+                  <span className="t-xs" style={{ color: 'var(--text-2)' }}>prices</span>
+                </div>
+              </Card>
+            )}
           </div>
-        )}
+        </div>
       </section>
 
-      {/* ---------------------------------------------------------------- */}
-      {/* Concrete anchors                                                   */}
-      {/* ---------------------------------------------------------------- */}
-      <section className="wrap mt-16">
-        <SectionHead eyebrow="Right now" title="A few things, priced" />
-        <div className="grid gap-x-10 md:grid-cols-3">
+      {/* ====================== AT A GLANCE ======================= */}
+      <section className="page" style={{ paddingTop: 12 }}>
+        <SectionHeader title="Zimbabwe at a glance" action="All data" actionHref="/data" />
+
+        <div className="liz-grid-metrics stagger">
+          {spread && (
+            <MetricWidget
+              label="Cash rate"
+              value={spread.cash.toFixed(2)}
+              unit="ZiG / US$"
+              sub={`${spread.spreadPct.toFixed(0)}% over official`}
+              icon="currency_exchange"
+              href="/data/currency"
+              accent
+            />
+          )}
+
+          {weighted?.yoy != null && (
+            <MetricWidget
+              label="Inflation"
+              value={`${weighted.yoy.toFixed(1)}%`}
+              unit="y/y weighted"
+              sub={weighted.period}
+              icon="trending_up"
+              href="/data"
+              status="official"
+            />
+          )}
+
           {petrol && petrol.n > 0 && (
-            <StatRow
+            <MetricWidget
               label="Petrol"
-              figure={fmtMoney(petrol.median, petrol.currency, { decimals: 2 })}
+              value={fmtMoney(petrol.median, petrol.currency, { decimals: 2 })}
               unit="per litre"
-              note={
-                <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                  ZERA ceiling price · {relativeAge(petrol.observedAt)}
-                </p>
-              }
+              sub={relativeAge(petrol.observedAt)}
+              icon="local_gas_station"
+              href="/cost-of-living/fuel"
+              spark={petrolSeries.length > 2 ? <Sparkline values={petrolSeries} width={120} label="Petrol trend" /> : undefined}
             />
           )}
-          {electricity.confidence > 0 && (
-            <StatRow
-              label="Electricity, 150 units"
-              figure={fmtMoney(electricity.value, electricity.currency, { decimals: 2 })}
-              unit="per month"
-              note={
-                <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                  ZETDC stepped tariff incl. levy · {relativeAge(electricity.asOf)}
-                </p>
-              }
-            />
-          )}
+
           {poverty && (
-            <StatRow
-              label="Official poverty line"
-              figure={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 0 })}
-              unit="per person, per month"
-              note={
-                <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                  ZIMSTAT total consumption poverty line · {poverty.period} <Badge tone="official">Official</Badge>
-                </p>
-              }
+            <MetricWidget
+              label="Poverty line"
+              value={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 0 })}
+              unit="per person / month"
+              sub={poverty.period}
+              icon="balance"
+              href="/data"
+              status="official"
             />
           )}
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- */}
-      {/* Coverage, stated plainly rather than implied                       */}
-      {/* ---------------------------------------------------------------- */}
-      <section className="wrap mt-16">
-        <SectionHead
-          eyebrow="What we hold"
-          title="Where our data is strong, and where it is not"
-          lede="A cost-of-living platform that claims equal certainty about a gazetted tariff and a guessed rent is not telling you the truth. So here is the coverage, plainly."
-        />
+      {/* ========================= EXPLORE ========================= */}
+      <section className="page" style={{ paddingTop: 56 }}>
+        <SectionHeader title="Explore" subtitle="Browse what things cost, by area of spending." />
 
-        <div className="grid gap-10 md:grid-cols-[1fr_minmax(0,24rem)]">
-          <Ledger>
-            {cats.slice(0, 10).map((c) => (
-              <LedgerRow
-                key={c.id}
-                label={<Link href={`/cost-of-living/${c.slug}`} className="no-underline hover:underline">{c.name}</Link>}
-                sub={truncate(c.description, 96)}
-                value={
-                  <span>
-                    {c.currentCount.toLocaleString()}
-                    <span className="unit-label ml-1">current</span>
-                  </span>
-                }
-                meta={
-                  c.latestObserved ? (
-                    <span className="text-[11px]" style={{ color: 'var(--ink-mute)' }}>
-                      latest {relativeAge(c.latestObserved)}
-                      {c.totalCount > c.currentCount && ` · ${(c.totalCount - c.currentCount).toLocaleString()} historical`}
-                    </span>
-                  ) : undefined
-                }
+        <div className="liz-grid-tiles stagger">
+          {EXPLORE_GROUPS.map((g) => {
+            const { count } = countForCategories(g.categories)
+            // Utilities are billed on a tariff rather than sold as items, so
+            // the rate is more useful than a count of one.
+            const metric =
+              g.id === 'utilities' && electricity.confidence > 0
+                ? `${fmtMoney(electricity.value / 150, 'USD', { decimals: 2 })}/kWh`
+                : undefined
+            return (
+              <CategoryTile
+                key={g.id}
+                name={g.name}
+                hint={g.hint}
+                icon={g.icon}
+                href={g.href}
+                metric={metric}
+                count={count || undefined}
+                disabled={count === 0 && !metric}
               />
-            ))}
-          </Ledger>
-
-          <aside>
-            <StatRow
-              label="Price observations held"
-              figure={coverage.observations.toLocaleString()}
-              note={
-                <p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-                  {coverage.currentObservations.toLocaleString()} in the current currency era ·{' '}
-                  {coverage.items.toLocaleString()} distinct items · from {fmtDate(coverage.earliest)}
-                </p>
-              }
-            />
-
-            <GapNotice>
-              <strong>Two honest gaps.</strong> We hold no current supermarket staple prices —
-              thousands of historical ones, but all from before the 2024 currency change, which
-              cannot be carried forward. And rent cannot be collected at all: the property portals
-              either block automated access or disallow it in their robots file.{' '}
-              <Link href="/contribute">Contributing what you pay</Link> is what closes both.
-            </GapNotice>
-
-            <p className="text-[13px]">
-              <Link href="/data/sources">Full source catalogue →</Link>
-            </p>
-          </aside>
+            )
+          })}
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- */}
-      <section className="wrap mt-16 mb-8">
-        <div className="rule-t rule-b grid gap-8 py-10 md:grid-cols-3">
-          <Entry href="/build" title="Build your picture"
-                 body="Enter your household, income and circumstances. Get a monthly cost where every line shows where the number came from." />
-          <Entry href="/simulate" title="Simulate a change"
-                 body="Rent up fifty dollars. Fuel up twenty cents. A child starting school. See which lines move and by how much." />
-          <Entry href="/ask" title="Ask a question"
-                 body="An assistant that can only answer from this data, using the same calculators the site uses. It will tell you when it does not know." />
+      {/* ====================== PRICE MOVEMENT ===================== */}
+      {movers.length > 0 && (
+        <section className="page" style={{ paddingTop: 56 }}>
+          <SectionHeader
+            title="What's moving"
+            subtitle="Items with a measured change between two observed periods."
+            action="All trends"
+            actionHref="/trends"
+          />
+
+          <div className="liz-grid-movers stagger">
+            {movers.map((m) => (
+              <Card key={m.itemId} variant="outlined" padding={16} href={`/trends?item=${m.itemId}`}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                  <p className="t-sm clamp-2" style={{ fontWeight: 600, minWidth: 0 }} title={m.name}>
+                    {m.name}
+                  </p>
+                  <Trend pct={m.changePct} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
+                  <div>
+                    <span className="t-metric-sm num">{fmtMoney(m.current, m.currency)}</span>
+                    {m.unit && <span className="t-xs" style={{ color: 'var(--text-3)', marginLeft: 4 }}>/{unitName(m.unit)}</span>}
+                  </div>
+                  {m.series.length > 2 && <Sparkline values={m.series} width={64} height={22} label={`${m.name} trend`} />}
+                </div>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ===================== REGIONAL PICTURE ==================== */}
+      {provinces.length > 0 && (
+        <section className="page" style={{ paddingTop: 56 }}>
+          <div className="liz-split">
+            <ChartCard title="Inflation by province" action={
+              <Link href="/cities" className="t-sm" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                Cities
+              </Link>
+            }>
+              <BarList
+                title="Year-on-year ZiG inflation by province"
+                items={provinces.slice(0, 6).map((p) => ({ label: p.name, value: p.yoy }))}
+                format={(v) => `${v.toFixed(1)}%`}
+              />
+              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 14 }}>
+                ZIMSTAT · {inflation[0]?.period}
+              </p>
+            </ChartCard>
+
+            <div className="liz-cta-stack">
+              <Card variant="filled" padding={22}>
+                <Icon name="tune" size={26} style={{ color: 'var(--primary)' }} />
+                <h3 className="t-h3" style={{ marginTop: 12 }}>Build your cost of living</h3>
+                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+                  Your household, your income, your monthly picture.
+                </p>
+                <div style={{ marginTop: 16 }}>
+                  <Button href="/build" variant="filled" size="sm" trailingIcon="arrow_forward">Start</Button>
+                </div>
+              </Card>
+
+              <Card variant="filled" padding={22}>
+                <Icon name="auto_awesome" size={26} style={{ color: 'var(--primary)' }} />
+                <h3 className="t-h3" style={{ marginTop: 12 }}>Ask Life in Zim</h3>
+                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+                  Answers from this data, with the working shown.
+                </p>
+                <div style={{ marginTop: 16 }}>
+                  <Button href="/ask" variant="outlined" size="sm" trailingIcon="arrow_forward">Ask</Button>
+                </div>
+              </Card>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ========================== TRUST =========================== */}
+      <section className="page" style={{ paddingTop: 56 }}>
+        <div className="liz-trust">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <Icon name="database" size={18} style={{ color: 'var(--text-3)' }} />
+            <span className="t-label">Data</span>
+            <span className="t-sm" style={{ color: 'var(--text-2)' }}>
+              {coverage.sources.filter((s) => s.kind !== 'editorial').map((s) => s.name.split(' (')[0]).join(' · ')}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+            <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
+              <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong> observations
+            </span>
+            <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
+              <strong style={{ color: 'var(--text)' }}>{coverage.items.toLocaleString()}</strong> items
+            </span>
+            <Link href="/data/sources" className="t-sm" style={{ color: 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              Sources <Icon name="chevron_right" size={16} />
+            </Link>
+          </div>
         </div>
       </section>
     </>
-  )
-}
-
-function Entry({ href, title, body }: { href: string; title: string; body: string }) {
-  return (
-    <Link href={href} className="group no-underline">
-      <h3 className="text-[1.15rem] group-hover:underline">{title}</h3>
-      <p className="mt-2 text-[14px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>{body}</p>
-    </Link>
   )
 }

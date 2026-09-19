@@ -309,3 +309,175 @@ export function locations(kind?: string) {
   const all = db.select().from(schema.locations).all()
   return kind ? all.filter((l) => l.kind === kind) : all
 }
+
+/* ------------------------------------------------------------------ */
+/* Movement — only where real history supports it                      */
+/* ------------------------------------------------------------------ */
+
+export type Mover = {
+  itemId: string
+  name: string
+  categoryId: string
+  current: number
+  previous: number
+  changePct: number
+  currency: string
+  unit: string | null
+  observedAt: string
+  series: number[]
+}
+
+/**
+ * Items whose price has actually moved between two observed periods.
+ *
+ * A trend is only reported where two distinct periods exist in the same
+ * currency. Items with a single observation return nothing rather than a
+ * fabricated zero, and cross-era pairs are excluded because a ZWL value and
+ * a ZiG value are not comparable.
+ */
+export function priceMovers(limit = 6): Mover[] {
+  const rows = db
+    .select()
+    .from(schema.priceObservations)
+    .where(isNull(schema.priceObservations.supersededBy))
+    .all()
+
+  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
+  const byItem = new Map<string, typeof rows>()
+  for (const r of rows) {
+    const g = byItem.get(r.itemId) ?? []
+    g.push(r)
+    byItem.set(r.itemId, g)
+  }
+
+  const out: Mover[] = []
+
+  for (const [itemId, obs] of byItem) {
+    const item = items.get(itemId)
+    if (!item) continue
+
+    // One currency only; mixing eras would compare incomparable units.
+    const currencies = new Set(obs.map((o) => o.currency))
+    if (currencies.size !== 1) continue
+    const currency = [...currencies][0]
+    if (currency === 'ZWL') continue
+
+    // Median per period, so a single odd seller cannot create a "movement".
+    const byPeriod = new Map<string, number[]>()
+    for (const o of obs) {
+      const p = o.observedAt.slice(0, 7)
+      const useNorm = o.normValueMin != null && o.normValueMax != null
+      const v = useNorm
+        ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2
+        : (o.valueMin + o.valueMax) / 2
+      byPeriod.set(p, [...(byPeriod.get(p) ?? []), v])
+    }
+    if (byPeriod.size < 2) continue
+
+    const periods = [...byPeriod.entries()]
+      .map(([p, vals]) => {
+        const s = [...vals].sort((a, b) => a - b)
+        return { period: p, value: s[Math.floor(s.length / 2)] }
+      })
+      .sort((a, b) => a.period.localeCompare(b.period))
+
+    const current = periods[periods.length - 1]
+    const previous = periods[periods.length - 2]
+    if (!previous.value) continue
+
+    const changePct = ((current.value - previous.value) / previous.value) * 100
+    if (!Number.isFinite(changePct) || Math.abs(changePct) < 0.5) continue
+
+    const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
+
+    out.push({
+      itemId,
+      name: item.canonicalName,
+      categoryId: newest.categoryId,
+      current: current.value,
+      previous: previous.value,
+      changePct,
+      currency,
+      unit: newest.normUnit,
+      observedAt: newest.observedAt,
+      series: periods.slice(-12).map((p) => p.value),
+    })
+  }
+
+  return out.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, limit)
+}
+
+/** Aggregate current-era observation counts for a set of category ids. */
+export function countForCategories(categoryIds: string[]): { count: number; latest: string | null } {
+  const rows = db
+    .select()
+    .from(schema.priceObservations)
+    .where(isNull(schema.priceObservations.supersededBy))
+    .all()
+    .filter(
+      (o) =>
+        categoryIds.includes(o.categoryId) &&
+        o.observedAt >= REDENOMINATION.date &&
+        o.currency !== 'ZWL' &&
+        o.confidence >= 0.15,
+    )
+
+  if (!rows.length) return { count: 0, latest: null }
+  const items = new Set(rows.map((r) => r.itemId))
+  const latest = rows.reduce((a, b) => (a.observedAt > b.observedAt ? a : b)).observedAt
+  return { count: items.size, latest }
+}
+
+/**
+ * Items priced at a specific place.
+ *
+ * `itemsInCategory` is national. A city page that shows national produce
+ * prices under a local heading is a lie by placement, so the city view uses
+ * this instead: observations whose locationId is the city or one of its
+ * markets, and nothing else.
+ */
+export function itemsAtLocation(locationIds: string[], limit = 24): ItemSummary[] {
+  if (!locationIds.length) return []
+
+  const rows = db
+    .select()
+    .from(schema.priceObservations)
+    .where(and(gte(schema.priceObservations.observedAt, REDENOMINATION.date), isNull(schema.priceObservations.supersededBy)))
+    .all()
+    .filter((r) => r.locationId != null && locationIds.includes(r.locationId) && r.currency !== 'ZWL' && r.confidence >= 0.15)
+
+  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
+  const grouped = new Map<string, typeof rows>()
+  for (const r of rows) {
+    const g = grouped.get(r.itemId) ?? []
+    g.push(r)
+    grouped.set(r.itemId, g)
+  }
+
+  const out: ItemSummary[] = []
+  for (const [itemId, obs] of grouped) {
+    const item = items.get(itemId)
+    if (!item) continue
+    const useNorm = obs.every((o) => o.normValueMin != null)
+    const vals = obs.map((o) =>
+      useNorm ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2 : (o.valueMin + o.valueMax) / 2,
+    )
+    const sorted = [...vals].sort((a, b) => a - b)
+    const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
+    out.push({
+      id: itemId,
+      name: item.canonicalName,
+      categoryId: newest.categoryId,
+      unit: useNorm ? newest.normUnit : `${newest.rawUnit} (as sold)`,
+      median: sorted[Math.floor(sorted.length / 2)],
+      min: sorted[0],
+      max: sorted[sorted.length - 1],
+      currency: newest.currency,
+      n: obs.length,
+      observedAt: newest.observedAt,
+      retailers: new Set(obs.map((o) => o.retailerId).filter(Boolean)).size,
+    })
+  }
+
+  return out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit)
+}

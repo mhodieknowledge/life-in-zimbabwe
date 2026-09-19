@@ -1,115 +1,123 @@
-import Link from 'next/link'
 import type { Metadata } from 'next'
-import { categorySummaries, headlineInflation, dataCoverage } from '@/lib/db/queries'
-import { relativeAge, truncate } from '@/lib/format'
-import { SectionHead, Ledger, LedgerRow, Badge, GapNotice } from '@/components/data/ui'
-import { FRESHNESS_COPY } from '@/lib/format'
+import { categorySummaries, countForCategories, headlineInflation } from '@/lib/db/queries'
+import { EXPLORE_GROUPS, categoryIcon, categorySubtitle } from '@/lib/taxonomy'
+import { relativeAge } from '@/lib/format'
+import { PageHeader, SectionHeader, Card, Icon, Chip } from '@/components/ui'
+import { CategoryTile, StatusChip, freshnessToStatus } from '@/components/data'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Cost of living in Zimbabwe',
-  description:
-    'What Zimbabwean households spend, by category — food, housing, electricity, transport, communications, government fees — with coverage and confidence shown for each.',
+  title: 'Explore prices',
+  description: 'Browse current Zimbabwean prices by category — food, transport, utilities, government fees and more.',
 }
 
-export default function CostOfLiving() {
+export default function ExplorePage() {
   const cats = categorySummaries()
-  const coverage = dataCoverage()
   const inflation = headlineInflation()
+  const weighted = inflation.find((i) => i.series === 'cpi_weighted')
 
-  const essential = cats.filter((c) => c.isEssential && !c.id.includes('-'))
-  const discretionary = cats.filter((c) => !c.isEssential && !c.id.includes('-'))
-
-  return (
-    <div className="wrap py-10 md:py-14">
-      <header className="max-w-[62ch]">
-        <p className="unit-label mb-3">Understand</p>
-        <h1 className="text-[clamp(1.9rem,5vw,3rem)]">The cost of living, by category</h1>
-        <p className="mt-4 text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          Household spending divided into the areas a budget actually has. Each category shows how
-          much current data we hold and how recent it is, because a category with two observations
-          and one with four hundred should not look the same.
-        </p>
-      </header>
-
-      <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3 text-[14px]" style={{ color: 'var(--ink-soft)' }}>
-        {inflation.map((i) => (
-          <span key={i.series}>
-            <span className="unit-label">{i.label}</span>{' '}
-            <span className="num font-semibold">{i.yoy != null ? `${i.yoy.toFixed(1)}%` : '—'}</span>{' '}
-            <span className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>y/y</span>
-          </span>
-        ))}
-        <span className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-          ZIMSTAT {inflation[0]?.period}
-        </span>
-      </div>
-
-      <section className="mt-12">
-        <SectionHead
-          title="Essentials"
-          lede="Costs a household cannot easily avoid. These drive the affordability verdict in the household builder."
-        />
-        <Ledger>
-          {essential.map((c) => <CatRow key={c.id} c={c} />)}
-        </Ledger>
-      </section>
-
-      <section className="mt-12">
-        <SectionHead
-          title="Discretionary and other"
-          lede="Costs that vary with choice rather than necessity, plus statutory fees that fall due periodically."
-        />
-        <Ledger>
-          {discretionary.map((c) => <CatRow key={c.id} c={c} />)}
-        </Ledger>
-      </section>
-
-      <GapNotice>
-        <strong>Reading these numbers.</strong> “Current” counts only observations from the present
-        currency era — after the ZiG replaced the ZWL in April 2024. We hold{' '}
-        {(coverage.observations - coverage.currentObservations).toLocaleString()} older observations
-        as well; they are real and useful for trends, but a 2021 ZWL price cannot be converted
-        forward into what something costs today, so they are never mixed into current figures.
-      </GapNotice>
-    </div>
-  )
-}
-
-function CatRow({ c }: { c: ReturnType<typeof categorySummaries>[number] }) {
-  const fresh = c.freshness ? FRESHNESS_COPY[c.freshness] : null
-  const hasData = c.currentCount > 0
+  const withData = cats.filter((c) => c.currentCount > 0).sort((a, b) => b.currentCount - a.currentCount)
+  const historicalOnly = cats.filter((c) => c.currentCount === 0 && c.totalCount > 0)
 
   return (
-    <LedgerRow
-      label={
-        hasData ? (
-          <Link href={`/cost-of-living/${c.slug}`} className="no-underline hover:underline">{c.name}</Link>
-        ) : (
-          <span style={{ color: 'var(--ink-mute)' }}>{c.name}</span>
-        )
-      }
-      sub={truncate(c.description, 120)}
-      meta={
-        <span className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--ink-mute)' }}>
-          {hasData ? (
+    <div className="page" style={{ paddingBottom: 40 }}>
+      <PageHeader
+        eyebrow="Explore"
+        title="What things cost"
+        chips={
+          weighted?.yoy != null ? (
             <>
-              <span>latest {relativeAge(c.latestObserved)}</span>
-              {fresh && fresh.tone !== 'good' && <Badge tone={fresh.tone === 'alert' ? 'alert' : 'estimate'}>{fresh.label}</Badge>}
-              {c.totalCount > c.currentCount && <span>{(c.totalCount - c.currentCount).toLocaleString()} historical</span>}
+              <Chip tone="primary" icon="trending_up">{weighted.yoy.toFixed(1)}% inflation</Chip>
+              <Chip icon="calendar_month">{weighted.period}</Chip>
             </>
-          ) : (
-            <span style={{ color: 'var(--warn)' }}>
-              {c.totalCount > 0
-                ? `${c.totalCount.toLocaleString()} historical observations only — no current prices held`
-                : 'No data held yet'}
-            </span>
-          )}
-        </span>
-      }
-      value={hasData ? <span>{c.currentCount.toLocaleString()}<span className="unit-label ml-1">current</span></span> : <span className="unit-label">no data</span>}
-      muted={!hasData}
-    />
+          ) : undefined
+        }
+      />
+
+      <section style={{ marginTop: 28 }}>
+        <div className="liz-grid-tiles stagger">
+          {EXPLORE_GROUPS.map((g) => {
+            const { count } = countForCategories(g.categories)
+            return (
+              <CategoryTile
+                key={g.id}
+                name={g.name}
+                hint={g.hint}
+                icon={g.icon}
+                href={g.href}
+                count={count || undefined}
+                disabled={count === 0}
+              />
+            )
+          })}
+        </div>
+      </section>
+
+      <section style={{ marginTop: 52 }}>
+        <SectionHeader title="All categories" />
+
+        <div className="liz-grid-cats">
+          {withData.map((c) => (
+            <Card key={c.id} href={`/cost-of-living/${c.slug}`} variant="outlined" padding={16}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    width: 36, height: 36, borderRadius: 'var(--radius-sm)',
+                    background: 'var(--surface-2)', color: 'var(--text-2)', flexShrink: 0,
+                  }}
+                >
+                  <Icon name={categoryIcon(c.id)} size={19} />
+                </span>
+
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <p className="t-body" style={{ fontWeight: 600 }}>{c.name}</p>
+                  <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>
+                    {categorySubtitle(c.id) ?? `${c.currentCount} prices`}
+                  </p>
+                </div>
+
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <p className="t-metric-sm num">{c.currentCount}</p>
+                  {c.freshness && <div style={{ marginTop: 4 }}><StatusChip status={freshnessToStatus(c.freshness)} /></div>}
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {historicalOnly.length > 0 && (
+        <section style={{ marginTop: 44 }}>
+          <SectionHeader title="Historical only" subtitle="Data exists, but from before the 2024 currency change." />
+
+          <div className="liz-grid-cats">
+            {historicalOnly.map((c) => (
+              <Card key={c.id} href={`/cost-of-living/${c.slug}`} variant="outlined" padding={16} style={{ opacity: 0.72 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <span
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      width: 36, height: 36, borderRadius: 'var(--radius-sm)',
+                      background: 'var(--surface-2)', color: 'var(--text-3)', flexShrink: 0,
+                    }}
+                  >
+                    <Icon name={categoryIcon(c.id)} size={19} />
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <p className="t-body" style={{ fontWeight: 600 }}>{c.name}</p>
+                    <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>
+                      {c.totalCount.toLocaleString()} historical
+                    </p>
+                  </div>
+                  <StatusChip status="historical" />
+                </div>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   )
 }

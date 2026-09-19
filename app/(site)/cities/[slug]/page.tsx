@@ -1,13 +1,13 @@
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import { db, schema } from '@/lib/db'
 import { eq } from 'drizzle-orm'
-import { provincialInflation, itemsInCategory } from '@/lib/db/queries'
+import { provincialInflation, itemsAtLocation } from '@/lib/db/queries'
 import { computeHouseholdAffordability } from '@/lib/calc/household'
 import { archetypeProfile, ARCHETYPES, profileToQuery } from '@/lib/calc/profile'
 import { fmtMoney, relativeAge } from '@/lib/format'
-import { SectionHead, Ledger, LedgerRow, Badge, GapNotice, StatRow } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, Icon, EmptyState } from '@/components/ui'
+import { MetricWidget, PriceRow, PriceList, StatusChip, Meta } from '@/components/data'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!loc) return { title: 'Place not found' }
   return {
     title: `Cost of living in ${loc.name}`,
-    description: `What a household spends in ${loc.name}, official provincial inflation, and the prices we hold for this area.`,
+    description: `Household costs, provincial inflation and local prices for ${loc.name}.`,
   }
 }
 
@@ -29,10 +29,24 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const zwg = provincialInflation('ZWG').find((p) => p.locationId === loc.province)
   const usd = provincialInflation('USD').find((p) => p.locationId === loc.province)
 
-  const children = db.select().from(schema.locations).where(eq(schema.locations.parentId, loc.id)).all()
-  const localIds = [loc.id, ...children.map((c) => c.id)]
-  const obs = db.select().from(schema.priceObservations).all()
-    .filter((o) => o.locationId && localIds.includes(o.locationId))
+  // Walk the whole subtree: prices are tagged to markets (Mbare Musika),
+  // which sit under a city, which sits under a province.
+  const all = db.select().from(schema.locations).all()
+  const descendants: typeof all = []
+  const queue = [loc.id]
+  while (queue.length) {
+    const id = queue.shift()!
+    for (const l of all) {
+      if (l.parentId === id) {
+        descendants.push(l)
+        queue.push(l.id)
+      }
+    }
+  }
+  const children = descendants
+  const localIds = [loc.id, ...descendants.map((c) => c.id)]
+  const local = itemsAtLocation(localIds, 18)
+  const localCount = local.reduce((s, i) => s + i.n, 0)
 
   const archetypes = ARCHETYPES.map((a) => {
     const profile = archetypeProfile(a.id, { locationId: loc.id })
@@ -40,109 +54,118 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
     return { ...a, profile, cost }
   })
 
-  const produce = itemsInCategory('food-produce', 14)
+  // The headline figure is the household everyone recognises.
+  const family = archetypes.find((a) => a.id === 'family') ?? archetypes[0]
 
   return (
-    <div className="wrap py-10 md:py-14">
-      <nav aria-label="Breadcrumb" className="mb-4 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-        <Link href="/cities" className="no-underline hover:underline">Cities</Link>
-        <span aria-hidden="true"> / </span>
-        <span>{loc.name}</span>
-      </nav>
-
-      <header className="max-w-[62ch]">
-        <p className="unit-label mb-3">{loc.kind}</p>
-        <h1 className="text-[clamp(1.9rem,5vw,3rem)]">Living costs in {loc.name}</h1>
-        {loc.population && (
-          <p className="mt-3 text-[15px]" style={{ color: 'var(--ink-mute)' }}>
-            Population approximately {loc.population.toLocaleString()}.
-          </p>
-        )}
-      </header>
+    <div className="page" style={{ paddingBottom: 40 }}>
+      <PageHeader
+        breadcrumb={[{ label: 'Cities', href: '/cities' }, { label: loc.name, href: `/cities/${loc.id}` }]}
+        eyebrow={loc.kind}
+        title={loc.name}
+        metric={fmtMoney(family.cost.total, family.cost.currency, { decimals: 0 })}
+        metricUnit="per month · family of four"
+        chips={
+          <>
+            {(zwg ?? usd) && (zwg ?? usd)!.name !== loc.name && (
+              <Chip icon="public">{(zwg ?? usd)!.name} province</Chip>
+            )}
+            {loc.population != null && <Chip icon="group">{loc.population.toLocaleString()} people</Chip>}
+            {local.length > 0
+              ? <Chip tone="primary" icon="database">{localCount.toLocaleString()} local prices</Chip>
+              : <StatusChip status="none" size="md" />}
+          </>
+        }
+        action={
+          <Button href={`/compare?mode=city&cityA=${loc.id}`} variant="outlined" icon="compare_arrows">
+            Compare
+          </Button>
+        }
+      />
 
       {(zwg || usd) && (
-        <section className="mt-10">
-          <SectionHead
-            eyebrow="Official statistics"
-            title={`Inflation in ${zwg?.name ?? usd?.name} province`}
-            lede="Published by ZIMSTAT for the province this city sits in. This is the most reliable measure of local price change we have."
-          />
-          <div className="grid gap-x-10 md:grid-cols-2">
+        <section style={{ marginTop: 28 }}>
+          <SectionHeader title="Provincial inflation" subtitle="ZIMSTAT, year on year." />
+          <div className="liz-grid-metrics stagger">
             {zwg && (
-              <StatRow label="ZiG · year on year" figure={`${zwg.yoy.toFixed(1)}%`}
-                       delta={`${zwg.mom > 0 ? '+' : ''}${zwg.mom.toFixed(1)}% m/m`}
-                       deltaTone={zwg.mom > 0 ? 'up' : zwg.mom < 0 ? 'down' : 'flat'}
-                       note={<Badge tone="official">ZIMSTAT</Badge>} />
+              <MetricWidget label="ZiG" value={`${zwg.yoy.toFixed(1)}%`} unit="year on year"
+                            trend={zwg.mom} sub={`${zwg.name} province`} status="official" icon="account_balance_wallet" />
             )}
             {usd && (
-              <StatRow label="US dollar · year on year" figure={`${usd.yoy.toFixed(1)}%`}
-                       delta={`${usd.mom > 0 ? '+' : ''}${usd.mom.toFixed(1)}% m/m`}
-                       deltaTone={usd.mom > 0 ? 'up' : usd.mom < 0 ? 'down' : 'flat'}
-                       note={<Badge tone="official">ZIMSTAT</Badge>} />
+              <MetricWidget label="US dollar" value={`${usd.yoy.toFixed(1)}%`} unit="year on year"
+                            trend={usd.mom} sub={`${usd.name} province`} status="official" icon="currency_exchange" />
             )}
           </div>
         </section>
       )}
 
-      <section className="mt-14">
-        <SectionHead
-          title={`What a household costs in ${loc.name}`}
-          lede="Four common situations, priced with the data we hold. Totals exclude anything we cannot calculate, and say so."
+      <section style={{ marginTop: 52 }}>
+        <SectionHeader
+          title="Monthly household cost"
+          subtitle="Four common households, priced with the data we hold."
+          action="Build your own"
+          actionHref="/build"
         />
-        <Ledger>
+
+        <div className="liz-grid-metrics">
           {archetypes.map((a) => {
             const gaps = a.cost.lines.filter((l) => l.amount === 0 && l.warnings.length)
             return (
-              <LedgerRow
-                key={a.id}
-                label={<Link href={`/build?${profileToQuery(a.profile)}`} className="no-underline hover:underline">{a.label}</Link>}
-                sub={a.description}
-                meta={
-                  gaps.length > 0 ? (
-                    <span className="text-[11px]" style={{ color: 'var(--warn)' }}>
-                      excludes {gaps.map((g) => g.categoryName.toLowerCase()).join(', ')}
-                    </span>
-                  ) : undefined
-                }
-                value={fmtMoney(a.cost.total, a.cost.currency, { decimals: 2 })}
-              />
+              <Card key={a.id} href={`/build?${profileToQuery(a.profile)}`} variant="outlined" padding={18}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                  <span className="t-label">{a.label}</span>
+                  <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />
+                </div>
+                <p className="t-metric num" style={{ marginTop: 10 }}>
+                  {fmtMoney(a.cost.total, a.cost.currency, { decimals: 0 })}
+                </p>
+                <Meta
+                  parts={[
+                    `${a.cost.lines.filter((l) => l.amount > 0).length} categories`,
+                    gaps.length > 0 ? `${gaps.length} unpriced` : null,
+                  ]}
+                  className="mt-1"
+                />
+              </Card>
             )
           })}
-        </Ledger>
+        </div>
       </section>
 
-      {obs.length > 0 ? (
-        <section className="mt-14">
-          <SectionHead
-            eyebrow="Local observations"
-            title={`${obs.length.toLocaleString()} prices recorded in ${loc.name}`}
-            lede={children.length > 0 ? `Including ${children.map((c) => c.name).join(', ')}.` : undefined}
-          />
-          <Ledger>
-            {produce.slice(0, 12).map((i) => (
-              <LedgerRow
+      <section style={{ marginTop: 52 }}>
+        <SectionHeader
+          title="Prices recorded here"
+          subtitle={
+            local.length > 0 && children.length > 0
+              ? `${loc.name} and ${children.length} place${children.length === 1 ? '' : 's'} within it.`
+              : undefined
+          }
+          action={local.length > 0 ? 'All prices' : undefined}
+          actionHref="/cost-of-living"
+        />
+
+        {local.length > 0 ? (
+          <PriceList>
+            {local.map((i) => (
+              <PriceRow
                 key={i.id}
-                label={i.name}
-                sub={i.unit ? `per ${i.unit}` : undefined}
-                meta={<span className="text-[11px]" style={{ color: 'var(--ink-mute)' }}>{relativeAge(i.observedAt)} · {i.n} observation{i.n === 1 ? '' : 's'}</span>}
-                value={fmtMoney(i.median, i.currency)}
+                name={i.name}
+                unit={i.unit}
+                price={fmtMoney(i.median, i.currency)}
+                range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)}–${fmtMoney(i.max, i.currency)}` : null}
+                meta={[relativeAge(i.observedAt), `${i.n} obs`, i.retailers > 0 ? `${i.retailers} seller${i.retailers === 1 ? '' : 's'}` : '']}
               />
             ))}
-          </Ledger>
-          <p className="mt-4 text-[13px]"><Link href="/cost-of-living/food-produce">All fresh produce prices →</Link></p>
-        </section>
-      ) : (
-        <GapNotice>
-          <strong>No prices recorded here yet.</strong> The household figures above use national
-          prices, so they do not reflect anything specific to {loc.name}. Provincial inflation
-          above is real and local; the prices are not.{' '}
-          <Link href="/contribute">Adding a price from {loc.name}</Link> would start changing that.
-        </GapNotice>
-      )}
-
-      <p className="mt-10 text-[13px]">
-        <Link href={`/compare?mode=city&cityA=${loc.id}`}>Compare {loc.name} with another city →</Link>
-      </p>
+          </PriceList>
+        ) : (
+          <EmptyState
+            icon="location_on"
+            title={`No prices recorded in ${loc.name}`}
+            action="Add a price"
+            actionHref="/contribute"
+          />
+        )}
+      </section>
     </div>
   )
 }

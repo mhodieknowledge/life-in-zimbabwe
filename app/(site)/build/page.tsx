@@ -1,224 +1,320 @@
-import Link from 'next/link'
 import type { Metadata } from 'next'
-import { computeHouseholdAffordability } from '@/lib/calc/household'
+import { computeHouseholdAffordability, HOUSING_TYPES } from '@/lib/calc/household'
 import { parseProfile, ARCHETYPES, profileToQuery, archetypeProfile } from '@/lib/calc/profile'
 import { locations } from '@/lib/db/queries'
 import { RATE_BASES, BASIS_LABELS, BASIS_DESCRIPTIONS, type RateBasis } from '@/lib/currency'
-import { HOUSING_TYPES } from '@/lib/calc/household'
 import { VEHICLE_CATEGORIES } from '@/lib/calc/vehicle'
-import { CostBreakdown } from '@/components/data/CostBreakdown'
-import { SectionHead, GapNotice } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure } from '@/components/ui'
+import { Field, FieldGrid, TextInput, Select, SegmentedField, ChoiceCards, StepIndicator, StepActions, CarryForward } from '@/components/form'
+import { CostResult } from '@/components/data/CostResult'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Build your cost-of-living picture',
-  description:
-    'Enter your household, income and circumstances to see what life costs — with every line traceable to its source and an affordability verdict against official poverty lines.',
+  title: 'Build your cost of living',
+  description: 'Answer four short questions and get a monthly cost built from real observed prices and published tariffs.',
 }
 
-export default async function BuildPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+/**
+ * Guided builder.
+ *
+ * Four steps, each a plain GET form that carries the previous answers as
+ * hidden inputs. The URL is the whole state, so a half-finished builder is
+ * shareable, the back button works, and nothing needs JavaScript.
+ */
+/** Which answers each step owns, so a step never submits its key twice. */
+const STEP_FIELDS: Record<number, string[]> = {
+  1: ['locationId', 'adults', 'children'],
+  2: ['housingType', 'tenure'],
+  3: ['electricityKwh', 'hasVehicle', 'vehicleType', 'vehicleKmPerMonth'],
+  4: ['incomeMonthly', 'incomeCurrency', 'mobileSpendMonthly', 'lifestyle', 'rateBasis'],
+}
+
+const STEPS = [
+  { id: 1, label: 'Household' },
+  { id: 2, label: 'Home' },
+  { id: 3, label: 'Power & car' },
+  { id: 4, label: 'Money' },
+]
+
+type SP = Record<string, string | string[] | undefined>
+
+function one(sp: SP, k: string): string | undefined {
+  const v = sp[k]
+  return Array.isArray(v) ? v[0] : v
+}
+
+export default async function BuildPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
-  const hasInput = Object.keys(sp).length > 0
+  const step = one(sp, 'step')
   const profile = parseProfile(sp)
-  const { cost, affordability } = computeHouseholdAffordability(profile, profile.incomeCurrency)
-
   const cities = locations('city').filter((l) => l.isMajor)
+  const cityName = cities.find((c) => c.id === profile.locationId)?.name ?? 'Zimbabwe'
 
-  return (
-    <div className="wrap py-10 md:py-14">
-      <header className="max-w-[62ch]">
-        <p className="unit-label mb-3">Build</p>
-        <h1 className="text-[clamp(1.9rem,5vw,3rem)]">Your cost-of-living picture</h1>
-        <p className="mt-4 text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          Describe your household and we will build a monthly cost from real observed prices and
-          published tariffs. Every line shows where its number came from — and says so plainly when
-          we do not have the data.
-        </p>
-      </header>
+  /* Everything answered so far, minus the step marker, to carry forward. */
+  const answered: Record<string, string> = {}
+  for (const [k, v] of Object.entries(sp)) {
+    if (k === 'step' || v == null) continue
+    answered[k] = Array.isArray(v) ? v[0] : v
+  }
+  const hrefFor = (n: number) => `/build?${new URLSearchParams({ ...answered, step: String(n) }).toString()}`
 
-      {!hasInput && (
-        <section className="mt-10">
-          <p className="unit-label mb-3">Or start from a common situation</p>
-          <div className="grid gap-4 md:grid-cols-4">
+  /* ---------------------------------------------------------------- */
+  /* Result                                                            */
+  /* ---------------------------------------------------------------- */
+  if (step === 'result') {
+    const { cost, affordability } = computeHouseholdAffordability(profile, profile.incomeCurrency)
+    const q = profileToQuery(profile)
+
+    return (
+      <div className="page" style={{ paddingBottom: 48 }}>
+        <PageHeader
+          breadcrumb={[{ label: 'Build', href: '/build' }]}
+          eyebrow="Your result"
+          title={`${profile.adults} adult${profile.adults === 1 ? '' : 's'}${profile.children ? ` · ${profile.children} child${profile.children === 1 ? '' : 'ren'}` : ''} in ${cityName}`}
+          chips={
+            <>
+              <Chip icon="home_work">{HOUSING_TYPES[profile.housingType].label}</Chip>
+              <Chip icon="bolt">{profile.electricityKwh} kWh</Chip>
+              {profile.hasVehicle && <Chip icon="directions_car">{profile.vehicleKmPerMonth ?? 0} km</Chip>}
+              <Chip icon="tune">{profile.lifestyle}</Chip>
+            </>
+          }
+          action={<Button href={hrefFor(1)} variant="outlined" icon="tune">Change answers</Button>}
+        />
+
+        <div style={{ marginTop: 24 }}>
+          <CostResult cost={cost} affordability={affordability} title={`Monthly cost · ${cityName}`} />
+        </div>
+
+        <section style={{ marginTop: 44 }}>
+          <SectionHeader title="Take it further" />
+          <div className="liz-grid-tiles">
+            <Card href={`/simulate?${q}`} variant="outlined" padding={18}>
+              <Icon name="science" size={22} style={{ color: 'var(--text-3)' }} />
+              <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Simulate a change</p>
+              <p className="t-xs" style={{ color: 'var(--text-3)' }}>Fuel, tariffs, the rate</p>
+            </Card>
+            <Card href={`/compare?${q}`} variant="outlined" padding={18}>
+              <Icon name="compare_arrows" size={22} style={{ color: 'var(--text-3)' }} />
+              <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Compare cities</p>
+              <p className="t-xs" style={{ color: 'var(--text-3)' }}>Same household, elsewhere</p>
+            </Card>
+            <Card href="/contribute" variant="outlined" padding={18}>
+              <Icon name="add_circle" size={22} style={{ color: 'var(--text-3)' }} />
+              <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Fill a gap</p>
+              <p className="t-xs" style={{ color: 'var(--text-3)' }}>Add a price you paid</p>
+            </Card>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Start                                                             */
+  /* ---------------------------------------------------------------- */
+  if (!step) {
+    return (
+      <div className="page page-narrow" style={{ paddingBottom: 48 }}>
+        <PageHeader eyebrow="Build" title="What does your life cost?" />
+
+        <section style={{ marginTop: 24 }}>
+          <SectionHeader title="Start from a household like yours" />
+          <div className="liz-grid-metrics stagger">
             {ARCHETYPES.map((a) => (
-              <Link
+              <Card
                 key={a.id}
-                href={`/build?${profileToQuery(archetypeProfile(a.id))}`}
-                className="rule-t block pt-3 no-underline hover:opacity-80"
+                href={`/build?${profileToQuery(archetypeProfile(a.id))}&step=result`}
+                variant="outlined"
+                padding={18}
               >
-                <span className="block font-semibold">{a.label}</span>
-                <span className="mt-1 block text-[13px]" style={{ color: 'var(--ink-mute)' }}>{a.description}</span>
-              </Link>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <span className="t-body" style={{ fontWeight: 650 }}>{a.label}</span>
+                  <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />
+                </div>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>{a.description}</p>
+              </Card>
             ))}
           </div>
         </section>
-      )}
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-[22rem_1fr] lg:gap-16">
-        {/* Form: plain GET so it works without JavaScript and the result is
-            a shareable URL. */}
-        <form method="get" className="lg:sticky lg:top-20 lg:self-start">
-          <fieldset className="m-0 border-0 p-0">
-            <legend className="unit-label mb-3">Where and who</legend>
+        <div style={{ marginTop: 32, display: 'flex', justifyContent: 'center' }}>
+          <Button href="/build?step=1" variant="filled" size="lg" trailingIcon="arrow_forward">
+            Build my own
+          </Button>
+        </div>
 
-            <Field label="City">
-              <select name="locationId" defaultValue={profile.locationId} className="w-full">
-                {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+        <div style={{ marginTop: 32 }}>
+          <Disclosure label="What this can and cannot price" icon="info" tone="quiet">
+            <p className="t-sm" style={{ color: 'var(--text-2)' }}>
+              Electricity, fuel, fresh produce and statutory fees come from published tariffs and
+              observed prices. Rent and supermarket staples are thin, and a category we cannot price
+              is left out of the total and marked, never estimated into it.
+            </p>
+          </Disclosure>
+        </div>
+      </div>
+    )
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Steps                                                             */
+  /* ---------------------------------------------------------------- */
+  const n = Number(step)
+  const current = Number.isFinite(n) && n >= 1 && n <= 4 ? n : 1
+
+  return (
+    <div className="page page-narrow" style={{ paddingBottom: 24 }}>
+      {/* The step indicator already states where you are; an eyebrow
+          repeating it would be the second label for one fact. */}
+      <PageHeader breadcrumb={[{ label: 'Build', href: '/build' }]} title={STEP_TITLE[current]} />
+
+      <div style={{ marginTop: 4, marginBottom: 28 }}>
+        <StepIndicator steps={STEPS} current={current} hrefFor={hrefFor} />
+      </div>
+
+      <form method="get" className="anim-rise">
+        {/* Earlier answers ride along. The keys this step asks about are
+            dropped, or the browser would submit each of them twice and the
+            stale hidden value would win. */}
+        <CarryForward
+          values={Object.fromEntries(
+            Object.entries(answered).filter(([k]) => !STEP_FIELDS[current].includes(k)),
+          )}
+        />
+        <input type="hidden" name="step" value={current === 4 ? 'result' : String(current + 1)} />
+
+        {current === 1 && (
+          <FieldGrid>
+            <Field label="City" span>
+              <Select
+                name="locationId"
+                defaultValue={profile.locationId}
+                options={cities.map((c) => ({ value: c.id, label: c.name }))}
+              />
             </Field>
+            <Field label="Adults">
+              <TextInput type="number" name="adults" min={1} max={12} defaultValue={profile.adults} inputMode="numeric" />
+            </Field>
+            <Field label="Children">
+              <TextInput type="number" name="children" min={0} max={12} defaultValue={profile.children} inputMode="numeric" />
+            </Field>
+          </FieldGrid>
+        )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Adults">
-                <input type="number" name="adults" min={1} max={12} defaultValue={profile.adults} className="w-full" />
-              </Field>
-              <Field label="Children">
-                <input type="number" name="children" min={0} max={12} defaultValue={profile.children} className="w-full" />
-              </Field>
-            </div>
-          </fieldset>
-
-          <fieldset className="m-0 mt-6 border-0 p-0">
-            <legend className="unit-label mb-3">Housing</legend>
-            <Field label="Home type">
-              <select name="housingType" defaultValue={profile.housingType} className="w-full">
-                {Object.entries(HOUSING_TYPES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-              </select>
+        {current === 2 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <Field label="Home">
+              <ChoiceCards
+                name="housingType"
+                value={profile.housingType}
+                columns={2}
+                options={Object.entries(HOUSING_TYPES).map(([k, v]) => ({
+                  value: k,
+                  label: v.label,
+                  sub: v.bedrooms === 0 ? 'no separate bedroom' : `${v.bedrooms} bedroom${v.bedrooms === 1 ? '' : 's'}`,
+                }))}
+              />
             </Field>
             <Field label="Tenure">
-              <select name="tenure" defaultValue={profile.tenure} className="w-full">
-                <option value="rent">Renting</option>
-                <option value="own">Own the home</option>
-                <option value="family">Living with family (no rent)</option>
-              </select>
+              <SegmentedField
+                name="tenure"
+                value={profile.tenure}
+                options={[
+                  { value: 'rent', label: 'Renting' },
+                  { value: 'own', label: 'Own it' },
+                  { value: 'family', label: 'With family' },
+                ]}
+              />
             </Field>
-          </fieldset>
+          </div>
+        )}
 
-          <fieldset className="m-0 mt-6 border-0 p-0">
-            <legend className="unit-label mb-3">Income</legend>
-            <div className="grid grid-cols-[1fr_auto] gap-3">
-              <Field label="Monthly take-home">
-                <input type="number" name="incomeMonthly" min={0} step="any" defaultValue={profile.incomeMonthly || ''} placeholder="0" className="w-full" />
-              </Field>
-              <Field label="Currency">
-                <select name="incomeCurrency" defaultValue={profile.incomeCurrency}>
-                  <option value="USD">USD</option>
-                  <option value="ZWG">ZiG</option>
-                </select>
-              </Field>
-            </div>
-
-            <Field
-              label="Exchange rate to use"
-              hint={BASIS_DESCRIPTIONS[profile.rateBasis as RateBasis]}
-            >
-              <select name="rateBasis" defaultValue={profile.rateBasis} className="w-full">
-                {RATE_BASES.filter((b) => b !== 'retailer').map((b) => (
-                  <option key={b} value={b}>{BASIS_LABELS[b]}</option>
-                ))}
-              </select>
-            </Field>
-          </fieldset>
-
-          <fieldset className="m-0 mt-6 border-0 p-0">
-            <legend className="unit-label mb-3">Utilities and transport</legend>
-            <Field label="Electricity, units (kWh) a month" hint="A single adult typically uses 100–200; a family home 300–500.">
-              <input type="number" name="electricityKwh" min={0} max={5000} defaultValue={profile.electricityKwh} className="w-full" />
+        {current === 3 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <Field label="Electricity a month" hint="A single adult typically uses 100–200 kWh; a family home 300–500.">
+              <TextInput type="number" name="electricityKwh" min={0} max={5000} defaultValue={profile.electricityKwh} suffix="kWh" inputMode="numeric" />
             </Field>
 
             <Field label="Do you run a car?">
-              <label className="flex items-center gap-2 text-[14px]">
-                <input type="checkbox" name="hasVehicle" defaultChecked={profile.hasVehicle} />
-                <span>Yes</span>
-              </label>
-            </Field>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Vehicle type">
-                <select name="vehicleType" defaultValue={profile.vehicleType ?? 'saver'} className="w-full">
-                  {Object.entries(VEHICLE_CATEGORIES).map(([k, v]) => (
-                    <option key={k} value={k}>{v.label}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="km a month">
-                <input type="number" name="vehicleKmPerMonth" min={0} max={20000} defaultValue={profile.vehicleKmPerMonth ?? 800} className="w-full" />
-              </Field>
-            </div>
-
-            <Field label="Mobile & data spend a month" hint="In your income currency.">
-              <input type="number" name="mobileSpendMonthly" min={0} step="any" defaultValue={profile.mobileSpendMonthly ?? ''} placeholder="0" className="w-full" />
-            </Field>
-          </fieldset>
-
-          <fieldset className="m-0 mt-6 border-0 p-0">
-            <legend className="unit-label mb-3">Lifestyle</legend>
-            <Field label="Spending level" hint="Scales the food basket. Lean is 80% of typical quantities, comfortable 135%.">
-              <select name="lifestyle" defaultValue={profile.lifestyle} className="w-full">
-                <option value="lean">Lean</option>
-                <option value="modest">Modest</option>
-                <option value="comfortable">Comfortable</option>
-              </select>
-            </Field>
-          </fieldset>
-
-          <button
-            type="submit"
-            className="mt-6 w-full px-5 py-3 text-[15px] font-semibold"
-            style={{ background: 'var(--ink)', color: 'var(--ground)', border: 'none', cursor: 'pointer' }}
-          >
-            {hasInput ? 'Update' : 'Calculate'}
-          </button>
-
-          <p className="mt-3 text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-            Nothing is stored. Your answers stay in the page address, so you can bookmark or share
-            the result.
-          </p>
-        </form>
-
-        <div>
-          {hasInput ? (
-            <>
-              <SectionHead
-                title="What this life costs"
-                lede={`${profile.adults} adult${profile.adults === 1 ? '' : 's'}${profile.children ? ` and ${profile.children} child${profile.children === 1 ? '' : 'ren'}` : ''} in ${cities.find((c) => c.id === profile.locationId)?.name ?? 'Zimbabwe'}.`}
+              <SegmentedField
+                name="hasVehicle"
+                value={profile.hasVehicle ? 'on' : ''}
+                options={[{ value: 'on', label: 'Yes' }, { value: '', label: 'No' }]}
               />
-              <CostBreakdown cost={cost} affordability={affordability} />
+            </Field>
 
-              <div className="mt-10 flex flex-wrap gap-4 text-[14px]">
-                <Link href={`/simulate?${profileToQuery(profile)}`}>Simulate a change to this →</Link>
-                <Link href={`/compare?${profileToQuery(profile)}`}>Compare it with another city →</Link>
-                <Link href="/contribute">Help fill the gaps →</Link>
-              </div>
-            </>
-          ) : (
-            <div>
-              <SectionHead title="Your result will appear here" />
-              <GapNotice tone="info">
-                <strong>Before you start, one thing worth knowing.</strong> Our data is strong for
-                electricity, fuel, fresh produce and statutory fees, and weak for supermarket
-                staples and rent. Rather than filling those gaps with invented figures, the result
-                will leave them out and tell you it has. A total that looks low is usually a total
-                with a hole in it, and we would rather show you the hole.
-              </GapNotice>
-            </div>
-          )}
-        </div>
-      </div>
+            <Field label="If yes, what and how far">
+              <FieldGrid>
+                <Select
+                  name="vehicleType"
+                  defaultValue={profile.vehicleType ?? 'saver'}
+                  options={Object.entries(VEHICLE_CATEGORIES).map(([k, v]) => ({
+                    value: k,
+                    label: `${v.label} · ${v.kmPerLitre} km/l`,
+                  }))}
+                />
+                <TextInput type="number" name="vehicleKmPerMonth" min={0} max={20000} defaultValue={profile.vehicleKmPerMonth ?? 800} suffix="km" inputMode="numeric" />
+              </FieldGrid>
+            </Field>
+          </div>
+        )}
+
+        {current === 4 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <FieldGrid>
+              <Field label="Monthly take-home">
+                <TextInput type="number" name="incomeMonthly" min={0} step="any" defaultValue={profile.incomeMonthly || ''} placeholder="0" inputMode="decimal" />
+              </Field>
+              <Field label="Paid in">
+                <SegmentedField
+                  name="incomeCurrency"
+                  value={profile.incomeCurrency}
+                  options={[{ value: 'USD', label: 'USD' }, { value: 'ZWG', label: 'ZiG' }]}
+                />
+              </Field>
+            </FieldGrid>
+
+            <Field label="Mobile & data a month">
+              <TextInput type="number" name="mobileSpendMonthly" min={0} step="any" defaultValue={profile.mobileSpendMonthly ?? ''} placeholder="0" inputMode="decimal" />
+            </Field>
+
+            <Field label="Spending level">
+              <SegmentedField
+                name="lifestyle"
+                value={profile.lifestyle}
+                options={[
+                  { value: 'lean', label: 'Lean' },
+                  { value: 'modest', label: 'Modest' },
+                  { value: 'comfortable', label: 'Comfortable' },
+                ]}
+              />
+            </Field>
+
+            <Field label="Exchange rate" hint={BASIS_DESCRIPTIONS[profile.rateBasis as RateBasis]}>
+              <Select
+                name="rateBasis"
+                defaultValue={profile.rateBasis}
+                options={RATE_BASES.filter((b) => b !== 'retailer').map((b) => ({ value: b, label: BASIS_LABELS[b] }))}
+              />
+            </Field>
+          </div>
+        )}
+
+        <StepActions
+          backHref={current === 1 ? '/build' : hrefFor(current - 1)}
+          submitLabel={current === 4 ? 'See the cost' : 'Continue'}
+          note="Nothing is stored — your answers stay in the address bar."
+        />
+      </form>
     </div>
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <label className="mb-4 block">
-      <span className="mb-1 block text-[13px] font-medium">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[12px]" style={{ color: 'var(--ink-mute)' }}>{hint}</span>}
-    </label>
-  )
+const STEP_TITLE: Record<number, string> = {
+  1: 'Who lives there, and where',
+  2: 'The home',
+  3: 'Power and the car',
+  4: 'Income and spending',
 }
