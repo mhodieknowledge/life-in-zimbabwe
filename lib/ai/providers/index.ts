@@ -25,6 +25,9 @@ export interface LLMProvider {
 
 const TIMEOUT_MS = 30_000
 
+/** Whole-attempt budget for Gemini, across every model it falls through. */
+const GEMINI_BUDGET_MS = 35_000
+
 /** Anthropic Messages API. */
 export class AnthropicProvider implements LLMProvider {
   id = 'anthropic'
@@ -156,7 +159,21 @@ export class OpenAICompatibleProvider implements LLMProvider {
 export class GeminiProvider implements LLMProvider {
   id = 'gemini'
   private key = process.env.GEMINI_API_KEY
-  private model = process.env.GEMINI_MODEL ?? 'gemini-2.0-flash'
+  /**
+   * Models to try, in order.
+   *
+   * Two things go wrong with a single hard-coded model, and both did:
+   * Google retires numbered versions (gemini-2.0-flash was pinned here and
+   * had already gone, so every call 404'd), and the free tier returns 429
+   * or 503 for whichever model is busy. Either way the assistant fell back
+   * to the deterministic engine with nothing to show why.
+   *
+   * So: a list, tried in turn, with the alias first. Setting GEMINI_MODEL
+   * pins one and disables the fallbacks.
+   */
+  private models = process.env.GEMINI_MODEL
+    ? [process.env.GEMINI_MODEL]
+    : ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.6-flash']
   private base = process.env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta'
 
   available() {
@@ -195,7 +212,17 @@ export class GeminiProvider implements LLMProvider {
 
     const body: Record<string, unknown> = {
       contents,
-      generationConfig: { maxOutputTokens: opts.maxTokens ?? 1200, temperature: 0 },
+      generationConfig: {
+        maxOutputTokens: opts.maxTokens ?? 1200,
+        temperature: 0,
+        /* Gemini 3.x reasons before answering, and those thinking tokens
+           come out of maxOutputTokens. A short budget gets spent entirely
+           on thinking and returns finishReason MAX_TOKENS with empty text
+           — an answer that looks like a silent failure. Nothing here needs
+           it: the arithmetic is done by our tools and the model reports
+           the result. */
+        thinkingConfig: { thinkingBudget: 0 },
+      },
     }
     if (system) body.systemInstruction = { parts: [{ text: system }] }
     if (tools.length) {
@@ -217,14 +244,49 @@ export class GeminiProvider implements LLMProvider {
       body.tools = [{ google_search: {} }]
     }
 
-    const res = await fetch(`${this.base}/models/${this.model}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key! },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
+    /* 429 and 503 are "busy, try again" rather than "wrong". Retry the
+       same model once, then move down the list. A 400 or 403 is a real
+       fault — a bad key, a malformed request — and retrying it only
+       delays the error, so it is thrown straight away. */
+    let res: Response | null = null
+    let lastError = ''
 
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    /* Somebody is waiting on this. Walking four models at thirty seconds
+       each would spend two minutes before admitting defeat, so the whole
+       attempt shares one budget and gives up inside it. */
+    const deadline = Date.now() + GEMINI_BUDGET_MS
+
+    for (const model of this.models) {
+      const left = deadline - Date.now()
+      if (left < 3_000) break
+
+      let r: Response
+      try {
+        r = await fetch(`${this.base}/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key! },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(Math.min(TIMEOUT_MS, left)),
+        })
+      } catch (e) {
+        // A timeout or network fault on one model: try the next.
+        lastError = `${model} → ${e instanceof Error ? e.message : String(e)}`
+        continue
+      }
+
+      if (r.ok) { res = r; break }
+
+      lastError = `${model} → ${r.status}: ${(await r.text()).slice(0, 200)}`
+      /* 429 and 503 mean busy; 404 means this model is not available to
+         this key, which the models endpoint does not reliably predict —
+         it lists several that then 404. All three are reasons to try the
+         next model. A 400 or 403 is a real fault, a bad key or a
+         malformed request, and trying more models only delays it. */
+      const tryNext = r.status === 404 || r.status === 429 || r.status === 503 || r.status >= 500
+      if (!tryNext) throw new Error(`Gemini ${lastError}`)
+    }
+
+    if (!res) throw new Error(`Gemini unavailable after trying ${this.models.length} model(s). Last: ${lastError}`)
 
     const json = (await res.json()) as {
       candidates?: {

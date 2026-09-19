@@ -109,8 +109,15 @@ export async function ask(question: string): Promise<AssistantAnswer> {
         await record(question, answer, Date.now() - started)
         return answer
       }
-    } catch {
-      // Try the next provider; a vendor outage must not take the feature down.
+      /* The provider answered, but not in a way we could use — almost
+         always the grounding check rejecting a figure no tool produced.
+         Worth saying so: silently dropping to the fallback is how a
+         configured key looks like a key that was never set. */
+      console.warn(`[ai] ${provider.id} produced no usable answer; trying the next provider`)
+    } catch (e) {
+      // A vendor outage must not take the feature down, but it must not
+      // be invisible either.
+      console.warn(`[ai] ${provider.id} failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 

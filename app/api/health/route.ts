@@ -73,11 +73,34 @@ export async function GET() {
     checks.exchangeRates = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
-  const providers = availableProviders().map((p) => p.id)
+  /* A configured key that cannot actually reach its model looks exactly
+     like no key at all from the outside — the assistant just answers
+     deterministically. So this does not report that a provider is
+     configured, it reports whether it works. */
+  const configured = availableProviders()
+  const reachability = await Promise.all(
+    configured.map(async (p) => {
+      const started = Date.now()
+      try {
+        const r = await p.chat([{ role: 'user', content: 'Reply with exactly: OK' }], [], { maxTokens: 20 })
+        return { id: p.id, ok: r.text.trim().length > 0, ms: Date.now() - started }
+      } catch (e) {
+        return {
+          id: p.id,
+          ok: false,
+          ms: Date.now() - started,
+          error: (e instanceof Error ? e.message : String(e)).slice(0, 200),
+        }
+      }
+    }),
+  )
+
   checks.assistant = {
+    // The deterministic engine always answers, so the feature is never
+    // dark — a broken provider degrades the phrasing, not the numbers.
     ok: true,
-    providers,
-    // The deterministic engine always answers, so the feature is never dark.
+    configured: configured.map((p) => p.id),
+    reachable: reachability,
     fallback: 'deterministic',
   }
 
