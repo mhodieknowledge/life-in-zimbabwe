@@ -2046,3 +2046,77 @@ table { border-collapse: collapse; width: 100%; }
 .liz-comparebar { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .liz-comparebar__label { font-size: 12px; color: var(--text-3); }
 .liz-comparebar__value { font-size: 14.5px; font-weight: 620; }
+
+/* ------------------------------------------------------------------ */
+/* Shops                                                               */
+/* ------------------------------------------------------------------ */
+
+.liz-storecard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg, 16px);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  min-height: 64px;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.liz-storecard:hover { background: var(--surface-2); border-color: var(--text-3); }
+
+.liz-storecard__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  flex-shrink: 0;
+}
+.liz-storecard__body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.liz-storecard__name { font-size: 15.5px; font-weight: 640; }
+.liz-storecard__meta { font-size: 12.5px; color: var(--text-3); }
+
+/* The shelf: a table without <table>, so it reflows on a phone. */
+.liz-shelf {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg, 16px);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.liz-shelf__head,
+.liz-shelf__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 92px;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 15px;
+}
+
+.liz-shelf__head {
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.liz-shelf__row { border-top: 1px solid var(--border); font-size: 14.5px; }
+.liz-shelf__name { min-width: 0; overflow-wrap: anywhere; }
+.liz-shelf__unit { color: var(--text-3); font-size: 12.5px; }
+.liz-shelf__num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 420px) {
+  .liz-shelf__head, .liz-shelf__row { grid-template-columns: minmax(0, 1fr) 68px 76px; padding: 10px 12px; gap: 8px; }
+  .liz-shelf__row { font-size: 13.5px; }
+}
+
+/* Till rates are a list, not a ranking — no numbered badge. */
+.liz-cityrow--plain { grid-template-columns: 1fr auto; cursor: default; }
+.liz-cityrow--plain:hover { background: transparent; }

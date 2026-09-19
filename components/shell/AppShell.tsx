@@ -20,8 +20,8 @@ const PRIMARY_NAV = [
   { href: '/plan', label: 'Plan', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
+  { href: '/stores', label: 'Shops', icon: 'storefront' },
   { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
-  { href: '/contribute', label: 'Contribute', icon: 'add_circle' },
 ]
 
 const DRAWER_NAV = [
@@ -29,6 +29,7 @@ const DRAWER_NAV = [
   { href: '/plan', label: 'Plan my budget', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+  { href: '/stores', label: 'Shop prices', icon: 'storefront' },
   { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
   { href: '/contribute', label: 'Contribute', icon: 'add_circle' },
 ]
@@ -137,6 +138,7 @@ export function Footer() {
 
         <nav className="liz-footer__links" aria-label="Footer">
           <Link href="/plan">Plan</Link>
+          <Link href="/stores">Shops</Link>
           <Link href="/cost-of-living">Explore</Link>
           <Link href="/data">Market data</Link>
           <Link href="/contribute">Contribute</Link>

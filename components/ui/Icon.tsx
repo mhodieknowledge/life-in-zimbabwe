@@ -30,6 +30,12 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   add: () => <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>,
 
   /* ---- product areas ---- */
+  storefront: () => <><path d="M4 10v9h16v-9" /><path d="M3.5 6.5h17L21.5 10a2.4 2.4 0 0 1-4.8 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.8 0Z" /><path d="M10 19v-5h4v5" /></>,
+  inventory_2: () => <><rect x="3.5" y="7.5" width="17" height="12" rx="1.6" /><line x1="3.5" y1="11.5" x2="20.5" y2="11.5" /><path d="M10 15h4" /><path d="M6 7.5 7.5 4.5h9L18 7.5" /></>,
+  location_city: () => <><path d="M4 20V9.5l5-3v13.5" /><path d="M9 20V4.5l6 2.5V20" /><path d="M15 20v-8l5 2v6" /><line x1="3" y1="20" x2="21" y2="20" /></>,
+  local_laundry_service: () => <><rect x="5" y="3.5" width="14" height="17" rx="2.2" /><circle cx="12" cy="13.5" r="4" /><line x1="8" y1="7" x2="9.5" y2="7" /><line x1="14.5" y1="7" x2="16" y2="7" /></>,
+  more_horiz: () => <><circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" /></>,
+
   grid_view: () => <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
   tune: () => <><line x1="4" y1="8" x2="20" y2="8" /><line x1="4" y1="16" x2="20" y2="16" /><circle cx="9" cy="8" r="2.4" /><circle cx="15" cy="16" r="2.4" /></>,
   compare_arrows: () => <><polyline points="7 7 4 10 7 13" /><line x1="4" y1="10" x2="15" y2="10" /><polyline points="17 11 20 14 17 17" /><line x1="20" y1="14" x2="9" y2="14" /></>,

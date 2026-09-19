@@ -6,7 +6,7 @@
  */
 import { db, schema } from './index'
 import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
-import { refCategories, refLocations, refRates, refRetailerNames } from './reference'
+import { memo, refCategories, refLocations, refRates, refRetailerNames } from './reference'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 
@@ -623,4 +623,109 @@ export async function itemNames(ids: string[]): Promise<Map<string, string>> {
     .where(inArray(schema.items.id, ids))
     .all()
   return new Map(rows.map((r) => [r.id, r.name]))
+}
+
+/* ------------------------------------------------------------------ */
+/* Stores                                                              */
+/* ------------------------------------------------------------------ */
+
+export type StoreSummary = {
+  id: string
+  name: string
+  items: number
+  latest: string | null
+  currencies: string[]
+}
+
+/**
+ * Supermarkets we hold current shelf prices for.
+ *
+ * Only current-era observations count. A 2021 ZWL price for bread is a
+ * valid historical record and useless to somebody deciding where to shop,
+ * and a store listed with nothing current behind it is worse than a store
+ * not listed at all.
+ */
+export async function storesWithPrices(): Promise<StoreSummary[]> {
+  return memo('stores-with-prices', async () => {
+    const rows = await db
+      .select({
+        id: schema.retailers.id,
+        name: schema.retailers.name,
+        items: sql<number>`count(distinct ${schema.priceObservations.itemId})`,
+        latest: sql<string>`max(${schema.priceObservations.observedAt})`,
+        currencies: sql<string>`group_concat(distinct ${schema.priceObservations.currency})`,
+      })
+      .from(schema.retailers)
+      .innerJoin(schema.priceObservations, eq(schema.priceObservations.retailerId, schema.retailers.id))
+      .where(
+        and(
+          eq(schema.retailers.kind, 'supermarket'),
+          gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+        ),
+      )
+      .groupBy(schema.retailers.id)
+      .orderBy(desc(sql`count(distinct ${schema.priceObservations.itemId})`))
+      .all()
+
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      items: Number(r.items ?? 0),
+      latest: r.latest ?? null,
+      currencies: (r.currencies ?? '').split(',').filter(Boolean).sort(),
+    }))
+  })
+}
+
+export type ShelfItem = {
+  itemId: string
+  name: string
+  categoryId: string
+  unit: string | null
+  price: number
+  currency: string
+  observedAt: string
+}
+
+/**
+ * What a given store's shelf looks like.
+ *
+ * One row per item and currency: a store that posts both a US dollar and
+ * a ZiG price for the same tin is recording two real prices, not one
+ * converted, and showing both is the point — the gap between them is
+ * exactly what a shopper is trying to see.
+ */
+export async function shelfFor(retailerId: string, limit = 200): Promise<ShelfItem[]> {
+  const rows = await db
+    .select({
+      itemId: schema.items.id,
+      name: schema.items.canonicalName,
+      categoryId: schema.items.categoryId,
+      unit: schema.priceObservations.normUnit,
+      price: sql<number>`avg(${schema.priceObservations.normValueMin})`,
+      currency: schema.priceObservations.currency,
+      observedAt: sql<string>`max(${schema.priceObservations.observedAt})`,
+    })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(
+      and(
+        eq(schema.priceObservations.retailerId, retailerId),
+        gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+      ),
+    )
+    .groupBy(schema.items.id, schema.priceObservations.currency)
+    .orderBy(schema.items.canonicalName)
+    .limit(limit)
+    .all()
+
+  return rows.map((r) => ({
+    itemId: r.itemId,
+    name: r.name,
+    categoryId: r.categoryId,
+    unit: r.unit,
+    price: Number(r.price),
+    currency: r.currency,
+    observedAt: r.observedAt,
+  }))
 }

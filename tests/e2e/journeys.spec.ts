@@ -12,7 +12,7 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
-  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0',
+  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0', '/stores', '/stores/picknpay',
   '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
@@ -77,6 +77,25 @@ test('the planner answers in three steps, as a range with a grade', async ({ pag
   // Housing is present and priced, not an empty row beside a total that
   // looks complete.
   await expect(page.getByText('Housing').first()).toBeVisible()
+})
+
+test('a shop shows its shelf in both currencies, marking what was converted', async ({ page }) => {
+  await open(page, '/stores')
+  await expect(page.getByText('Pick n Pay').first()).toBeVisible()
+
+  await open(page, '/stores/picknpay')
+  // Both columns are present, and the shop's own till rate is stated.
+  await expect(page.getByText('US$', { exact: true })).toBeVisible()
+  await expect(page.getByText('ZiG', { exact: true })).toBeVisible()
+  await expect(page.getByText(/ZiG per US\$/)).toBeVisible()
+
+  /* Pick n Pay posts some prices in each currency, so the page must show
+     observed figures AND converted ones — and a converted figure has to
+     be distinguishable, or a reader takes an arithmetic result for a
+     shelf label. */
+  const body = await page.evaluate(() => document.body.innerText)
+  expect(body).toMatch(/≈/)
+  await expect(page.getByText(/only saw one currency and converted/i)).toBeVisible()
 })
 
 test('compare answers which city is cheaper in plain words', async ({ page }) => {
