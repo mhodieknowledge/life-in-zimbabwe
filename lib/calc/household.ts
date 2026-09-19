@@ -11,6 +11,7 @@
  * facts about that household.
  */
 import { db, schema } from '../db'
+import { refCategoryMap, refSourceMap } from '../db/reference'
 import { eq, inArray } from 'drizzle-orm'
 import { getPrice } from './prices'
 import { computeElectricity } from './electricity'
@@ -89,12 +90,14 @@ export const HOUSING_TYPES = {
 } as const
 
 function sourceRef(id: string): SourceRef | null {
-  const s = db.select().from(schema.sources).where(eq(schema.sources.id, id)).get()
+  const s = refSourceMap().get(id)
   return s ? { id: s.id, name: s.name, url: s.homepageUrl, kind: s.kind } : null
 }
 
 function categoryMeta(id: string) {
-  const c = db.select().from(schema.categories).where(eq(schema.categories.id, id)).get()
+  // Called once per cost line, and a comparison renders five households at
+  // once — reference data, not a per-render lookup.
+  const c = refCategoryMap().get(id)
   return { name: c?.name ?? id, domain: c?.domain ?? 'other', isEssential: c?.isEssential ?? false }
 }
 

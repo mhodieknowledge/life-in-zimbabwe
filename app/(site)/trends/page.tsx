@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { db, schema } from '@/lib/db'
 import { getSeries } from '@/lib/calc/prices'
-import { headlineInflation, priceMovers } from '@/lib/db/queries'
+import { headlineInflation, itemNames, priceMovers, trendCandidates } from '@/lib/db/queries'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
 import { fmtMonth, fmtMoney, unitName } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure, EmptyState } from '@/components/ui'
@@ -24,21 +23,8 @@ export default async function TrendsPage({
   const sp = await searchParams
   const selected = (Array.isArray(sp.item) ? sp.item[0] : sp.item) ?? 'petrol'
 
-  const obs = db.select().from(schema.priceObservations).all()
-  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
-
-  const monthsByItem = new Map<string, Set<string>>()
-  for (const o of obs) {
-    const s = monthsByItem.get(o.itemId) ?? new Set()
-    s.add(o.observedAt.slice(0, 7))
-    monthsByItem.set(o.itemId, s)
-  }
-
-  const candidates = [...monthsByItem.entries()]
-    .filter(([id, m]) => m.size >= 4 && items.has(id))
-    .map(([id, m]) => ({ id, name: items.get(id)!.canonicalName, months: m.size }))
-    .sort((a, b) => b.months - a.months)
-    .slice(0, 40)
+  const candidates = trendCandidates(4).slice(0, 40)
+  const items = itemNames(candidates.map((c) => c.id))
 
   const series = getSeries(selected)
   const item = items.get(selected)
@@ -64,7 +50,7 @@ export default async function TrendsPage({
     <div className="page" style={{ paddingBottom: 40 }}>
       <PageHeader
         eyebrow="Trends"
-        title={item?.canonicalName ?? 'Trends'}
+        title={item ?? 'Trends'}
         metric={last ? fmtMoney(last.value, last.currency) : undefined}
         metricUnit={series.length ? `${series.length} months` : undefined}
         chips={
@@ -98,7 +84,7 @@ export default async function TrendsPage({
         <section style={{ marginTop: 24 }}>
           <ChartCard>
             <TrendChart
-              title={`${item?.canonicalName ?? selected} price by month`}
+              title={`${item ?? selected} price by month`}
               data={data}
               format={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
               height={300}

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import { locations, provincialInflation } from '@/lib/db/queries'
-import { db, schema } from '@/lib/db'
+import { locations, provincialInflation, observationCountsByLocation } from '@/lib/db/queries'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
 import { KeyValue, StatusChip } from '@/components/data'
 import { ZimbabweMap } from '@/components/charts/ZimbabweMap'
@@ -18,15 +17,7 @@ export default function CitiesPage() {
   const zwg = provincialInflation('ZWG')
   const usd = provincialInflation('USD')
 
-  const obs = db.select().from(schema.priceObservations).all()
-  const all = db.select().from(schema.locations).all()
-  const byLoc = new Map<string, number>()
-  for (const o of obs) if (o.locationId) byLoc.set(o.locationId, (byLoc.get(o.locationId) ?? 0) + 1)
-  for (const l of all) {
-    if (l.kind === 'market' && l.parentId && byLoc.has(l.id)) {
-      byLoc.set(l.parentId, (byLoc.get(l.parentId) ?? 0) + byLoc.get(l.id)!)
-    }
-  }
+  const byLoc = observationCountsByLocation()
 
   const provinceName = new Map(zwg.map((p) => [p.locationId, p.name]))
 

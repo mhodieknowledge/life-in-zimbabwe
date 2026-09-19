@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { db, schema } from '@/lib/db'
+import { refLocations } from '@/lib/db/reference'
 import { categorySummaries } from '@/lib/db/queries'
 
 export const dynamic = 'force-dynamic'
@@ -48,7 +48,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })
   }
 
-  for (const l of db.select().from(schema.locations).all()) {
+  for (const l of refLocations()) {
     if (l.kind !== 'city') continue
     entries.push({
       url: `${BASE}/cities/${l.id}`,

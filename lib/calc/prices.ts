@@ -7,7 +7,8 @@
  * outlier retailer would drag a mean badly.
  */
 import { db, schema } from '../db'
-import { and, desc, eq, gte, isNull } from 'drizzle-orm'
+import { memoShort, refItem } from '../db/reference'
+import { and, desc, eq, gte, isNull, lte, ne } from 'drizzle-orm'
 import { freshnessState, representative, type FreshnessState, type Volatility } from '../quality'
 import { tryConvert, REDENOMINATION, type RateBasis } from '../currency'
 import type { SourceRef } from './types'
@@ -75,29 +76,33 @@ export function getPrice(
     unit?: string
   } = {},
 ): PriceLookup | null {
+  return memoShort(`price:${itemId}:${JSON.stringify(opts)}`, () => priceLookup(itemId, opts))
+}
+
+function priceLookup(
+  itemId: string,
+  opts: Parameters<typeof getPrice>[1] = {},
+): PriceLookup | null {
   const at = opts.at ?? new Date().toISOString().slice(0, 10)
   const minConfidence = opts.minConfidence ?? 0.15
 
-  const item = db.select().from(schema.items).where(eq(schema.items.id, itemId)).get()
-  if (!item) return null
-
-  const category = db.select().from(schema.categories).where(eq(schema.categories.id, item.categoryId)).get()
+  // Item and category are reference data — cached, so a household cost that
+  // prices eighteen basket entries does not pay thirty-six round trips for
+  // metadata that changes when a collector runs.
+  const meta = refItem(itemId)
+  if (!meta) return null
+  const { item, category } = meta
   const volatility = (category?.volatility ?? 'medium') as Volatility
 
-  const rows = db
-    .select()
-    .from(schema.priceObservations)
-    .where(and(eq(schema.priceObservations.itemId, itemId), isNull(schema.priceObservations.supersededBy)))
-    .orderBy(desc(schema.priceObservations.observedAt))
-    .all()
-    .filter((r) => r.observedAt <= at && r.confidence >= minConfidence)
+  const rows = observationsFor(itemId, {
+    at,
+    minConfidence,
+    currentEraOnly: opts.currentEraOnly,
+    maxAgeDays: opts.maxAgeDays,
+  })
+    // A location-scoped request still accepts national rows, so this one
+    // stays in JS rather than becoming an OR that defeats the index.
     .filter((r) => (opts.locationId ? r.locationId === opts.locationId || r.locationId == null : true))
-    .filter((r) => (opts.currentEraOnly ? r.observedAt >= REDENOMINATION.date && r.currency !== 'ZWL' : true))
-    .filter((r) => {
-      if (opts.maxAgeDays == null) return true
-      const age = (new Date(at).getTime() - new Date(r.observedAt).getTime()) / 86_400_000
-      return age <= opts.maxAgeDays
-    })
 
   if (!rows.length) return null
 
@@ -254,4 +259,50 @@ export function getSeries(
       n: b.values.length,
     }))
     .sort((a, b) => a.period.localeCompare(b.period))
+}
+
+
+/**
+ * The observations behind a price lookup.
+ *
+ * Separate from `getPrice` because the rows do not depend on the currency,
+ * the rate basis or the requested unit — only on the item and the time and
+ * confidence window. A comparison page prices the same basket at five rate
+ * bases, and without this split that is five identical reads per item.
+ *
+ * Every predicate here used to run in JavaScript over the item's entire
+ * history, which for a staple with years of ZWL observations meant dragging
+ * hundreds of unusable rows across the wire to discard them.
+ */
+function observationsFor(
+  itemId: string,
+  key: { at: string; minConfidence: number; currentEraOnly?: boolean; maxAgeDays?: number },
+) {
+  return memoShort(`obs:${itemId}:${key.at}:${key.minConfidence}:${key.currentEraOnly ?? ''}:${key.maxAgeDays ?? ''}`, () => {
+    const where = [
+      eq(schema.priceObservations.itemId, itemId),
+      isNull(schema.priceObservations.supersededBy),
+      lte(schema.priceObservations.observedAt, key.at),
+      gte(schema.priceObservations.confidence, key.minConfidence),
+    ]
+
+    if (key.currentEraOnly) {
+      where.push(gte(schema.priceObservations.observedAt, REDENOMINATION.date))
+      where.push(ne(schema.priceObservations.currency, 'ZWL'))
+    }
+
+    if (key.maxAgeDays != null) {
+      const floor = new Date(new Date(key.at).getTime() - key.maxAgeDays * 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+      where.push(gte(schema.priceObservations.observedAt, floor))
+    }
+
+    return db
+      .select()
+      .from(schema.priceObservations)
+      .where(and(...where))
+      .orderBy(desc(schema.priceObservations.observedAt))
+      .all()
+  })
 }

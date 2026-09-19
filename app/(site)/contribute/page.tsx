@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import { db, schema } from '@/lib/db'
+import { refCategories } from '@/lib/db/reference'
 import { locations } from '@/lib/db/queries'
 import { contributionSchema, submitContribution, clientFingerprint, contributionStats } from '@/lib/contributions'
 import { rateLimit } from '@/lib/ratelimit'
@@ -66,7 +66,7 @@ export default async function ContributePage({
   const done = one('done')
 
   const cities = locations('city')
-  const cats = db.select().from(schema.categories).orderBy(schema.categories.sortOrder).all()
+  const cats = [...refCategories()].sort((a, b) => a.sortOrder - b.sortOrder)
   const stats = contributionStats()
   const today = new Date().toISOString().slice(0, 10)
 

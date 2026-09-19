@@ -10,6 +10,7 @@
  * the same income produces genuinely different verdicts.
  */
 import { db, schema } from '../db'
+import { memo } from '../db/reference'
 import { and, desc, eq } from 'drizzle-orm'
 import { tryConvert, type RateBasis } from '../currency'
 import type { CalcStep, SourceRef } from './types'
@@ -23,6 +24,10 @@ export type PovertyLines = {
 }
 
 export function loadPovertyLines(): PovertyLines | null {
+  return memo('povertyLines', () => povertyLines())
+}
+
+function povertyLines(): PovertyLines | null {
   const rows = db
     .select()
     .from(schema.officialStatistics)

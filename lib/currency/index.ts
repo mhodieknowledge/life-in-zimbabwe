@@ -6,8 +6,8 @@
  * without a named basis is therefore not a fact, and this module refuses to
  * produce one.
  */
-import { db, schema } from '../db'
-import { and, desc, eq, lte } from 'drizzle-orm'
+import { refRates } from '../db/reference'
+
 
 export const RATE_BASES = [
   'official',
@@ -84,29 +84,26 @@ export function lookupRate(
   at: string,
   retailerId?: string,
 ): RateRow | null {
-  const conditions = [
-    eq(schema.exchangeRates.base, base),
-    eq(schema.exchangeRates.quote, quote),
-    eq(schema.exchangeRates.basis, basis),
-    lte(schema.exchangeRates.observedAt, at),
-  ]
-  if (retailerId) conditions.push(eq(schema.exchangeRates.retailerId, retailerId))
-
-  const row = db
-    .select({
-      rate: schema.exchangeRates.rate,
-      observedAt: schema.exchangeRates.observedAt,
-      basis: schema.exchangeRates.basis,
-      sourceId: schema.exchangeRates.sourceId,
-    })
-    .from(schema.exchangeRates)
-    .where(and(...conditions))
-    .orderBy(desc(schema.exchangeRates.observedAt))
-    .limit(1)
-    .get()
-
-  return row ?? null
+  /*
+   * Scanned in memory rather than queried. The table is a few dozen rows,
+   * and a household cost converts once per line while ingestion converts
+   * once per observation — at two scoped queries each (direct then inverse)
+   * that was the single largest source of round trips in the app.
+   */
+  const rows = refRates()
+  let best: RateRow | null = null
+  for (const r of rows) {
+    if (r.base !== base || r.quote !== quote || r.basis !== basis) continue
+    if (r.observedAt > at) continue
+    if (retailerId != null && r.retailerId !== retailerId) continue
+    // The rate in force on the observation date is the newest at or before it.
+    if (!best || r.observedAt > best.observedAt) {
+      best = { rate: r.rate, observedAt: r.observedAt, basis: r.basis, sourceId: r.sourceId }
+    }
+  }
+  return best
 }
+
 
 /**
  * Convert between currencies at an explicitly named basis.

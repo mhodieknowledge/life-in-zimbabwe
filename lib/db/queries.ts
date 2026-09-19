@@ -5,7 +5,8 @@
  * call them, so the two can never disagree about a number.
  */
 import { db, schema } from './index'
-import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { refCategories, refLocations, refRates, refRetailerNames } from './reference'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 
@@ -21,8 +22,8 @@ export type RateSnapshot = {
 }
 
 export function latestRates(): RateSnapshot[] {
-  const rows = db.select().from(schema.exchangeRates).orderBy(desc(schema.exchangeRates.observedAt)).all()
-  const retailers = new Map(db.select().from(schema.retailers).all().map((r) => [r.id, r.name]))
+  const rows = [...refRates()].sort((a, b) => b.observedAt.localeCompare(a.observedAt))
+  const retailers = refRetailerNames()
 
   const seen = new Map<string, RateSnapshot>()
   for (const r of rows) {
@@ -201,21 +202,21 @@ export type ItemSummary = {
   retailers: number
 }
 
-/** Current-era items in a category, with representative prices. */
-export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
-  const childIds = db.select({ id: schema.categories.id }).from(schema.categories)
-    .where(eq(schema.categories.parentId, categoryId)).all().map((c) => c.id)
-  const ids = [categoryId, ...childIds]
+/**
+ * Build item summaries from an already-filtered set of observations.
+ *
+ * The filtering belongs in SQL; the per-item maths stays here because the
+ * median rule, the normalised-unit decision and the "newest row wins" choice
+ * for unit and currency are product decisions with tests behind them, not
+ * incidental arithmetic.
+ */
+type ObsRow = typeof schema.priceObservations.$inferSelect
 
-  const rows = db
-    .select()
-    .from(schema.priceObservations)
-    .where(and(gte(schema.priceObservations.observedAt, REDENOMINATION.date), isNull(schema.priceObservations.supersededBy)))
-    .all()
-    .filter((r) => ids.includes(r.categoryId) && r.currency !== 'ZWL' && r.confidence >= 0.15)
-
-  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
-  const grouped = new Map<string, typeof rows>()
+function summariseByItem(
+  rows: (ObsRow & { itemName: string | null })[],
+  limit: number,
+): ItemSummary[] {
+  const grouped = new Map<string, (ObsRow & { itemName: string | null })[]>()
   for (const r of rows) {
     const g = grouped.get(r.itemId) ?? []
     g.push(r)
@@ -224,8 +225,8 @@ export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
 
   const out: ItemSummary[] = []
   for (const [itemId, obs] of grouped) {
-    const item = items.get(itemId)
-    if (!item) continue
+    const name = obs.find((o) => o.itemName)?.itemName
+    if (!name) continue
     const useNorm = obs.every((o) => o.normValueMin != null)
     const vals = obs.map((o) =>
       useNorm ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2 : (o.valueMin + o.valueMax) / 2,
@@ -234,7 +235,7 @@ export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
     const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
     out.push({
       id: itemId,
-      name: item.canonicalName,
+      name,
       categoryId: newest.categoryId,
       unit: useNorm ? newest.normUnit : `${newest.rawUnit} (as sold)`,
       median: sorted[Math.floor(sorted.length / 2)],
@@ -248,6 +249,32 @@ export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
   }
 
   return out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit)
+}
+
+/** The current-era, usable-confidence predicate every price view shares. */
+const CURRENT_ERA = and(
+  gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+  isNull(schema.priceObservations.supersededBy),
+  ne(schema.priceObservations.currency, 'ZWL'),
+  gte(schema.priceObservations.confidence, 0.15),
+)
+
+/** Current-era items in a category, with representative prices. */
+export function itemsInCategory(categoryId: string, limit = 60): ItemSummary[] {
+  const ids = [categoryId, ...refCategories().filter((c) => c.parentId === categoryId).map((c) => c.id)]
+
+  const rows = db
+    .select({
+      obs: schema.priceObservations,
+      itemName: schema.items.canonicalName,
+    })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)))
+    .all()
+    .map((r) => ({ ...r.obs, itemName: r.itemName }))
+
+  return summariseByItem(rows, limit)
 }
 
 export function dataCoverage() {
@@ -306,7 +333,7 @@ export function sourceCatalogue() {
 }
 
 export function locations(kind?: string) {
-  const all = db.select().from(schema.locations).all()
+  const all = refLocations()
   return kind ? all.filter((l) => l.kind === kind) : all
 }
 
@@ -336,31 +363,62 @@ export type Mover = {
  * a ZiG value are not comparable.
  */
 export function priceMovers(limit = 6): Mover[] {
-  const rows = db
-    .select()
+  /*
+   * Narrow to candidate items in SQL first. An item can only be a mover if
+   * it has two distinct months in a single currency that is not ZWL — the
+   * same three guards the loop below used to apply after loading every
+   * observation we hold. Applying them here turns a full-table read into a
+   * read of the handful of items that can possibly qualify.
+   */
+  const candidates = db
+    .select({
+      itemId: schema.priceObservations.itemId,
+      currencies: sql<number>`count(distinct ${schema.priceObservations.currency})`,
+      currency: sql<string>`min(${schema.priceObservations.currency})`,
+      periods: sql<number>`count(distinct substr(${schema.priceObservations.observedAt}, 1, 7))`,
+    })
     .from(schema.priceObservations)
     .where(isNull(schema.priceObservations.supersededBy))
+    .groupBy(schema.priceObservations.itemId)
+    .having(
+      sql`count(distinct ${schema.priceObservations.currency}) = 1
+          and min(${schema.priceObservations.currency}) != 'ZWL'
+          and count(distinct substr(${schema.priceObservations.observedAt}, 1, 7)) >= 2`,
+    )
     .all()
 
-  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
+  if (!candidates.length) return []
+
+  const rows = db
+    .select({
+      obs: schema.priceObservations,
+      itemName: schema.items.canonicalName,
+    })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(
+      and(
+        isNull(schema.priceObservations.supersededBy),
+        inArray(schema.priceObservations.itemId, candidates.map((c) => c.itemId)),
+      ),
+    )
+    .all()
+
   const byItem = new Map<string, typeof rows>()
   for (const r of rows) {
-    const g = byItem.get(r.itemId) ?? []
+    const g = byItem.get(r.obs.itemId) ?? []
     g.push(r)
-    byItem.set(r.itemId, g)
+    byItem.set(r.obs.itemId, g)
   }
 
   const out: Mover[] = []
 
-  for (const [itemId, obs] of byItem) {
-    const item = items.get(itemId)
-    if (!item) continue
+  for (const [itemId, group] of byItem) {
+    const obs = group.map((g) => g.obs)
+    const name = group.find((g) => g.itemName)?.itemName
+    if (!name) continue
 
-    // One currency only; mixing eras would compare incomparable units.
-    const currencies = new Set(obs.map((o) => o.currency))
-    if (currencies.size !== 1) continue
-    const currency = [...currencies][0]
-    if (currency === 'ZWL') continue
+    const currency = obs[0].currency
 
     // Median per period, so a single odd seller cannot create a "movement".
     const byPeriod = new Map<string, number[]>()
@@ -376,8 +434,8 @@ export function priceMovers(limit = 6): Mover[] {
 
     const periods = [...byPeriod.entries()]
       .map(([p, vals]) => {
-        const s = [...vals].sort((a, b) => a - b)
-        return { period: p, value: s[Math.floor(s.length / 2)] }
+        const srt = [...vals].sort((a, b) => a - b)
+        return { period: p, value: srt[Math.floor(srt.length / 2)] }
       })
       .sort((a, b) => a.period.localeCompare(b.period))
 
@@ -392,7 +450,7 @@ export function priceMovers(limit = 6): Mover[] {
 
     out.push({
       itemId,
-      name: item.canonicalName,
+      name,
       categoryId: newest.categoryId,
       current: current.value,
       previous: previous.value,
@@ -409,23 +467,19 @@ export function priceMovers(limit = 6): Mover[] {
 
 /** Aggregate current-era observation counts for a set of category ids. */
 export function countForCategories(categoryIds: string[]): { count: number; latest: string | null } {
-  const rows = db
-    .select()
-    .from(schema.priceObservations)
-    .where(isNull(schema.priceObservations.supersededBy))
-    .all()
-    .filter(
-      (o) =>
-        categoryIds.includes(o.categoryId) &&
-        o.observedAt >= REDENOMINATION.date &&
-        o.currency !== 'ZWL' &&
-        o.confidence >= 0.15,
-    )
+  if (!categoryIds.length) return { count: 0, latest: null }
 
-  if (!rows.length) return { count: 0, latest: null }
-  const items = new Set(rows.map((r) => r.itemId))
-  const latest = rows.reduce((a, b) => (a.observedAt > b.observedAt ? a : b)).observedAt
-  return { count: items.size, latest }
+  const row = db
+    .select({
+      items: sql<number>`count(distinct ${schema.priceObservations.itemId})`,
+      latest: sql<string | null>`max(${schema.priceObservations.observedAt})`,
+    })
+    .from(schema.priceObservations)
+    .where(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, categoryIds)))
+    .get()
+
+  const count = Number(row?.items ?? 0)
+  return { count, latest: count > 0 ? (row?.latest ?? null) : null }
 }
 
 /**
@@ -440,44 +494,67 @@ export function itemsAtLocation(locationIds: string[], limit = 24): ItemSummary[
   if (!locationIds.length) return []
 
   const rows = db
-    .select()
-    .from(schema.priceObservations)
-    .where(and(gte(schema.priceObservations.observedAt, REDENOMINATION.date), isNull(schema.priceObservations.supersededBy)))
-    .all()
-    .filter((r) => r.locationId != null && locationIds.includes(r.locationId) && r.currency !== 'ZWL' && r.confidence >= 0.15)
-
-  const items = new Map(db.select().from(schema.items).all().map((i) => [i.id, i]))
-  const grouped = new Map<string, typeof rows>()
-  for (const r of rows) {
-    const g = grouped.get(r.itemId) ?? []
-    g.push(r)
-    grouped.set(r.itemId, g)
-  }
-
-  const out: ItemSummary[] = []
-  for (const [itemId, obs] of grouped) {
-    const item = items.get(itemId)
-    if (!item) continue
-    const useNorm = obs.every((o) => o.normValueMin != null)
-    const vals = obs.map((o) =>
-      useNorm ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2 : (o.valueMin + o.valueMax) / 2,
-    )
-    const sorted = [...vals].sort((a, b) => a - b)
-    const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
-    out.push({
-      id: itemId,
-      name: item.canonicalName,
-      categoryId: newest.categoryId,
-      unit: useNorm ? newest.normUnit : `${newest.rawUnit} (as sold)`,
-      median: sorted[Math.floor(sorted.length / 2)],
-      min: sorted[0],
-      max: sorted[sorted.length - 1],
-      currency: newest.currency,
-      n: obs.length,
-      observedAt: newest.observedAt,
-      retailers: new Set(obs.map((o) => o.retailerId).filter(Boolean)).size,
+    .select({
+      obs: schema.priceObservations,
+      itemName: schema.items.canonicalName,
     })
-  }
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(and(CURRENT_ERA, inArray(schema.priceObservations.locationId, locationIds)))
+    .all()
+    .map((r) => ({ ...r.obs, itemName: r.itemName }))
 
-  return out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit)
+  return summariseByItem(rows, limit)
+}
+
+/** Observation counts per location, with market counts rolled into their city. */
+export function observationCountsByLocation(): Map<string, number> {
+  const rows = db
+    .select({
+      locationId: schema.priceObservations.locationId,
+      n: sql<number>`count(*)`,
+    })
+    .from(schema.priceObservations)
+    .where(sql`${schema.priceObservations.locationId} is not null`)
+    .groupBy(schema.priceObservations.locationId)
+    .all()
+
+  const byLoc = new Map<string, number>()
+  for (const r of rows) if (r.locationId) byLoc.set(r.locationId, Number(r.n))
+
+  // A price recorded at Mbare Musika is a Harare price.
+  for (const l of refLocations()) {
+    if (l.kind === 'market' && l.parentId && byLoc.has(l.id)) {
+      byLoc.set(l.parentId, (byLoc.get(l.parentId) ?? 0) + byLoc.get(l.id)!)
+    }
+  }
+  return byLoc
+}
+
+/** Items with enough distinct months to draw a trend line. */
+export function trendCandidates(minMonths = 4): { id: string; name: string; months: number }[] {
+  return db
+    .select({
+      id: schema.priceObservations.itemId,
+      name: schema.items.canonicalName,
+      months: sql<number>`count(distinct substr(${schema.priceObservations.observedAt}, 1, 7))`,
+    })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .groupBy(schema.priceObservations.itemId, schema.items.canonicalName)
+    .having(sql`count(distinct substr(${schema.priceObservations.observedAt}, 1, 7)) >= ${minMonths}`)
+    .all()
+    .map((r) => ({ id: r.id, name: r.name, months: Number(r.months) }))
+    .sort((a, b) => b.months - a.months)
+}
+
+/** Canonical names for a set of item ids. */
+export function itemNames(ids: string[]): Map<string, string> {
+  if (!ids.length) return new Map()
+  const rows = db
+    .select({ id: schema.items.id, name: schema.items.canonicalName })
+    .from(schema.items)
+    .where(inArray(schema.items.id, ids))
+    .all()
+  return new Map(rows.map((r) => [r.id, r.name]))
 }

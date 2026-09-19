@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
 import { moderationQueue, approveContribution, rejectContribution, contributionStats } from '@/lib/contributions'
-import { db, schema } from '@/lib/db'
+import { refCategoryMap, refLocationMap } from '@/lib/db/reference'
 import { fmtMoney, relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState } from '@/components/ui'
 import { KeyValue } from '@/components/data'
@@ -34,8 +34,8 @@ export default async function ModerationPage() {
 
   const queue = moderationQueue(80)
   const stats = contributionStats()
-  const locations = new Map(db.select().from(schema.locations).all().map((l) => [l.id, l.name]))
-  const categories = new Map(db.select().from(schema.categories).all().map((c) => [c.id, c.name]))
+  const locations = refLocationMap()
+  const categories = refCategoryMap()
 
   const waiting = queue.filter((c) => c.status === 'pending' || c.status === 'flagged')
   const decided = queue.filter((c) => c.status !== 'pending' && c.status !== 'flagged')
@@ -72,8 +72,8 @@ export default async function ModerationPage() {
                     <div style={{ minWidth: 0 }}>
                       <p className="t-h3">{c.itemNameRaw ?? c.itemId}</p>
                       <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
-                        {categories.get(c.categoryId ?? '') ?? c.categoryId} ·{' '}
-                        {locations.get(c.locationId ?? '') ?? c.locationId}
+                        {categories.get(c.categoryId ?? '')?.name ?? c.categoryId} ·{' '}
+                        {locations.get(c.locationId ?? '')?.name ?? c.locationId}
                         {c.retailerNameRaw && ` · ${c.retailerNameRaw}`} · {relativeAge(c.observedAt)}
                       </p>
                     </div>

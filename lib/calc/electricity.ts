@@ -6,6 +6,7 @@
  * Averaging the bands would misstate every bill.
  */
 import { db, schema } from '../db'
+import { memo } from '../db/reference'
 import { and, desc, eq, isNull, or, lte } from 'drizzle-orm'
 import type { CalcResult, CalcStep, SourceRef } from './types'
 
@@ -24,6 +25,10 @@ export type TariffWithBands = {
 
 export function loadElectricityTariff(at?: string): TariffWithBands | null {
   const date = at ?? new Date().toISOString().slice(0, 10)
+  return memo(`tariff:electricity:${date}`, () => tariffFor(date))
+}
+
+function tariffFor(date: string): TariffWithBands | null {
   const t = db
     .select()
     .from(schema.tariffs)
