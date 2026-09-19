@@ -1,0 +1,47 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { ask } from '@/lib/ai/assistant'
+import { rateLimit, clientKey } from '@/lib/ratelimit'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const bodySchema = z.object({ question: z.string().min(2).max(500) })
+
+export async function POST(req: Request) {
+  const limit = rateLimit(
+    `ask:${clientKey(req.headers)}`,
+    Number(process.env.AI_RATE_LIMIT_ANON ?? 10),
+  )
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: `Rate limit: ${limit.reason}. Try again later.` },
+      { status: 429, headers: { 'retry-after': String(Math.ceil((limit.resetAt - Date.now()) / 1000)) } },
+    )
+  }
+
+  let parsed
+  try {
+    parsed = bodySchema.safeParse(await req.json())
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
+  }
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'A question between 2 and 500 characters is required.' }, { status: 400 })
+  }
+
+  try {
+    const answer = await ask(parsed.data.question)
+    return NextResponse.json({
+      text: answer.text,
+      provider: answer.provider,
+      grounded: answer.grounded,
+      sources: answer.sources,
+      assumptions: answer.assumptions,
+      tools: answer.toolCalls.map((c) => ({ name: c.name, ok: c.result.ok })),
+    })
+  } catch (e) {
+    console.error('ask failed', e)
+    return NextResponse.json({ error: 'The assistant could not answer that right now.' }, { status: 500 })
+  }
+}

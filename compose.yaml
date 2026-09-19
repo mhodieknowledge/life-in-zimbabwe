@@ -1,0 +1,56 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - lifeinzim-data:/data
+    environment:
+      DATABASE_PATH: /data/life-in-zim.db
+      # Optional. With none of these set the assistant runs on its
+      # deterministic engine and the site is fully functional.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
+      # Canonical URLs, Open Graph tags, sitemap.xml and robots.txt.
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+    # On a fresh volume the database file does not exist yet. Both scripts
+    # are idempotent — the migrator tracks what it has applied and the seed
+    # upserts — so running them on every boot costs a second and removes
+    # the cold-start race with the ingest service.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        npx tsx scripts/migrate.mts
+        npx tsx scripts/seed.ts
+        exec npm run start
+    restart: unless-stopped
+
+  # Only for a fully self-hosted deployment. The documented architecture
+  # runs collectors in GitHub Actions instead (.github/workflows/ingest.yml),
+  # which is why this service is behind a profile: `docker compose
+  # --profile self-hosted up`.
+  ingest:
+    profiles: ['self-hosted']
+    build: .
+    volumes:
+      - lifeinzim-data:/data
+    environment:
+      DATABASE_PATH: /data/life-in-zim.db
+      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          npx tsx scripts/migrate.mts
+          npx tsx scripts/seed.ts
+          npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
+          sleep 21600
+          npx tsx scripts/ingest.ts zimstat fuel-history
+          sleep 21600
+        done
+    restart: unless-stopped
+
+volumes:
+  lifeinzim-data:

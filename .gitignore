@@ -1,0 +1,23 @@
+node_modules/
+.next/
+# Anchor build-output ignores to the repo root: a bare `build/` also matches
+# app/(site)/build, which silently excluded a real page from git and from
+# Tailwind's source scanner (it respects .gitignore).
+/out/
+/build/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.local
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+.cache/
+test-results/
+playwright-report/
+coverage/
+.DS_Store
+
+# Local visual-QA helper
+shot.mjs

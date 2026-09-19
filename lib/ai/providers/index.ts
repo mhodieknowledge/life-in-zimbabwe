@@ -1,0 +1,147 @@
+/**
+ * Provider abstraction.
+ *
+ * One interface, several implementations, ordered fallback, and a
+ * deterministic engine that always works. The platform is never wholly
+ * dependent on any single vendor, and runs with no API key at all.
+ */
+export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCallId?: string; name?: string }
+
+export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> }
+
+export type ProviderResponse = {
+  text: string
+  toolCalls: { id: string; name: string; args: Record<string, unknown> }[]
+  tokens?: number
+}
+
+export interface LLMProvider {
+  id: string
+  available(): boolean
+  chat(messages: ChatMessage[], tools: ToolSpec[], opts?: { maxTokens?: number }): Promise<ProviderResponse>
+}
+
+const TIMEOUT_MS = 30_000
+
+/** Anthropic Messages API. */
+export class AnthropicProvider implements LLMProvider {
+  id = 'anthropic'
+  private key = process.env.ANTHROPIC_API_KEY
+  private model = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-5'
+
+  available() {
+    return !!this.key
+  }
+
+  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
+    const rest = messages.filter((m) => m.role !== 'system')
+
+    const body = {
+      model: this.model,
+      max_tokens: opts.maxTokens ?? 1200,
+      system,
+      messages: rest.map((m) =>
+        m.role === 'tool'
+          ? { role: 'user' as const, content: [{ type: 'tool_result', tool_use_id: m.toolCallId, content: m.content }] }
+          : { role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const), content: m.content },
+      ),
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+    }
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': this.key!,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+    if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    const json = (await res.json()) as {
+      content: { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }[]
+      usage?: { input_tokens: number; output_tokens: number }
+    }
+
+    return {
+      text: json.content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join(''),
+      toolCalls: json.content
+        .filter((c) => c.type === 'tool_use')
+        .map((c) => ({ id: c.id!, name: c.name!, args: c.input ?? {} })),
+      tokens: (json.usage?.input_tokens ?? 0) + (json.usage?.output_tokens ?? 0),
+    }
+  }
+}
+
+/**
+ * OpenAI-compatible chat completions. Covers Groq, OpenRouter, Together and
+ * a local Ollama server through one adapter, so a free or self-hosted model
+ * is a configuration change rather than a code change.
+ */
+export class OpenAICompatibleProvider implements LLMProvider {
+  id = 'openai'
+  private key = process.env.OPENAI_API_KEY
+  private base = process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1'
+  private model = process.env.OPENAI_MODEL ?? 'gpt-4o-mini'
+
+  available() {
+    // A local server (Ollama) needs no key, so a custom base URL is enough.
+    return !!this.key || !!process.env.OPENAI_BASE_URL
+  }
+
+  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+    const body = {
+      model: this.model,
+      max_tokens: opts.maxTokens ?? 1200,
+      messages: messages.map((m) =>
+        m.role === 'tool'
+          ? { role: 'tool' as const, tool_call_id: m.toolCallId, content: m.content }
+          : { role: m.role, content: m.content },
+      ),
+      tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
+    }
+
+    const res = await fetch(`${this.base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(this.key ? { authorization: `Bearer ${this.key}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+    if (!res.ok) throw new Error(`OpenAI-compatible ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    const json = (await res.json()) as {
+      choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[]
+      usage?: { total_tokens: number }
+    }
+
+    const msg = json.choices[0]?.message
+    return {
+      text: msg?.content ?? '',
+      toolCalls: (msg?.tool_calls ?? []).map((c) => {
+        let args: Record<string, unknown> = {}
+        try {
+          args = JSON.parse(c.function.arguments)
+        } catch {
+          /* malformed arguments surface as a tool validation error */
+        }
+        return { id: c.id, name: c.function.name, args }
+      }),
+      tokens: json.usage?.total_tokens,
+    }
+  }
+}
+
+export function availableProviders(): LLMProvider[] {
+  const order = (process.env.AI_PROVIDER_ORDER ?? 'anthropic,openai').split(',').map((s) => s.trim())
+  const all: Record<string, LLMProvider> = {
+    anthropic: new AnthropicProvider(),
+    openai: new OpenAICompatibleProvider(),
+  }
+  return order.map((id) => all[id]).filter((p): p is LLMProvider => !!p && p.available())
+}

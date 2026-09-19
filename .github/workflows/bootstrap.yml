@@ -1,0 +1,88 @@
+name: Set up the database
+
+# One-time setup, run from a button so no terminal is needed:
+# migrations, reference data, the starting dataset, and an admin account.
+#
+# Safe to re-run. Migrations track what they have applied, the seed upserts,
+# the import skips rows that already exist, and creating an admin that
+# already exists just resets its password.
+on:
+  workflow_dispatch:
+    inputs:
+      import_dataset:
+        description: 'Copy the committed dataset into the database'
+        type: boolean
+        default: true
+      create_admin:
+        description: 'Create the admin account from ADMIN_EMAIL / ADMIN_PASSWORD secrets'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ingest        # never run while collectors are writing
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+
+    steps:
+      - name: Check the database secrets are present
+        run: |
+          if [ -z "$TURSO_DATABASE_URL" ]; then
+            echo "::error::TURSO_DATABASE_URL is not set. Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          if [ -z "$TURSO_AUTH_TOKEN" ]; then
+            echo "::error::TURSO_AUTH_TOKEN is not set. Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "Database secrets present."
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations
+        run: npx tsx scripts/migrate.mts
+
+      - name: Seed reference data
+        run: npx tsx scripts/seed.ts
+
+      - name: Import the starting dataset
+        if: ${{ inputs.import_dataset }}
+        run: npx tsx scripts/import-to-remote.mts
+
+      - name: Create the administrator
+        if: ${{ inputs.create_admin }}
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ADMIN_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::warning::ADMIN_EMAIL or ADMIN_PASSWORD not set — skipping. Add both as secrets and re-run to create the account."
+            exit 0
+          fi
+          # Passed as argv rather than a workflow input so the password is
+          # never written to the run log.
+          npx tsx scripts/create-admin.ts "$ADMIN_EMAIL" "$ADMIN_PASSWORD" admin
+
+      - name: Report what the database now holds
+        run: |
+          npx tsx -e "
+            const q = await import('./lib/db/queries.ts');
+            const c = await q.dataCoverage();
+            const s = await q.rateSpread();
+            console.log('observations:', c.observations, '| items:', c.items, '| sources:', c.sources.length);
+            console.log('rate spread:', s ? s.official + ' official → ' + s.cash + ' cash' : 'none held');
+          "

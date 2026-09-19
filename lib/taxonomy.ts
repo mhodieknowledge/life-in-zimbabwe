@@ -1,0 +1,160 @@
+/**
+ * Display taxonomy.
+ *
+ * Maps the database's COICOP-aligned categories onto the groupings a person
+ * actually thinks in, with an icon for each. Presentation only — the
+ * underlying category ids and data are untouched.
+ */
+
+export type ExploreGroup = {
+  id: string
+  name: string
+  hint: string
+  icon: string
+  /** Category ids rolled into this group, in priority order. */
+  categories: string[]
+  /** Where the tile links. */
+  href: string
+}
+
+export const EXPLORE_GROUPS: ExploreGroup[] = [
+  {
+    id: 'food',
+    name: 'Food',
+    hint: 'Groceries & produce',
+    icon: 'shopping_basket',
+    categories: ['food', 'food-produce', 'food-staples', 'food-protein', 'food-dairy'],
+    href: '/cost-of-living/food-produce',
+  },
+  {
+    id: 'housing',
+    name: 'Housing',
+    hint: 'Rent & rates',
+    icon: 'home_work',
+    categories: ['housing'],
+    href: '/cost-of-living/housing',
+  },
+  {
+    id: 'transport',
+    name: 'Transport',
+    hint: 'Fuel & fares',
+    icon: 'directions_car',
+    categories: ['transport', 'fuel', 'public-transport', 'vehicle-ownership'],
+    href: '/cost-of-living/transport',
+  },
+  {
+    id: 'utilities',
+    name: 'Utilities',
+    hint: 'Power & water',
+    icon: 'bolt',
+    categories: ['electricity', 'water', 'gas'],
+    href: '/cost-of-living/electricity',
+  },
+  {
+    id: 'communications',
+    name: 'Connectivity',
+    hint: 'Data & internet',
+    icon: 'wifi',
+    categories: ['communications', 'mobile', 'internet'],
+    href: '/cost-of-living/mobile',
+  },
+  {
+    id: 'government',
+    name: 'Government',
+    hint: 'Fees & licences',
+    icon: 'account_balance',
+    categories: ['government-fees', 'vehicle-ownership'],
+    href: '/cost-of-living/government-fees',
+  },
+]
+
+/** Icon per category id, for headers and rows. */
+export const CATEGORY_ICONS: Record<string, string> = {
+  food: 'shopping_basket',
+  'food-produce': 'nutrition',
+  'food-staples': 'grocery',
+  'food-protein': 'egg',
+  'food-dairy': 'water_drop',
+  housing: 'home_work',
+  water: 'water_drop',
+  electricity: 'bolt',
+  gas: 'local_fire_department',
+  transport: 'directions_car',
+  fuel: 'local_gas_station',
+  'public-transport': 'directions_bus',
+  'vehicle-ownership': 'car_repair',
+  communications: 'wifi',
+  mobile: 'smartphone',
+  internet: 'router',
+  education: 'school',
+  health: 'health_and_safety',
+  'household-goods': 'chair',
+  'personal-care': 'soap',
+  clothing: 'apparel',
+  alcohol: 'local_bar',
+  recreation: 'sports_esports',
+  restaurants: 'restaurant',
+  financial: 'account_balance_wallet',
+  'government-fees': 'account_balance',
+  insurance: 'shield',
+}
+
+export function categoryIcon(id: string): string {
+  return CATEGORY_ICONS[id] ?? 'label'
+}
+
+/** Short, concrete subtitles. One line, never a paragraph. */
+export const CATEGORY_SUBTITLE: Record<string, string> = {
+  electricity: 'Current ZETDC tariff',
+  'food-produce': 'Mbare Musika market prices',
+  fuel: 'ZERA ceiling prices',
+  'government-fees': 'Statutory fees & fines',
+  mobile: 'Econet bundles',
+  transport: 'Fuel, tolls & licensing',
+  housing: 'Rent & rates',
+  gas: 'LP gas',
+  alcohol: 'Beer, wine & spirits',
+  'vehicle-ownership': 'Licensing & inspection',
+}
+
+export function categorySubtitle(id: string): string | undefined {
+  return CATEGORY_SUBTITLE[id]
+}
+
+/* ------------------------------------------------------------------ */
+/* Facets — in-category filters derived from item names                */
+/* ------------------------------------------------------------------ */
+
+export type Facet = { id: string; label: string; match: RegExp }
+
+/**
+ * Per-category filters.
+ *
+ * Government fees in particular mixes licences, identity documents and
+ * traffic fines under one category; without facets the page is an
+ * undifferentiated list of several hundred rows.
+ */
+export const FACETS: Record<string, Facet[]> = {
+  'government-fees': [
+    { id: 'fines', label: 'Fines', match: /\b(fine|offence|failure|fail to|not |permit |unlawful|contraven)/i },
+    { id: 'ids', label: 'IDs & certificates', match: /\b(passport|identity|id\b|birth|death|certificate|registration)\b/i },
+    { id: 'licences', label: 'Licences', match: /\b(licence|license|permit|disc|radio|tv)\b/i },
+  ],
+  'food-produce': [
+    { id: 'vegetables', label: 'Vegetables', match: /\b(tomato|onion|cabbage|covo|rape|tsunga|carrot|potato|pepper|cucumber|pea|bean|broccoli|cauliflower|marrow|pumpkin|beetroot|okra|butternut|lettuce|garlic|ginger|spinach|taro|madhumbe)/i },
+    { id: 'fruit', label: 'Fruit', match: /\b(banana|apple|orange|pineapple|mango|avocado|pawpaw|papaya|grape|lemon|naartjie|watermelon|guava|peach)/i },
+    { id: 'staples', label: 'Staples & dried', match: /\b(maize|dried|kapenta|matemba|mopane|madora|worm|grain|nuts?)\b/i },
+  ],
+  transport: [
+    { id: 'fuel', label: 'Fuel', match: /\b(petrol|diesel|paraffin|blend)\b/i },
+    { id: 'tolls', label: 'Tolls', match: /\b(toll|vehicle|bus|truck|haulage|minibus)\b/i },
+  ],
+  mobile: [
+    { id: 'data', label: 'Data', match: /\b(data|mb|gb|bundle)\b/i },
+    { id: 'voice', label: 'Voice & SMS', match: /\b(voice|call|sms|minute)\b/i },
+  ],
+}
+
+export function facetsFor(categoryId: string): Facet[] {
+  return FACETS[categoryId] ?? []
+}

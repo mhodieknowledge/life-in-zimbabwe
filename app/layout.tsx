@@ -1,0 +1,49 @@
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'),
+  title: {
+    default: 'Life in Zim — know what life actually costs',
+    template: '%s · Life in Zim',
+  },
+  description:
+    "Zimbabwe's prices, costs and everyday data in one place. Build your cost of living, compare cities, track prices and ask questions.",
+  openGraph: {
+    type: 'website',
+    siteName: 'Life in Zim',
+    title: 'Life in Zim — know what life actually costs',
+    description: "Zimbabwe's prices, costs and everyday data in one place.",
+  },
+  robots: { index: true, follow: true },
+  icons: { icon: '/icon.svg' },
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#121212' },
+  ],
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body>
+        <a href="#main" className="skip-link">Skip to content</a>
+        {children}
+      </body>
+    </html>
+  )
+}
