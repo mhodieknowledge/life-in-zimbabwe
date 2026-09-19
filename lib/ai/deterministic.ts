@@ -55,6 +55,75 @@ function detectArchetype(q: string): string {
 }
 
 const INTENTS: Intent[] = [
+  /**
+   * "how much is rent in Kumalo" / "what does a 3-bedroom house cost in Harare"
+   *
+   * Rent is the largest line in any budget and the most asked-about, so it
+   * has to work without a model key. The suburb and bedroom count are
+   * pulled out of the sentence; anything not stated falls back to the
+   * housing model's own defaults.
+   */
+  {
+    id: 'rent',
+    test: /\b(rent|renting|rental|accommodation|house|flat|apartment|bedroom|cottage|lodgings)\b/i,
+    handle: async (_m, q) => {
+      const all = await runTool('list_suburbs', { city_id: 'bulawayo-city' })
+      const hre = await runTool('list_suburbs', { city_id: 'harare-city' })
+      type S = { id: string; name: string }
+      const suburbs: S[] = [
+        ...(((all.data as { suburbs?: S[] })?.suburbs) ?? []),
+        ...(((hre.data as { suburbs?: S[] })?.suburbs) ?? []),
+      ]
+
+      const suburb = suburbs.find((s) => q.includes(s.name.toLowerCase()))
+      const cityId = suburb
+        ? (suburb.id.startsWith('hre-') ? 'harare-city' : 'bulawayo-city')
+        : /\bharare\b/.test(q) ? 'harare-city'
+        : /\bbulawayo\b/.test(q) ? 'bulawayo-city'
+        : null
+
+      // Without a city there is nothing to look up, and guessing one would
+      // answer a question nobody asked.
+      if (!cityId) return null
+
+      const bedrooms = Number(q.match(/(\d)\s*[- ]?\s*bed/)?.[1]) || undefined
+      const propertyType =
+        /\bflat|apartment\b/.test(q) ? 'flat'
+        : /\bcottage\b/.test(q) ? 'cottage'
+        : /\broom\b/.test(q) ? 'room'
+        : /\bhouse\b/.test(q) ? 'house'
+        : undefined
+
+      const r = await runTool('get_housing_estimate', {
+        city_id: cityId,
+        suburb_id: suburb?.id,
+        ...(propertyType && bedrooms ? { property_type: propertyType, bedrooms } : {}),
+        ...(bedrooms && !propertyType ? { property_type: 'house', bedrooms } : {}),
+      })
+      if (!r.ok) return null
+
+      const d = r.data as {
+        property: string; monthly_low: number; monthly_typical: number; monthly_high: number
+        currency: string; confidence: string; covers: string; based_on: string; basis_note: string
+      }
+      const where = suburb ? suburb.name : cityId === 'harare-city' ? 'Harare' : 'Bulawayo'
+
+      return {
+        text: [
+          `**${d.currency}$${d.monthly_low}–${d.monthly_high} a month** for a ${d.property} in ${where}.`,
+          '',
+          `Typically around ${d.currency}$${d.monthly_typical}. This covers ${d.covers}.`,
+          '',
+          d.based_on === 'editorial'
+            ? `Confidence is ${d.confidence}: rental listings cannot be collected, so this is a reference range rather than observed prices. If you know what you pay, adding it makes this better for everyone.`
+            : `Confidence is ${d.confidence}, from ${d.based_on} data.`,
+        ].join('\n'),
+        toolCalls: [{ name: 'get_housing_estimate', args: { city_id: cityId, suburb_id: suburb?.id }, result: r }],
+        sources: [], assumptions: [d.basis_note], provider: 'deterministic' as const, grounded: true,
+      }
+    },
+  },
+
   // "what is the exchange rate" / "official vs cash rate"
   {
     id: 'exchange_rate',
