@@ -6,7 +6,16 @@ import { rateLimit, clientKey } from '@/lib/ratelimit'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const bodySchema = z.object({ question: z.string().min(2).max(500) })
+const bodySchema = z.object({
+  question: z.string().min(2).max(500),
+  /* Prior turns, so a follow-up like "and in Bulawayo?" means something.
+     Bounded because the client supplies it and a long thread is a cost
+     as well as a context problem. */
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) }))
+    .max(12)
+    .optional(),
+})
 
 export async function POST(req: Request) {
   const limit = rateLimit(
@@ -31,7 +40,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const answer = await ask(parsed.data.question)
+    const answer = await ask(parsed.data.question, parsed.data.history ?? [])
     return NextResponse.json({
       text: answer.text,
       provider: answer.provider,

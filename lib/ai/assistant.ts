@@ -91,9 +91,23 @@ function zodToJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
   return { type: 'object', properties, ...(required.length ? { required } : {}) }
 }
 
-export async function ask(question: string): Promise<AssistantAnswer> {
+/**
+ * Earlier turns in the same conversation.
+ *
+ * Only the words are carried, never the tool results: a follow-up must
+ * make its own lookups rather than reason over a figure it remembers, or
+ * the grounding check has nothing to verify against and a stale number
+ * can survive into a new answer.
+ */
+export type Turn = { role: 'user' | 'assistant'; content: string }
+
+/** Enough for the thread to make sense, short enough to stay affordable. */
+const MAX_HISTORY = 8
+
+export async function ask(question: string, history: Turn[] = []): Promise<AssistantAnswer> {
   const started = Date.now()
   const providers = availableProviders()
+  const prior = history.slice(-MAX_HISTORY)
 
   // No provider configured: the deterministic engine is the assistant.
   if (!providers.length) {
@@ -104,7 +118,7 @@ export async function ask(question: string): Promise<AssistantAnswer> {
 
   for (const provider of providers) {
     try {
-      const answer = await runWithProvider(provider.id, question)
+      const answer = await runWithProvider(provider.id, question, prior)
       if (answer) {
         await record(question, answer, Date.now() - started)
         return answer
@@ -126,13 +140,18 @@ export async function ask(question: string): Promise<AssistantAnswer> {
   return fallback
 }
 
-async function runWithProvider(providerId: string, question: string): Promise<AssistantAnswer | null> {
+async function runWithProvider(
+  providerId: string,
+  question: string,
+  history: Turn[] = [],
+): Promise<AssistantAnswer | null> {
   const provider = availableProviders().find((p) => p.id === providerId)
   if (!provider) return null
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const messages: ChatMessage[] = [
       { role: 'system', content: attempt === 0 ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\nYour previous answer contained a number that no tool produced. Rewrite it using ONLY values returned by tools. If a figure is not available from a tool, omit it or say we do not hold it.` },
+      ...history.map((t) => ({ role: t.role, content: t.content }) as ChatMessage),
       { role: 'user', content: question },
     ]
 

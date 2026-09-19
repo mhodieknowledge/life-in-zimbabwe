@@ -1736,3 +1736,214 @@ table { border-collapse: collapse; width: 100%; }
   color: var(--primary);
 }
 .liz-inline-link:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------------ */
+/* Ask — a conversation                                                */
+/* ------------------------------------------------------------------ */
+
+/* The thread owns the viewport below the app bar so the composer sits at
+   the bottom of the messages rather than the bottom of the document. */
+.liz-askpage {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--appbar-h, 60px));
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.liz-chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+
+.liz-chat__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 2px 4px;
+  scrollbar-width: thin;
+}
+
+.liz-chat__empty {
+  margin: auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 8px;
+}
+
+.liz-chat__emptyicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  margin-bottom: 14px;
+}
+
+.liz-chat__emptytext { color: var(--text-2); margin-top: 4px; max-width: 380px; }
+
+.liz-chat__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.liz-chat__suggestion {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 15px;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  min-height: 40px;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.liz-chat__suggestion:hover { background: var(--surface-2); border-color: var(--text-3); }
+
+/* Messages ---------------------------------------------------------- */
+
+.liz-msg { display: flex; flex-direction: column; max-width: 100%; }
+.liz-msg--user { align-items: flex-end; }
+.liz-msg--assistant { align-items: flex-start; }
+
+.liz-msg__bubble {
+  max-width: min(88%, 620px);
+  padding: 11px 15px;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.liz-msg--user .liz-msg__bubble {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-bottom-right-radius: 6px;
+}
+
+.liz-msg--assistant .liz-msg__bubble {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 6px;
+}
+
+.liz-msg__bubble--error {
+  background: var(--error-container, var(--surface-2));
+  color: var(--on-error-container, var(--text));
+  border-color: var(--error, var(--border));
+}
+
+/* Markdown inside a bubble should not add outer margins. */
+.liz-msg__bubble > :first-child { margin-top: 0; }
+.liz-msg__bubble > :last-child { margin-bottom: 0; }
+
+.liz-msg__note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 5px;
+}
+
+/* Thinking indicator ------------------------------------------------ */
+
+.liz-typing { display: inline-flex; align-items: center; gap: 4px; padding: 3px 0; }
+.liz-typing span {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-3);
+  animation: liz-typing 1.25s infinite ease-in-out;
+}
+.liz-typing span:nth-child(2) { animation-delay: 0.16s; }
+.liz-typing span:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes liz-typing {
+  0%, 70%, 100% { opacity: 0.3; transform: translateY(0); }
+  35% { opacity: 1; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liz-typing span { animation: none; opacity: 0.55; }
+}
+
+/* Composer ---------------------------------------------------------- */
+
+.liz-chat__composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.liz-chat__input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15.5px;
+  line-height: 1.45;
+  resize: none;
+  /* Height is driven from JS on every keystroke. `field-sizing: content`
+     was doing it in CSS, but it sizes to the placeholder as well, so the
+     composer opened as a four-line box before anyone typed a character. */
+  height: 30px;
+  /* The global textarea rule sets a 96px floor for comment boxes. The
+     composer is a one-line field that grows, so it opts out — without
+     this it can never shrink below four lines, whatever JS sets. */
+  min-height: 0;
+  max-height: 132px;
+  padding: 3px 4px 3px 8px;
+  padding-top: 3px;
+  outline: none;
+  overflow-y: auto;
+}
+.liz-chat__input::placeholder { color: var(--text-3); }
+
+.liz-chat__send {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity var(--dur-1) var(--ease);
+}
+.liz-chat__send:disabled { opacity: 0.4; cursor: default; }
+
+/* The composer's rounded container is the field; the textarea inside it
+   must not draw a second one when focused. */
+.liz-chat__input:focus,
+.liz-chat__input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.liz-chat__composer:focus-within { border-color: var(--primary); }

@@ -79,6 +79,36 @@ test('the planner answers in three steps, as a range with a grade', async ({ pag
   await expect(page.getByText('Housing').first()).toBeVisible()
 })
 
+test('Ask is a conversation, and the composer is one line until it needs more', async ({ page }) => {
+  await open(page, '/ask')
+
+  // Suggestions rather than an empty box, and a composer under the
+  // messages instead of an input at the foot of a marketing page.
+  await expect(page.locator('.liz-chat__suggestion').first()).toBeVisible()
+  const composer = page.locator('.liz-chat__composer')
+  await expect(composer).toBeVisible()
+
+  /* A global rule gives textareas a 96px floor for comment boxes. The
+     composer opted out; without that it opens as a four-line slab. */
+  const resting = (await composer.boundingBox())!.height
+  expect(resting).toBeLessThan(90)
+
+  await page.locator('.liz-chat__input').fill(
+    'A much longer question that should wrap onto several lines so that the composer grows to fit it',
+  )
+  await expect.poll(async () => (await composer.boundingBox())!.height).toBeGreaterThan(resting)
+
+  // A question puts a user bubble in the thread and an answer after it.
+  await page.locator('.liz-chat__input').fill('What is the exchange rate?')
+  await page.locator('.liz-chat__send').click()
+  await expect(page.locator('.liz-msg--user')).toHaveCount(1)
+  await expect.poll(
+    async () => page.locator('.liz-typing').count(),
+    { timeout: 90_000 },
+  ).toBe(0)
+  await expect(page.locator('.liz-msg--assistant')).toHaveCount(1)
+})
+
 test('changing city changes the suburb list, and never keeps the old suburb', async ({ page }) => {
   /* The bug this guards: city and suburb used to be two selects in one
      GET form, so the suburb list was rendered from the city submitted
