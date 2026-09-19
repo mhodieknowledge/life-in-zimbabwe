@@ -14,11 +14,17 @@ import { getRobots, isAllowed, describe } from './robots'
 
 export const COLLECTOR_VERSION = '0.1.0'
 
+/*
+ * `??` is not enough here: an unset GitHub Actions variable arrives as an
+ * empty string, which would send a blank User-Agent — the opposite of the
+ * point, since this header is how a source operator identifies and contacts
+ * us.
+ */
 const USER_AGENT =
-  process.env.INGEST_USER_AGENT ??
+  process.env.INGEST_USER_AGENT?.trim() ||
   'LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)'
 
-const CACHE_DIR = process.env.INGEST_CACHE_DIR ?? './.cache/ingest'
+const CACHE_DIR = process.env.INGEST_CACHE_DIR?.trim() || './.cache/ingest'
 const MIN_INTERVAL_MS = 1000 // at most 1 request/second/host
 
 const lastRequest = new Map<string, number>()

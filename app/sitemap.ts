@@ -4,7 +4,7 @@ import { categorySummaries } from '@/lib/db/queries'
 
 export const dynamic = 'force-dynamic'
 
-const BASE = process.env.SITE_URL ?? 'https://lifeinzim.co.zw'
+const BASE = process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()

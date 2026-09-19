@@ -20,7 +20,7 @@ import { dirname } from 'node:path'
  * so a fresh clone runs with no configuration and no account.
  */
 function resolveUrl(): string {
-  const remote = process.env.TURSO_DATABASE_URL
+  const remote = process.env.TURSO_DATABASE_URL?.trim()
   if (remote) return remote
 
   /*

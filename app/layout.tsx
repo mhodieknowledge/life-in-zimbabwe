@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL ?? 'https://lifeinzim.co.zw'),
+  metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'),
   title: {
     default: 'Life in Zim — know what life actually costs',
     template: '%s · Life in Zim',
