@@ -31,7 +31,7 @@ export default async function ElectricityCalc({
     return (
       <div className="page page-narrow" style={{ paddingBottom: 44 }}>
         <PageHeader breadcrumb={[{ label: 'Calculators', href: '/calculators' }]} title="Electricity bill" />
-        <EmptyState icon="bolt" title="No tariff is currently held" action="See what we do hold" actionHref="/data/sources" />
+        <EmptyState icon="bolt" title="No tariff is currently held" action="See what we do hold" actionHref="/data" />
       </div>
     )
   }

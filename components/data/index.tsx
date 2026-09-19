@@ -97,21 +97,6 @@ export function Meta({
   )
 }
 
-/** Source attribution, compact. Detail lives at /data/sources. */
-export function SourceBadge({ sources, asOf }: { sources: SourceRef[]; asOf?: string | null }) {
-  if (!sources.length && !asOf) return null
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-      <Icon name="database" size={13} style={{ color: 'var(--text-3)' }} />
-      <span className="t-xs" style={{ color: 'var(--text-3)' }}>
-        {sources.slice(0, 2).map((s) => s.name).join(', ')}
-        {sources.length > 2 && ` +${sources.length - 2}`}
-        {asOf && ` · ${relativeAge(asOf)}`}
-      </span>
-    </div>
-  )
-}
-
 /* ------------------------------------------------------------------ */
 /* Metric widget                                                       */
 /* ------------------------------------------------------------------ */

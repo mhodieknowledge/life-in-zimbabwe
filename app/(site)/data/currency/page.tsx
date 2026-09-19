@@ -118,9 +118,6 @@ export default async function CurrencyPage() {
               </p>
             </div>
           )}
-          <div style={{ marginTop: 14 }}>
-            <Button href="/methodology" variant="outlined" size="sm" trailingIcon="arrow_forward">Methodology</Button>
-          </div>
         </Disclosure>
       </section>
     </div>

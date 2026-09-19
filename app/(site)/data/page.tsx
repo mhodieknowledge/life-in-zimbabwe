@@ -109,10 +109,6 @@ export default async function DataPage() {
             <KeyValue label="Current era" value={coverage.currentObservations.toLocaleString()} muted />
             <KeyValue label="Distinct items" value={coverage.items.toLocaleString()} muted />
           </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-            <Button href="/data/sources" variant="outlined" size="sm" trailingIcon="arrow_forward">Sources</Button>
-            <Button href="/methodology" variant="text" size="sm" trailingIcon="arrow_forward">Methodology</Button>
-          </div>
         </Disclosure>
       </section>
     </div>

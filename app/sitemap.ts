@@ -19,13 +19,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/trends', 0.8, 'daily'],
     ['/data', 0.8, 'daily'],
     ['/data/currency', 0.9, 'hourly'],
-    ['/data/sources', 0.6, 'weekly'],
     ['/calculators', 0.7, 'monthly'],
     ['/calculators/electricity', 0.7, 'monthly'],
     ['/calculators/fuel', 0.7, 'monthly'],
     ['/ask', 0.7, 'weekly'],
     ['/contribute', 0.6, 'monthly'],
-    ['/methodology', 0.6, 'monthly'],
     ['/about', 0.5, 'monthly'],
   ] as const
 

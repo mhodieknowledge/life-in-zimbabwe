@@ -114,35 +114,6 @@ export default async function About() {
         </Card>
       </section>
 
-      {/* Ethics -------------------------------------------------------- */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="The data ethics position" />
-        <Card variant="outlined" padding={20}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-            <Chip icon="shield">robots.txt read every run</Chip>
-            <Chip icon="visibility">Refusals published</Chip>
-          </div>
-          <p className="t-body" style={{ color: 'var(--text-2)' }}>
-            If a source adds a restriction tomorrow, collection stops tomorrow without anyone
-            changing code. The clearest consequence is rent — usually the largest line in a
-            household budget, and the Zimbabwean property portals either disallow crawling their
-            residential listings or block automated access outright. So we do not collect rent, and
-            we would rather show that hole than fill it with something taken against a
-            publisher&rsquo;s wishes.
-          </p>
-          <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 12 }}>
-            We also exclude sources we could take. Diaspora grocery services publish current,
-            crawlable Zimbabwean prices, but those carry remittance and delivery margins;
-            presenting them as domestic retail would misrepresent what a household here pays.
-          </p>
-          <div style={{ marginTop: 16 }}>
-            <Button href="/data/sources" variant="text" trailingIcon="arrow_forward">
-              Every source, including the ones we refuse
-            </Button>
-          </div>
-        </Card>
-      </section>
-
       {/* Audience ------------------------------------------------------ */}
       <section style={{ marginTop: 44 }}>
         <SectionHeader title="Who it is for" />
@@ -158,7 +129,6 @@ export default async function About() {
       </section>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 40 }}>
-        <Button href="/methodology" variant="tonal" icon="science">Methodology</Button>
         <Button href="/build" variant="text" trailingIcon="arrow_forward">Build your own cost</Button>
       </div>
     </div>

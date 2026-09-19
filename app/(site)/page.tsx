@@ -287,9 +287,6 @@ export default async function Home() {
             <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
               <strong style={{ color: 'var(--text)' }}>{coverage.items.toLocaleString()}</strong> items
             </span>
-            <Link href="/data/sources" className="t-sm liz-section-action" style={{ color: 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              Sources <Icon name="chevron_right" size={16} />
-            </Link>
           </div>
         </div>
       </section>

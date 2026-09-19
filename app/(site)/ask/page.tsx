@@ -193,9 +193,6 @@ export default async function AskPage({
             </p>
           </Card>
         </div>
-        <div style={{ marginTop: 16 }}>
-          <Button href="/methodology" variant="text" trailingIcon="arrow_forward">How the numbers are made</Button>
-        </div>
       </section>
     </div>
   )

@@ -176,8 +176,6 @@ export function Footer() {
           <Link href="/plan">Plan</Link>
           <Link href="/cost-of-living">Explore</Link>
           <Link href="/data">Market data</Link>
-          <Link href="/data/sources">Sources</Link>
-          <Link href="/methodology">Methodology</Link>
           <Link href="/contribute">Contribute</Link>
           <Link href="/about">About</Link>
         </nav>

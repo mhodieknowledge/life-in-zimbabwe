@@ -315,22 +315,6 @@ export default async function CategoryPage({
         </section>
       )}
 
-      {/* ---- Sources: a link, not a block of prose ---- */}
-      <section style={{ marginTop: 32 }}>
-        <Disclosure label="Sources & methodology" tone="quiet">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <KeyValue label="Observations held" value={summary?.currentCount.toLocaleString() ?? '0'} />
-            {summary && summary.totalCount > summary.currentCount && (
-              <KeyValue label="Historical (pre-2024 currency)" value={(summary.totalCount - summary.currentCount).toLocaleString()} muted />
-            )}
-            <KeyValue label="Category" value={cat.coicopCode ? `COICOP ${cat.coicopCode}` : cat.domain} muted />
-          </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-            <Button href="/data/sources" variant="outlined" size="sm" trailingIcon="arrow_forward">Sources</Button>
-            <Button href="/methodology" variant="text" size="sm" trailingIcon="arrow_forward">Methodology</Button>
-          </div>
-        </Disclosure>
-      </section>
     </div>
   )
 }
