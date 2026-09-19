@@ -87,11 +87,4 @@ jobs:
           npx tsx scripts/create-admin.mts "$ADMIN_EMAIL" "$ADMIN_PASSWORD" admin
 
       - name: Report what the database now holds
-        run: |
-          npx tsx -e "
-            const q = await import('./lib/db/queries.ts');
-            const c = await q.dataCoverage();
-            const s = await q.rateSpread();
-            console.log('observations:', c.observations, '| items:', c.items, '| sources:', c.sources.length);
-            console.log('rate spread:', s ? s.official + ' official → ' + s.cash + ' cash' : 'none held');
-          "
+        run: npx tsx scripts/report-coverage.mts
