@@ -25,6 +25,19 @@ if (targetUrl.startsWith('file:')) {
   process.exit(1)
 }
 
+import { existsSync } from 'node:fs'
+
+if (!existsSync(sourcePath)) {
+  console.error(
+    `No database at ${sourcePath}.\n\n` +
+      'This script copies a LOCAL dataset into a remote one. The repository does not\n' +
+      'carry a database — data/*.db is gitignored — so there is nothing to copy in CI.\n' +
+      'To populate a fresh remote database, run the collectors against it instead:\n\n' +
+      '  npx tsx scripts/ingest.ts\n',
+  )
+  process.exit(1)
+}
+
 const source = createClient({ url: `file:${sourcePath}` })
 const target = createClient({ url: targetUrl, authToken })
 
@@ -62,9 +75,9 @@ for (const table of TABLES) {
   let rows
   try {
     rows = (await source.execute(`select * from "${table}"`)).rows
-  } catch {
-    console.log(`  ${table.padEnd(22)} not present in the source — skipped`)
-    continue
+  } catch (e) {
+    console.error(`  ${table.padEnd(22)} could not be read from the source: ${e instanceof Error ? e.message : e}`)
+    process.exit(1)
   }
 
   if (!rows.length) {

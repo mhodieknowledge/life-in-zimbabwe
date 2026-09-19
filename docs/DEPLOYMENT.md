@@ -25,13 +25,10 @@ curl -sSfL https://tur.so/install.sh | bash
 turso auth signup
 ```
 
-Create the database and load the current dataset:
+Create the database. It starts empty — step 3 fills it from the sources:
 
 ```bash
 turso db create life-in-zim
-
-# Push the committed development data up as a starting point.
-turso db shell life-in-zim < <(sqlite3 data/life-in-zim.db .dump)
 ```
 
 Then get the two values you will need:
@@ -82,20 +79,21 @@ advertising the old host.
 
 ---
 
-## Step 3 — Turn on the collectors
+## Step 3 — Fill the database and turn on the collectors
 
-Prices go stale without this. The workflow is already in the repository at
-`.github/workflows/ingest.yml`.
+The database is empty until this runs, and the site returns 500 until it has
+a schema. The workflows are already in the repository.
 
-In the repository on GitHub, go to **Settings → Secrets and variables →
-Actions**:
+In the repository on GitHub: **Settings → Secrets and variables → Actions**
 
-**Secrets** tab → *New repository secret*, twice:
+**Secrets** tab → *New repository secret*, four times:
 
 | Secret | Value |
 |---|---|
 | `TURSO_DATABASE_URL` | same as Vercel |
 | `TURSO_AUTH_TOKEN` | same as Vercel |
+| `ADMIN_EMAIL` | your email |
+| `ADMIN_PASSWORD` | at least 10 characters |
 
 **Variables** tab → *New repository variable*:
 
@@ -106,26 +104,29 @@ Actions**:
 Put a real, reachable URL in that user agent. It is how a source operator
 identifies and contacts you, and the whole robots.txt posture rests on it.
 
-Then run it once by hand to confirm: **Actions → Collect prices → Run
-workflow**. After that it runs itself — fast-moving sources every six hours,
-ZIMSTAT and fuel history daily.
+Then **Actions → Set up the database → Run workflow**. It applies the
+migrations, seeds the reference data, runs every collector and creates the
+administrator, then prints what the database ended up holding.
 
----
+Expect several minutes: it is fetching from ZIMSTAT, ZETDC, ZERA and the
+rest, and the fetcher holds itself to one request per second per host.
 
-## Step 4 — Create an administrator
+The repository carries no dataset — `data/*.db` is gitignored — so a fresh
+database is filled from the sources themselves rather than from a snapshot
+of someone's laptop. Slower, and correct: every row arrives with its own
+provenance, fetch record and confidence score.
 
-Without one, `/admin` is unreachable and community contributions pile up
-unmoderated. Run this locally, pointed at the production database:
+After this, **Collect prices** runs on its own: fast-moving sources every six
+hours, ZIMSTAT and fuel history daily.
 
-```bash
-TURSO_DATABASE_URL=libsql://life-in-zim-you.turso.io \
-TURSO_AUTH_TOKEN=eyJ… \
-npx tsx scripts/create-admin.ts you@example.com 'a-long-password' admin
-```
+## Step 4 — Check the administrator
 
+Step 3 creates it from the `ADMIN_EMAIL` and `ADMIN_PASSWORD` secrets. Sign in
+at `https://your-domain.com/admin/login`.
+
+If you skipped those secrets, add them and re-run the workflow with
+*Run every collector* unticked — it will create the account and nothing else.
 Roles are `admin` (can deactivate sources) and `moderator` (queue only).
-
----
 
 ## Environment variables in full
 

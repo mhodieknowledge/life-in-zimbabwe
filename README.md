@@ -35,7 +35,7 @@ To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — Vercel, Turso
 To create an administrator for moderation:
 
 ```bash
-npx tsx scripts/create-admin.ts you@example.com 'a-long-password' admin
+npx tsx scripts/create-admin.mts you@example.com 'a-long-password' admin
 ```
 
 ## Commands

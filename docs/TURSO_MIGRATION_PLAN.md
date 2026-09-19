@@ -95,7 +95,7 @@ Files: `app/(site)/cities/[slug]/page.tsx` (3), `app/admin/quality/page.tsx`
 
 ### 1d. Scripts and collectors (34 calls)
 
-`scripts/seed.ts` (13), `scripts/create-admin.ts` (3), `scripts/ingest.ts`
+`scripts/seed.ts` (13), `scripts/create-admin.mts` (3), `scripts/ingest.ts`
 (2), `lib/ingest/fetcher.ts` (3), `lib/ingest/write.ts` (2),
 `lib/ingest/items.ts` (2), and the four collectors (8 total).
 
@@ -246,9 +246,11 @@ should *not* run migrations — builds run per-preview and would race.
 Each phase ends green; nothing is half-migrated across a commit.
 
 **Phase 1 — prove the driver (no app changes)**
-Create the Turso DB, import the current file (`turso db shell … < dump.sql`),
-add `lib/db/index.ts` driver behind the existing export, and confirm the two
-pragmas and both transactions behave. Verify the remote-behaviour rows in §4.
+Create the Turso DB, add the `lib/db/index.ts` driver behind the existing
+export, and confirm the two pragmas and both transactions behave. Verify the
+remote-behaviour rows in §4. Note that `data/*.db` is gitignored, so a fresh
+remote database is populated by running the collectors, not by copying a
+snapshot.
 
 **Phase 2 — aggregation pushdown, still on local SQLite**
 Fix §2 and §3 with `better-sqlite3` still in place, so the 67 unit tests and

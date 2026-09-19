@@ -9,8 +9,8 @@ name: Set up the database
 on:
   workflow_dispatch:
     inputs:
-      import_dataset:
-        description: 'Copy the committed dataset into the database'
+      collect:
+        description: 'Run every collector to populate the database from source'
         type: boolean
         default: true
       create_admin:
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     env:
       TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -59,9 +59,16 @@ jobs:
       - name: Seed reference data
         run: npx tsx scripts/seed.ts
 
-      - name: Import the starting dataset
-        if: ${{ inputs.import_dataset }}
-        run: npx tsx scripts/import-to-remote.mts
+      # The repository carries no dataset — data/*.db is gitignored — so a
+      # fresh database is filled from the sources themselves. Slower than
+      # copying a snapshot, and correct: every row arrives with its own
+      # provenance, fetch record and confidence rather than inheriting a
+      # developer's local state.
+      - name: Collect from every source
+        if: ${{ inputs.collect }}
+        run: npx tsx scripts/ingest.ts
+        env:
+          INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
 
       - name: Create the administrator
         if: ${{ inputs.create_admin }}
@@ -75,7 +82,7 @@ jobs:
           fi
           # Passed as argv rather than a workflow input so the password is
           # never written to the run log.
-          npx tsx scripts/create-admin.ts "$ADMIN_EMAIL" "$ADMIN_PASSWORD" admin
+          npx tsx scripts/create-admin.mts "$ADMIN_EMAIL" "$ADMIN_PASSWORD" admin
 
       - name: Report what the database now holds
         run: |
