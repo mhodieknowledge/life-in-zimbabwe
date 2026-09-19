@@ -12,8 +12,8 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
-  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?mode=city',
-  '/compare?mode=household', '/trends', '/data', '/data/currency',
+  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0',
+  '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
   // Every question in the planner, each of which is its own screen.
@@ -77,6 +77,22 @@ test('the planner answers in three steps, as a range with a grade', async ({ pag
   // Housing is present and priced, not an empty row beside a total that
   // looks complete.
   await expect(page.getByText('Housing').first()).toBeVisible()
+})
+
+test('compare answers which city is cheaper in plain words', async ({ page }) => {
+  /* It used to open on a matrix of rate-basis columns — official, cash,
+     interbank — over rows of COICOP categories. This asks one question. */
+  await open(page, '/compare?household=2:2')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/cheaper to live/i)
+
+  // Cities are ranked, cheapest first, and the winner is labelled.
+  await expect(page.getByText('Cheapest').first()).toBeVisible()
+
+  // The lines a person weighs, named in words rather than codes.
+  for (const line of ['Housing', 'Food', 'Transport']) {
+    await expect(page.getByText(line, { exact: true }).first()).toBeVisible()
+  }
+  await expect(page.getByText(/COICOP|rate basis/i)).toHaveCount(0)
 })
 
 test('Ask is a conversation, and the composer is one line until it needs more', async ({ page }) => {
@@ -195,12 +211,21 @@ test('building a household produces a traceable breakdown', async ({ page }) => 
   await expect(details.first().locator('li').first()).toBeVisible()
 })
 
-test('changing the rate basis changes the affordability verdict', async ({ page }) => {
-  await open(page, '/compare?mode=basis&incomeMonthly=500&incomeCurrency=ZWG')
-  const rows = page.locator('table tbody tr')
-  expect(await rows.count()).toBeGreaterThan(1)
-  // Several bases are compared side by side.
-  expect(await page.locator('table thead th').count()).toBeGreaterThan(3)
+test('changing the household changes what compare reports', async ({ page }) => {
+  /* This replaces a test that asserted a rate-basis column matrix. That
+     matrix is gone on purpose: comparing the official rate against the
+     cash rate is an engine question, not the question someone choosing a
+     city is asking. What must still hold is that the answer responds to
+     the household. */
+  await open(page, '/compare?household=1:0')
+  await expect(page.getByText('What one person spends a month')).toBeVisible()
+  const alone = await page.locator('.t-metric-sm').first().innerText()
+
+  await open(page, '/compare?household=2:2')
+  await expect(page.getByText('What a family of four spends a month')).toBeVisible()
+  const family = await page.locator('.t-metric-sm').first().innerText()
+
+  expect(family).not.toBe(alone)
 })
 
 test('simulating a change reports which lines moved', async ({ page }) => {

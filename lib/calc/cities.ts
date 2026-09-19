@@ -25,6 +25,8 @@ export type CityCost = {
   rentMissing: boolean
   /** The rent line on its own, since it is what differs most by city. */
   rent: Range | null
+  /** The handful of lines worth showing under a city, in plain labels. */
+  breakdown: { label: string; range: Range }[]
 }
 
 /**
@@ -48,15 +50,21 @@ export type CityRanking = {
   unpriced: { cityId: string; name: string }[]
 }
 
-export async function rankCitiesByCost(): Promise<CityRanking> {
-  return memo('city-ranking', async () => {
+/** The lines a reader actually weighs when choosing a city. */
+const SHOWN: string[] = ['housing', 'food', 'transport', 'electricity']
+
+export async function rankCitiesByCost(
+  household: Pick<BudgetProfile, 'adults' | 'children' | 'lifestyle'> = REFERENCE_HOUSEHOLD,
+): Promise<CityRanking> {
+  const key = `city-ranking:${household.adults}:${household.children}:${household.lifestyle}`
+  return memo(key, async () => {
     const cities = (await locations('city')).filter((c) => c.isMajor)
 
     const ranked: CityCost[] = []
     const unpriced: { cityId: string; name: string }[] = []
 
     for (const city of cities) {
-      const budget = await computeBudget({ ...REFERENCE_HOUSEHOLD, cityId: city.id })
+      const budget = await computeBudget({ ...household, cityId: city.id })
       const housing = budget.categories.find((c) => c.id === 'housing')
       const rentMissing = !housing || housing.missing
 
@@ -75,6 +83,9 @@ export async function rankCitiesByCost(): Promise<CityRanking> {
         confidence: budget.confidence,
         rentMissing: false,
         rent: housing.range,
+        breakdown: SHOWN.map((id) => budget.categories.find((c) => c.id === id))
+          .filter((c): c is NonNullable<typeof c> => c != null && !c.missing)
+          .map((c) => ({ label: c.label, range: c.range })),
       })
     }
 

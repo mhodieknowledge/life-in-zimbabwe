@@ -1,256 +1,160 @@
 import type { Metadata } from 'next'
-import { parseProfile, profileToQuery, ARCHETYPES, archetypeProfile } from '@/lib/calc/profile'
-import { computeHouseholdAffordability, HOUSING_TYPES } from '@/lib/calc/household'
-import { locations, provincialInflation } from '@/lib/db/queries'
-import { RATE_BASES, BASIS_LABELS, type RateBasis } from '@/lib/currency'
-import { fmtMoney } from '@/lib/format'
-import { POVERTY_LABELS } from '@/lib/calc/affordability'
-import { PageHeader, SectionHeader, Segmented, Card, Chip, Button, Disclosure } from '@/components/ui'
-import { KeyValue, StatusChip } from '@/components/data'
-import { Field, FieldGrid, Select } from '@/components/form'
+import { rankCitiesByCost } from '@/lib/calc/cities'
+import { LIFESTYLES, type Lifestyle } from '@/lib/calc/budget'
+import { formatRange } from '@/lib/calc/range'
+import { PageHeader, Card, Icon, Button, SectionHeader } from '@/components/ui'
+import { Field, ChoiceCards, StepActions } from '@/components/form'
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
 
 export const metadata: Metadata = {
-  title: 'Compare',
-  description: 'Set two situations against each other — by exchange rate, by city, or by household type.',
+  title: 'Which city is cheaper',
+  description: 'See what the same household spends in each Zimbabwean city, cheapest first.',
 }
 
-type SP = Record<string, string | string[] | undefined>
-const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
+/**
+ * One question: where is it cheaper to live?
+ *
+ * This page used to offer three comparison modes — by rate basis, by city,
+ * by household archetype — rendered as a matrix of columns with rows like
+ * "COICOP 04.1" and a headline spread between the official and cash
+ * exchange rate. It was built for someone auditing the engine, not for
+ * someone deciding where to live, and nobody without the vocabulary could
+ * read it.
+ *
+ * Now: pick your household, see the cities ranked cheapest first, with
+ * the four lines that actually differ underneath. Everything runs through
+ * the same engine as the planner, so this page and a plan can never
+ * disagree.
+ */
 
-const MODES = [
-  { value: 'basis', label: 'Exchange rate', icon: 'currency_exchange' },
-  { value: 'city', label: 'City', icon: 'location_on' },
-  { value: 'household', label: 'Household', icon: 'group' },
+type SP = Record<string, string | string[] | undefined>
+
+function one(sp: SP, k: string): string | undefined {
+  const v = sp[k]
+  return Array.isArray(v) ? v[0] : v
+}
+
+const HOUSEHOLDS = [
+  /* `label` is how it is offered; `phrase` is how it reads inside a
+     sentence — "what just me spends a month" is not English. */
+  { value: '1:0', label: 'Just me', phrase: 'one person', adults: 1, children: 0 },
+  { value: '2:0', label: 'Me and my partner', phrase: 'a couple', adults: 2, children: 0 },
+  { value: '2:2', label: 'Family with children', phrase: 'a family of four', adults: 2, children: 2 },
 ]
+
+const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
+const bare = (v: number) => Math.round(v).toLocaleString()
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
-  const base = parseProfile(sp)
-  const mode = one(sp, 'mode') ?? 'basis'
-  const cities = (await locations('city')).filter((l) => l.isMajor)
+  const householdValue = one(sp, 'household') ?? '2:2'
+  const picked = HOUSEHOLDS.find((h) => h.value === householdValue) ?? HOUSEHOLDS[2]
 
-  /* Every column runs through the same engine, so a difference can only come
-     from the input that column changes. */
-  let columns: { label: string; sub?: string; profile: ReturnType<typeof parseProfile> }[] = []
+  const lifestyleRaw = (one(sp, 'lifestyle') ?? 'balanced') as Lifestyle
+  const lifestyle = LIFESTYLES.some((l) => l.id === lifestyleRaw) ? lifestyleRaw : 'balanced'
 
-  if (mode === 'city') {
-    const picked = [one(sp, 'cityA') ?? 'harare-city', one(sp, 'cityB') ?? 'bulawayo-city']
-    columns = picked.map((id) => ({
-      label: cities.find((c) => c.id === id)?.name ?? id,
-      profile: { ...base, locationId: id },
-    }))
-  } else if (mode === 'household') {
-    columns = ARCHETYPES.map((a) => ({
-      label: a.label,
-      profile: archetypeProfile(a.id, {
-        incomeMonthly: base.incomeMonthly,
-        incomeCurrency: base.incomeCurrency,
-        rateBasis: base.rateBasis,
-        locationId: base.locationId,
-      }),
-    }))
-  } else {
-    columns = RATE_BASES.filter((b) => b !== 'retailer').map((b) => ({
-      label: BASIS_LABELS[b],
-      profile: { ...base, rateBasis: b as RateBasis },
-    }))
-  }
+  const { ranked, unpriced } = await rankCitiesByCost({
+    adults: picked.adults,
+    children: picked.children,
+    lifestyle,
+  })
 
-  const results = await Promise.all(
-    columns.map(async (c) => ({ ...c, ...(await computeHouseholdAffordability(c.profile, base.incomeCurrency)) })),
-  )
-  const categoryIds = [...new Set(results.flatMap((r) => r.cost.lines.map((l) => l.categoryId)))]
-  const provZwg = await provincialInflation('ZWG')
-
-  const totals = results.map((r) => r.cost.total)
-  const cheapest = Math.min(...totals)
-  const dearest = Math.max(...totals)
-  const spread = dearest - cheapest
+  const cheapest = ranked[0]
+  const dearest = ranked[ranked.length - 1]
+  const gap = cheapest && dearest ? dearest.range.typical - cheapest.range.typical : 0
 
   return (
-    <div className="page" style={{ paddingBottom: 44 }}>
+    <div className="page page-narrow" style={{ paddingBottom: 44 }}>
       <PageHeader
         eyebrow="Compare"
-        title="Side by side"
-        metric={spread > 0.005 ? fmtMoney(spread, base.incomeCurrency, { decimals: 0 }) : undefined}
-        metricUnit={spread > 0.005 ? 'between cheapest and dearest' : undefined}
-        chips={
-          <>
-            <Chip icon="location_on">{cities.find((c) => c.id === base.locationId)?.name ?? 'Zimbabwe'}</Chip>
-            <Chip icon="home_work">{HOUSING_TYPES[base.housingType].label}</Chip>
-            <Chip icon="group">{base.adults + base.children === 1 ? '1 person' : `${base.adults + base.children} people`}</Chip>
-          </>
-        }
-        action={<Button href={`/build?${profileToQuery(base)}&step=1`} variant="outlined" icon="tune">Change household</Button>}
+        title="Where is it cheaper to live?"
       />
 
-      <div style={{ marginTop: 20 }}>
-        <Segmented
-          value={mode}
-          options={MODES.map((m) => ({ ...m, href: `/compare?${profileToQuery(base)}&mode=${m.value}` }))}
-        />
-      </div>
+      {/* Who we are pricing for ------------------------------------- */}
+      <form method="get" style={{ marginTop: 18 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+          <Field label="Who is moving?" group>
+            <ChoiceCards
+              name="household"
+              value={picked.value}
+              columns={1}
+              options={HOUSEHOLDS.map((h) => ({ value: h.value, label: h.label }))}
+            />
+          </Field>
 
-      {mode === 'city' && (
-        <form method="get" style={{ marginTop: 20, maxWidth: 520 }}>
-          <input type="hidden" name="mode" value="city" />
-          {Object.entries(base).map(([k, v]) =>
-            v == null || v === '' ? null : <input key={k} type="hidden" name={k} value={String(v)} />,
-          )}
-          <FieldGrid>
-            <Field label="First city">
-              <Select name="cityA" defaultValue={columns[0]?.profile.locationId} options={cities.map((c) => ({ value: c.id, label: c.name }))} />
-            </Field>
-            <Field label="Second city">
-              <Select name="cityB" defaultValue={columns[1]?.profile.locationId} options={cities.map((c) => ({ value: c.id, label: c.name }))} />
-            </Field>
-          </FieldGrid>
-          <div style={{ marginTop: 16 }}>
-            <Button type="submit" variant="filled" trailingIcon="arrow_forward">Compare</Button>
-          </div>
-        </form>
-      )}
-
-      <section style={{ marginTop: 28 }}>
-        <div className="liz-tablewrap">
-          <table className="liz-table">
-            <caption className="sr-only">Monthly household cost, compared</caption>
-            <thead>
-              <tr>
-                <th scope="col">Cost line</th>
-                {results.map((r) => (
-                  <th key={r.label} scope="col">{r.label}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {categoryIds.map((cid) => {
-                const cells = results.map((r) => r.cost.lines.find((l) => l.categoryId === cid))
-                const name = cells.find(Boolean)?.categoryName ?? cid
-                return (
-                  <tr key={cid}>
-                    <th scope="row" style={{ fontWeight: 500 }}>{name}</th>
-                    {cells.map((c, i) => (
-                      <td key={i} className={`num ${c && c.amount > 0 ? '' : 'liz-table__muted'}`}>
-                        {c && c.amount > 0 ? fmtMoney(c.amount, c.currency, { decimals: 2 }) : '—'}
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })}
-
-              <tr className="liz-table__total">
-                <th scope="row">Total</th>
-                {results.map((r) => (
-                  <td key={r.label} className="num">{fmtMoney(r.cost.total, r.cost.currency, { decimals: 2 })}</td>
-                ))}
-              </tr>
-
-              {base.incomeMonthly > 0 && (
-                <>
-                  <tr>
-                    <th scope="row" style={{ fontWeight: 500 }}>Left over</th>
-                    {results.map((r) => (
-                      <td
-                        key={r.label}
-                        className="num"
-                        style={{ color: r.affordability.surplus < 0 ? 'var(--critical)' : 'var(--positive)', fontWeight: 600 }}
-                      >
-                        {fmtMoney(r.affordability.surplus, r.cost.currency, { decimals: 2 })}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th scope="row" style={{ fontWeight: 500 }}>Against the poverty line</th>
-                    {results.map((r) => (
-                      <td key={r.label} className="num">
-                        {r.affordability.povertyRatio != null ? `${r.affordability.povertyRatio.toFixed(1)}×` : '—'}
-                      </td>
-                    ))}
-                  </tr>
-                </>
-              )}
-            </tbody>
-          </table>
+          <Field label="How you like to live" group>
+            <ChoiceCards
+              name="lifestyle"
+              value={lifestyle}
+              columns={1}
+              options={LIFESTYLES.map((l) => ({ value: l.id, label: l.label, sub: l.hint }))}
+            />
+          </Field>
         </div>
 
-        {base.incomeMonthly > 0 && results.some((r) => r.affordability.povertyRatio != null) && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-            {results.map((r) =>
-              r.affordability.povertyRatio == null ? null : (
-                <Chip key={r.label} icon="balance">
-                  {r.label}: {POVERTY_LABELS[r.affordability.povertyClass]}
-                </Chip>
-              ),
-            )}
-          </div>
-        )}
-      </section>
+        <StepActions submitLabel="Show me" />
+      </form>
 
-      {mode === 'basis' && (
-        <div style={{ marginTop: 16 }}>
-          {spread <= 0.005 ? (
-            <>
-              <Chip icon="balance">Identical in every column</Chip>
-              <Disclosure label="Why the rate makes no difference here" icon="info" tone="quiet">
-                <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                  Every price in this basket is already quoted in US dollars, and so is the income
-                  you gave, so no conversion happens. Set your income in ZiG and the columns part.
-                </p>
-              </Disclosure>
-            </>
-          ) : (
-            <Disclosure label="Why the rate changes the total" icon="info" tone="quiet">
+      {/* The answer -------------------------------------------------- */}
+      {ranked.length > 0 && (
+        <section style={{ marginTop: 36 }}>
+          <SectionHeader
+            title={`What ${picked.phrase} spends a month`}
+            subtitle={
+              gap > 20
+                ? `${cheapest.name} works out about ${money(gap)} a month cheaper than ${dearest.name}.`
+                : 'The cities we can price come out close to each other.'
+            }
+          />
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {ranked.map((c, i) => (
+              <Card key={c.cityId} variant="outlined" padding={18}>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <span className="liz-cityrow__rank">{i + 1}</span>
+                    <span style={{ fontSize: 17, fontWeight: 680 }}>{c.name}</span>
+                    {i === 0 && ranked.length > 1 && <span className="liz-cityrow__tag">Cheapest</span>}
+                  </div>
+                  <span className="t-metric-sm num">{formatRange(c.range, money, bare)}</span>
+                </div>
+
+                <div className="liz-comparebars">
+                  {c.breakdown.map((b) => (
+                    <div key={b.label} className="liz-comparebar">
+                      <span className="liz-comparebar__label">{b.label}</span>
+                      <span className="liz-comparebar__value num">{formatRange(b.range, money, bare)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ marginTop: 14 }}>
+                  <Button href={`/plan?cityId=${c.cityId}&household=${picked.value}&lifestyle=${lifestyle}&step=area`} variant="text" size="sm" trailingIcon="arrow_forward">
+                    Plan for {c.name}
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Card variant="outlined" padding={16} style={{ marginTop: 18 }}>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <Icon name="info" size={18} style={{ color: 'var(--text-3)', flexShrink: 0, marginTop: 2 }} />
               <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                Not one price changes between these columns. The same household, the same month,
-                the same shops — only the rate used to convert them into your income currency.
+                Rent is the biggest difference between cities and the hardest thing to pin down,
+                so treat these as a guide rather than a quote.
+                {unpriced.length > 0 && (
+                  <>
+                    {' '}We have no rent for {unpriced.map((u) => u.name).join(', ')} yet, so they are
+                    not listed — a total without rent would not be a cost of living.
+                  </>
+                )}
               </p>
-            </Disclosure>
-          )}
-        </div>
+            </div>
+          </Card>
+        </section>
       )}
-
-      {mode === 'city' && (
-        <>
-          <section style={{ marginTop: 44 }}>
-            <SectionHeader title="Official inflation in these provinces" subtitle="Published for every province, unlike our own price coverage." />
-            <Card variant="outlined" padding={18}>
-              {results.map((r) => {
-                const city = cities.find((c) => c.id === r.profile.locationId)
-                const prov = provZwg.find((p) => p.locationId === city?.province)
-                return (
-                  <KeyValue
-                    key={r.label}
-                    label={r.label}
-                    sub={prov ? `${prov.name} province` : undefined}
-                    value={prov ? `${prov.yoy.toFixed(1)}%` : '—'}
-                  />
-                )
-              })}
-              <div style={{ marginTop: 12 }}><StatusChip status="official" /></div>
-            </Card>
-          </section>
-
-          <div style={{ marginTop: 16 }}>
-            <Disclosure label="Why two cities can look identical" icon="info" tone="quiet">
-              <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                Almost every current price observation we hold comes from Harare. Prices do differ
-                between cities; we cannot yet show that from our own data, so a city column differs
-                only where your inputs differ.
-              </p>
-            </Disclosure>
-          </div>
-        </>
-      )}
-
-      <section style={{ marginTop: 40 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          <Button href={`/simulate?${profileToQuery(base)}`} variant="tonal" icon="science">Simulate a change</Button>
-          <Button href="/contribute" variant="text" trailingIcon="arrow_forward">Add a price from your city</Button>
-        </div>
-      </section>
     </div>
   )
 }

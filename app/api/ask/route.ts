@@ -18,9 +18,13 @@ const bodySchema = z.object({
 })
 
 export async function POST(req: Request) {
+  /* Ten an hour suited a one-shot search box. Ask is a conversation now,
+     and a real one runs to five or ten turns, so ten meant a visitor got
+     a single short exchange per hour and then a wall. The daily ceiling
+     is still what caps spend. */
   const limit = rateLimit(
     `ask:${clientKey(req.headers)}`,
-    Number(process.env.AI_RATE_LIMIT_ANON ?? 10),
+    Number(process.env.AI_RATE_LIMIT_ANON ?? 40),
   )
   if (!limit.allowed) {
     return NextResponse.json(

@@ -2033,3 +2033,16 @@ table { border-collapse: collapse; width: 100%; }
   .liz-cityrow__go { display: none; }
   .liz-cityrow__cost { font-size: 13.5px; }
 }
+
+/* Compare — the lines under each city */
+.liz-comparebars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 18px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.liz-comparebar { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liz-comparebar__label { font-size: 12px; color: var(--text-3); }
+.liz-comparebar__value { font-size: 14.5px; font-weight: 620; }
