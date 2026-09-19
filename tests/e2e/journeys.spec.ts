@@ -57,22 +57,28 @@ test('the homepage leads with the currency spread', async ({ page }) => {
 })
 
 test('the builder walks through its steps and keeps the answers', async ({ page }) => {
-  await open(page, '/build?step=1')
-
-  // Step 1 owns the household fields and carries nothing stale.
-  await expect(page.locator('select[name="locationId"]')).toBeVisible()
+  // The household comes first: it is what every later figure scales from.
+  await open(page, '/build?step=household')
   await page.locator('input[name="adults"]').fill('2')
   await page.locator('input[name="children"]').fill('2')
   await page.locator('button[type="submit"]').click()
 
-  // Step 2 must have received step 1's answers as hidden inputs.
-  await expect(page).toHaveURL(/step=2/)
+  await expect(page).toHaveURL(/step=place/)
   await expect(page).toHaveURL(/adults=2/)
-  await expect(page.locator('input[name="housingType"]')).toHaveCount(7)
+  await expect(page.locator('select[name="locationId"]')).toBeVisible()
+
+  await page.locator('select[name="locationId"]').selectOption('bulawayo-city')
+  await page.locator('button[type="submit"]').click()
+
+  // Earlier answers ride along rather than being asked for again.
+  await expect(page).toHaveURL(/step=home/)
+  await expect(page).toHaveURL(/adults=2/)
+  await expect(page).toHaveURL(/children=2/)
+  await expect(page).toHaveURL(/locationId=bulawayo-city/)
 })
 
 test('building a household produces a traceable breakdown', async ({ page }) => {
-  await open(page, '/build?step=result&adults=2&children=2&incomeMonthly=800&incomeCurrency=USD&electricityKwh=400&hasVehicle=true&vehicleKmPerMonth=900&lifestyle=modest')
+  await open(page, '/build?step=result&adults=2&children=2&incomeMonthly=800&incomeCurrency=USD&appliances=fridge,lights,tv,stove&transportMode=car&vehicleType=saver&tripDistance=medium&tripFrequency=daily-return&lifestyle=modest')
 
   await expect(page.locator('text=/monthly cost/i').first()).toBeVisible()
 
@@ -247,5 +253,126 @@ test.describe('appearance', () => {
     await drawerControl.locator('.liz-theme__opt', { hasText: 'Dark' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await ctx.close()
+  })
+})
+
+/**
+ * The builder's adaptive branches.
+ *
+ * The point of the rebuild is that the questions change with the answers,
+ * so these walk the flow the way a person would — clicking cards, not
+ * setting query parameters — and check that irrelevant questions are never
+ * asked.
+ */
+test.describe('the builder adapts to the answers', () => {
+  async function startInterview(page: Page, adults = 2, children = 2) {
+    await open(page, '/build?step=household')
+    await page.locator('input[name=adults]').fill(String(adults))
+    await page.locator('input[name=children]').fill(String(children))
+    await next(page)
+    await page.locator('select[name=locationId]').selectOption('bulawayo-city')
+    await next(page)
+    await pick(page, 'tenure', 'rent')
+    await page.locator('input[name=housingMonthly]').fill('320')
+    await next(page)
+  }
+
+  async function next(page: Page) {
+    await page.locator('button[type=submit]').click()
+    await page.waitForLoadState('domcontentloaded')
+  }
+
+  async function pick(page: Page, name: string, value: string) {
+    // The radio itself is visually hidden; the card is the control.
+    await page.locator(`label.liz-choice:has(input[name=${name}][value="${value}"])`).click()
+  }
+
+  const stepOf = (page: Page) => new URL(page.url()).searchParams.get('step')
+
+  test('a car owner is asked about the car and never about fares', async ({ page }) => {
+    await startInterview(page)
+    await pick(page, 'transportMode', 'car')
+    await next(page)
+
+    expect(stepOf(page)).toBe('travelDetail')
+    await expect(page.locator('select[name=vehicleType]')).toBeVisible()
+    await expect(page.locator('input[name=farePerTrip]')).toHaveCount(0)
+  })
+
+  test('a kombi rider is asked the fare and never about a car', async ({ page }) => {
+    await startInterview(page)
+    await pick(page, 'transportMode', 'public')
+    await next(page)
+
+    expect(stepOf(page)).toBe('travelDetail')
+    await expect(page.locator('input[name=farePerTrip]')).toBeVisible()
+    await expect(page.locator('select[name=vehicleType]')).toHaveCount(0)
+  })
+
+  test('someone who walks skips the travel questions entirely', async ({ page }) => {
+    await startInterview(page)
+    await pick(page, 'transportMode', 'walk')
+    await next(page)
+
+    // Not merely hidden — the step is never reached.
+    expect(stepOf(page)).toBe('power')
+  })
+
+  test('appliances arrive pre-ticked and scale with the household', async ({ page }) => {
+    await startInterview(page, 1, 0)
+    await pick(page, 'transportMode', 'walk')
+    await next(page)
+    const single = await page.locator('input[name=appliances]:checked').count()
+
+    await startInterview(page, 2, 3)
+    await pick(page, 'transportMode', 'walk')
+    await next(page)
+    const family = await page.locator('input[name=appliances]:checked').count()
+
+    expect(single).toBeGreaterThan(0)
+    expect(family).toBeGreaterThan(single)
+  })
+
+  test('one phone row per adult, and the estimate names the bundle', async ({ page }) => {
+    await startInterview(page, 2, 0)
+    await pick(page, 'transportMode', 'walk')
+    await next(page)
+    await next(page)
+
+    expect(stepOf(page)).toBe('connect')
+    await expect(page.locator('.liz-personrow')).toHaveCount(2)
+  })
+
+  test('the electricity line is built from appliances, not a kWh box', async ({ page }) => {
+    await startInterview(page, 2, 2)
+    await pick(page, 'transportMode', 'walk')
+    await next(page)
+
+    // The old builder asked for kilowatt-hours outright.
+    await expect(page.locator('input[name=electricityKwh]')).toHaveCount(0)
+    await expect(page.locator('input[name=appliances]').first()).toBeAttached()
+
+    await pick(page, 'appliances', 'geyser')
+    await next(page)
+    await next(page)
+    await next(page)
+
+    expect(stepOf(page)).toBe('result')
+    // Named in the donut, its legend and the line list, so take the first.
+    await expect(page.getByText('Electricity').first()).toBeVisible()
+  })
+
+  test('every line on the result can be adjusted', async ({ page }) => {
+    await open(page, '/build?step=result&adults=2&children=1&locationId=harare-city&tenure=rent&housingMonthly=300&appliances=fridge,lights,tv&transportMode=public&farePerTrip=0.5&mobileNetwork0=econet&mobileTier0=moderate')
+    const adjust = page.locator('a:has-text("Adjust"), a:has-text("Add it")')
+    expect(await adjust.count()).toBeGreaterThan(0)
+  })
+
+  test('government fees lead with documents, not fine schedules', async ({ page }) => {
+    await open(page, '/cost-of-living/government-fees')
+    await expect(page.getByText('Common documents')).toBeVisible()
+    await expect(page.getByText('Passport', { exact: true }).first()).toBeVisible()
+    // The neighbouring-country link text the passport source carries.
+    await expect(page.getByText(/opens official source in a new tab/)).toHaveCount(0)
   })
 })

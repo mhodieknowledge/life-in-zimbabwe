@@ -6,7 +6,7 @@ import { getSeries } from '@/lib/calc/prices'
 import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
 import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
-import { categoryIcon, categorySubtitle, facetsFor } from '@/lib/taxonomy'
+import { categoryIcon, categorySubtitle, facetsFor, EVERYDAY_GOVERNMENT_FEES, isCollectionArtefact } from '@/lib/taxonomy'
 import { PageHeader, SectionHeader, Button, Chip, Card, Icon, Disclosure, EmptyState, FilterChip } from '@/components/ui'
 import { PriceRow, PriceList, StatusChip, KeyValue, Meta } from '@/components/data'
 import { TrendChart, StepChart, ChartCard } from '@/components/charts'
@@ -40,8 +40,18 @@ export default async function CategoryPage({
   const query = (one('q') ?? '').trim()
   const facetId = one('f') ?? 'all'
 
-  const allItems = await itemsInCategory(cat.id, 400)
+  const allItems = (await itemsInCategory(cat.id, 400)).filter((i) => !isCollectionArtefact(i.name))
   const facets = facetsFor(cat.id)
+
+  /* Government fees lead with the dozen documents people actually queue
+     for. The remaining four hundred statutory fine schedules stay in the
+     list below, and stay searchable — they are simply no longer the first
+     thing the page says. */
+  const everyday =
+    cat.id === 'government-fees' && !query && facetId === 'all'
+      ? EVERYDAY_GOVERNMENT_FEES.map((f) => ({ fee: f, item: allItems.find((i) => i.id === f.id) }))
+          .filter((x): x is { fee: typeof x.fee; item: NonNullable<typeof x.item> } => x.item != null)
+      : []
   const activeFacet = facets.find((f) => f.id === facetId)
 
   const filtered = allItems
@@ -200,8 +210,28 @@ export default async function CategoryPage({
         </section>
       )}
 
+      {/* ---- What people actually need, first ---- */}
+      {everyday.length > 0 && (
+        <section style={{ marginTop: 28 }}>
+          <SectionHeader title="Common documents" />
+          <PriceList>
+            {everyday.map(({ fee, item }) => (
+              <PriceRow
+                key={fee.id}
+                name={fee.label}
+                unit={null}
+                price={fmtMoney(item.median, item.currency)}
+                range={null}
+                meta={[relativeAge(item.observedAt)]}
+              />
+            ))}
+          </PriceList>
+        </section>
+      )}
+
       {/* ---- Price list ---- */}
       <section style={{ marginTop: 28 }}>
+        {everyday.length > 0 && <SectionHeader title="Everything else" subtitle="Mostly statutory fines. Search to find a specific one." />}
         {items.length > 0 ? (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>

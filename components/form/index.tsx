@@ -247,6 +247,46 @@ export function ChoiceCards({
   )
 }
 
+/**
+ * Multi-select cards.
+ *
+ * Ticking nothing must be distinguishable from never having been asked, or
+ * a household that genuinely owns no listed appliance would silently fall
+ * back to the defaults. The empty hidden input makes "none of these" a
+ * value the form actually submits.
+ */
+export function CheckCards({
+  name,
+  values,
+  options,
+  columns = 2,
+}: {
+  name: string
+  values: string[]
+  options: { value: string; label: string; sub?: string; icon?: string }[]
+  columns?: number
+}) {
+  const on = new Set(values)
+  return (
+    <>
+      <input type="hidden" name={name} value="" />
+      <div className="liz-choices" style={{ ['--cols' as string]: String(columns) }}>
+        {options.map((o) => (
+          <label key={o.value} className="liz-choice">
+            <input type="checkbox" name={name} value={o.value} defaultChecked={on.has(o.value)} />
+            <span className="liz-choice__body">
+              {o.icon && <Icon name={o.icon} size={20} className="liz-choice__icon" />}
+              <span className="liz-choice__label">{o.label}</span>
+              {o.sub && <span className="liz-choice__sub">{o.sub}</span>}
+            </span>
+            <span className="liz-choice__mark" aria-hidden="true" />
+          </label>
+        ))}
+      </div>
+    </>
+  )
+}
+
 /** A yes/no switch. Hidden companion input keeps "no" a submitted value. */
 export function ToggleField({
   name,

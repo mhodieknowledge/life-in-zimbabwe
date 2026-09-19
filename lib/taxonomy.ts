@@ -158,3 +158,44 @@ export const FACETS: Record<string, Facet[]> = {
 export function facetsFor(categoryId: string): Facet[] {
   return FACETS[categoryId] ?? []
 }
+
+/**
+ * The government fees an ordinary person actually needs.
+ *
+ * The database holds over four hundred government-fee records, and the
+ * overwhelming majority are traffic-fine schedules quoted by statute —
+ * "Drive motor vehicle with a pane of safety glass which is not permanently
+ * marked... S.I. 129/15 s 54 3 Level 2". Those are real records worth
+ * keeping and worth searching, but leading with them answers a question
+ * almost nobody came to ask.
+ *
+ * This is the short list of documents people actually queue for. Each id is
+ * checked against the database at render time, so an entry that stops being
+ * collected disappears rather than showing a blank row.
+ */
+export type CuratedFee = { id: string; label: string }
+
+export const EVERYDAY_GOVERNMENT_FEES: CuratedFee[] = [
+  { id: 'national-id-initial-registration-for-persons-above-18-years', label: 'National ID' },
+  { id: 'replacement-of-lost-or-torn-paper-id-document', label: 'Replace a lost paper ID' },
+  { id: 'replacement-of-lost-or-defaced-metal-or-plastic-id-document-resident', label: 'Replace a lost plastic ID' },
+  { id: 'ordinary-passport', label: 'Passport' },
+  { id: 'emergency-passport', label: 'Emergency passport' },
+  { id: 'initial-birth-certifcate-for-persons-above-six-years', label: 'Birth certificate' },
+  { id: 'urgent-birthdeath-certicate', label: 'Urgent birth or death certificate' },
+  { id: 'initial-death-certificate', label: 'Death certificate' },
+  { id: 'for-fingerprint-clearance', label: 'Fingerprint clearance' },
+  { id: 'home-tv-licence-includes-radio', label: 'Home TV licence' },
+  { id: 'home-radio-licence-urban', label: 'Home radio licence' },
+  { id: 'private-car-radio-licence', label: 'Car radio licence' },
+]
+
+/**
+ * Rows that are collection artefacts rather than Zimbabwean fees.
+ *
+ * The passport source carries a comparison table of neighbouring
+ * countries' fees; its link text was parsed as an item name.
+ */
+export function isCollectionArtefact(name: string): boolean {
+  return /opens official source in a new tab/i.test(name)
+}

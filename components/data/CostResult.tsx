@@ -13,7 +13,7 @@ import type { AffordabilityResult } from '@/lib/calc/affordability'
 import { POVERTY_LABELS } from '@/lib/calc/affordability'
 import { fmtMoney, relativeAge, confidenceLabel } from '@/lib/format'
 import { BASIS_LABELS, type RateBasis } from '@/lib/currency'
-import { Card, Chip, Disclosure, Icon, SectionHeader, type ChipTone } from '@/components/ui'
+import { Button, Card, Chip, Disclosure, Icon, SectionHeader, type ChipTone } from '@/components/ui'
 import { StatusChip, KeyValue, type DataStatus } from '@/components/data'
 import { Donut, Legend } from '@/components/charts'
 
@@ -45,10 +45,16 @@ export function CostResult({
   cost,
   affordability,
   title = 'Monthly cost',
+  adjustHref,
 }: {
   cost: HouseholdCost
   affordability?: AffordabilityResult
   title?: string
+  /**
+   * Where to send someone who disagrees with a line. Supplied by the
+   * builder; omitted elsewhere, where there is no interview to go back to.
+   */
+  adjustHref?: (categoryId: string) => string
 }) {
   const priced = cost.lines.filter((l) => l.amount > 0).sort((a, b) => b.amount - a.amount)
   const gaps = cost.lines.filter((l) => l.amount === 0 && l.warnings.length > 0)
@@ -131,7 +137,7 @@ export function CostResult({
         <SectionHeader title="Line by line" />
         <div className="liz-list">
           {cost.lines.map((l) => (
-            <LineItem key={l.categoryId} line={l} currency={cost.currency} />
+            <LineItem key={l.categoryId} line={l} currency={cost.currency} adjustHref={adjustHref?.(l.categoryId)} />
           ))}
         </div>
       </section>
@@ -212,7 +218,7 @@ export function CostResult({
 
 /* ------------------------------------------------------------------ */
 
-function LineItem({ line, currency }: { line: CostLine; currency: string }) {
+function LineItem({ line, currency, adjustHref }: { line: CostLine; currency: string; adjustHref?: string }) {
   const unpriced = line.amount === 0
   return (
     <div style={{ padding: '14px 0' }}>
@@ -228,6 +234,14 @@ function LineItem({ line, currency }: { line: CostLine; currency: string }) {
           {unpriced ? '—' : fmtMoney(line.amount, currency, { decimals: 2 })}
         </p>
       </div>
+
+      {adjustHref && (
+        <div style={{ marginTop: 8 }}>
+          <Button href={adjustHref} variant="text" size="sm" trailingIcon="arrow_forward">
+            {unpriced ? 'Add it' : 'Adjust'}
+          </Button>
+        </div>
+      )}
 
       {line.steps.length > 0 && (
         <Disclosure label="View calculation" icon="calculate" tone="quiet">

@@ -16,6 +16,9 @@ import { eq, inArray } from 'drizzle-orm'
 import { getPrice } from './prices'
 import { computeElectricity } from './electricity'
 import { computeVehicleFuel, type VehicleType } from './vehicle'
+import { applianceKwh, defaultAppliances } from './appliances'
+import { computeMobile, DATA_TIER_MAP, NETWORKS } from './mobile'
+import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
 import type { CostLine, HouseholdCost, HouseholdProfile, SourceRef } from './types'
@@ -78,6 +81,8 @@ export const FOOD_BASKET: BasketEntry[] = [
 
 const LIFESTYLE_MULTIPLIER = { lean: 0.8, modest: 1.0, comfortable: 1.35 } as const
 
+const NETWORK_LABEL: Record<string, string> = Object.fromEntries(NETWORKS.map((n) => [n.id, n.label]))
+
 /** Rent reference ranges, in USD per month. */
 export const HOUSING_TYPES = {
   room: { label: 'Single room', bedrooms: 0 },
@@ -123,7 +128,13 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
   let confSum = 0
   let newest: string | null = null
 
+  const excluded = new Set(p.basketExclude ?? [])
+
   for (const entry of FOOD_BASKET) {
+    /* Removed from the basket by the user. Not a data gap — they told us
+       they do not buy it — so it is not reported as one. */
+    if (excluded.has(entry.key)) continue
+
     // Current era only: a 2021 ZWL price converted forward is a valid
     // historical point but tells us nothing about today's shopping.
     // First candidate that actually has observations wins, in the order the
@@ -140,7 +151,10 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
       continue
     }
 
-    const qty = entry.perAdultMonth * eq * mult
+    /* A quantity the user set is what they actually buy, so it replaces
+       the modelled one outright rather than being scaled again. */
+    const override = p.basketQty?.[entry.key]
+    const qty = override != null ? override : entry.perAdultMonth * eq * mult
     const cost = qty * price.median
     total += cost
     priced++
@@ -163,9 +177,7 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
 
   if (missing.length) {
     warnings.push(
-      `${missing.length} of ${FOOD_BASKET.length} basket items have no current price and are excluded: ${missing.join(', ')}. ` +
-        `We hold historical prices for most of these, but only from the ZWL era before April 2024, which cannot be carried forward to today. ` +
-        `Your real food cost is higher than the figure shown.`,
+      `No current price for ${missing.join(', ')} — these are left out, so food is understated.`,
     )
   }
 
@@ -175,17 +187,70 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
     confidence: confSum / priced, asOf: newest,
     sources: [...sources.values()], steps,
     assumptions: [
-      `Quantities assume ${eq.toFixed(1)} adult-equivalents (each adult counts 1.0, each child 0.6) on a "${p.lifestyle}" basket.`,
-      'These are stated assumptions about typical consumption, not measurements of your household. Adjust them to match what you actually buy.',
-      `Priced from ${priced} of ${FOOD_BASKET.length} basket items.`,
+      `Quantities are for ${eq.toFixed(1)} adult-equivalents on a ${p.lifestyle} basket.`,
+      `Priced from ${priced} of ${FOOD_BASKET.length} items.`,
     ],
     warnings,
   }
 }
 
+/**
+ * The basket as the builder shows it: every entry, its modelled quantity,
+ * and whether we can currently price it.
+ *
+ * Unpriceable entries are still listed. Hiding them would make the basket
+ * look complete when eight of sixteen staples have no current price, and
+ * the total would look like a cheap country rather than a thin dataset.
+ */
+export type BasketRow = {
+  key: string
+  label: string
+  unit: string
+  qty: number
+  price: number | null
+  cost: number | null
+  excluded: boolean
+}
+
+export async function basketBreakdown(p: HouseholdProfile, currency = 'USD'): Promise<BasketRow[]> {
+  const eq = foodEquivalence(p.adults, p.children)
+  const mult = LIFESTYLE_MULTIPLIER[p.lifestyle]
+  const excluded = new Set(p.basketExclude ?? [])
+  const rows: BasketRow[] = []
+
+  for (const entry of FOOD_BASKET) {
+    let price: Awaited<ReturnType<typeof getPrice>> = null
+    for (const id of entry.candidates) {
+      const r = await getPrice(id, { currency, basis: p.rateBasis, currentEraOnly: true, unit: entry.priceUnit })
+      if (r && r.n > 0) { price = r; break }
+    }
+    const override = p.basketQty?.[entry.key]
+    const qty = override != null ? override : entry.perAdultMonth * eq * mult
+    rows.push({
+      key: entry.key,
+      label: entry.label,
+      unit: entry.unit,
+      qty: Number(qty.toFixed(1)),
+      price: price ? Number(price.median.toFixed(2)) : null,
+      cost: price ? Number((qty * price.median).toFixed(2)) : null,
+      excluded: excluded.has(entry.key),
+    })
+  }
+  return rows
+}
+
 async function electricityLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
   const meta = await categoryMeta('electricity')
-  const r = await computeElectricity(p.electricityKwh)
+
+  /* Appliances, when given, derive the consumption. Asking someone for
+     their monthly kWh asks them to look up a number most people have
+     never seen; asking what they own is answerable from memory. */
+  const usage = p.appliances
+    ? applianceKwh(p.appliances, p.adults, p.children, p.applianceHours ?? {})
+    : null
+  const kwh = usage ? usage.kwhPerMonth : p.electricityKwh
+
+  const r = await computeElectricity(kwh)
   if (r.confidence === 0) return await emptyLine('electricity', r.warnings[0] ?? 'No tariff held.')
 
   let amount = r.value
@@ -199,14 +264,41 @@ async function electricityLine(p: HouseholdProfile, currency: string): Promise<C
   return {
     categoryId: 'electricity', categoryName: meta.name, domain: meta.domain, isEssential: true,
     amount: Number(amount.toFixed(2)), currency, basis: 'tariff',
-    confidence: r.confidence, asOf: r.asOf, sources: r.sources, steps: r.steps,
-    assumptions: [`Assumes ${p.electricityKwh} kWh a month.`, ...r.assumptions],
+    confidence: r.confidence, asOf: r.asOf, sources: r.sources,
+    steps: usage
+      ? [...usage.breakdown.map((b) => ({ label: b.label, detail: b.detail, value: b.kwhPerMonth, unit: 'kWh' })), ...r.steps]
+      : r.steps,
+    assumptions: usage
+      ? [`${usage.kwhPerMonth} kWh a month, worked out from your appliances.`, ...usage.assumptions, ...r.assumptions]
+      : [`Assumes ${kwh} kWh a month.`, ...r.assumptions],
     warnings,
   }
 }
 
 async function transportLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
   const meta = await categoryMeta('transport')
+
+  /* How someone travels is answerable; what they spend on it is not. When
+     the builder has asked, the cost comes from the behaviour. */
+  if (p.transportMode) {
+    const r = await computeTransport(
+      {
+        mode: p.transportMode,
+        distance: p.tripDistance ?? 'medium',
+        frequency: p.tripFrequency ?? 'daily-return',
+        vehicleType: (p.vehicleType ?? 'saver') as VehicleType,
+        farePerTrip: p.farePerTrip,
+        commuters: p.commuters ?? p.adults,
+      },
+      currency,
+    )
+    return {
+      categoryId: 'transport', categoryName: meta.name, domain: meta.domain, isEssential: true,
+      amount: r.amount, currency: r.currency, basis: r.basis,
+      confidence: r.confidence, asOf: r.asOf, sources: r.sources, steps: r.steps,
+      assumptions: r.assumptions, warnings: r.warnings,
+    }
+  }
 
   if (p.hasVehicle) {
     const km = p.vehicleKmPerMonth ?? 800
@@ -246,6 +338,20 @@ async function housingLine(p: HouseholdProfile, currency: string): Promise<CostL
     }
   }
 
+  /* When the user has told us their rent, that is better than any
+     reference range we could offer — it is the one figure they certainly
+     know. */
+  if (p.housingMonthly != null && p.housingMonthly > 0) {
+    return {
+      categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
+      amount: Number(p.housingMonthly.toFixed(2)), currency, basis: 'estimate', confidence: 1,
+      asOf: null, sources: [],
+      steps: [{ label: p.tenure === 'own' ? 'Bond or upkeep' : 'Rent', detail: 'Entered by you', value: Number(p.housingMonthly.toFixed(2)), unit: currency }],
+      assumptions: ['Housing is the figure you entered.'],
+      warnings: [],
+    }
+  }
+
   // Rental listings cannot be collected (propertybook disallows /residential/;
   // other portals return 403), so rent comes from community contributions
   // and labelled estimates only. See docs/planning/00-research-findings.md §6.
@@ -260,7 +366,7 @@ async function housingLine(p: HouseholdProfile, currency: string): Promise<CostL
   if (!est) {
     return await emptyLine(
       'housing',
-      `No rent data is held for a ${HOUSING_TYPES[p.housingType].label.toLowerCase()} here. Rental listings cannot be collected legitimately, so rent relies on community contributions — and we have none for this combination yet. Housing is excluded from this total, which therefore understates your real cost substantially.`,
+      'Rent is not included — we hold no rent figure for this home. Add yours to complete the total.',
     )
   }
 
@@ -290,21 +396,54 @@ async function housingLine(p: HouseholdProfile, currency: string): Promise<CostL
 
 async function communicationsLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
   const meta = await categoryMeta('communications')
-  const mobile = p.mobileSpendMonthly ?? 0
-  if (mobile <= 0 && (p.internetPackage ?? 'none') === 'none') {
-    return { ...(await emptyLine('communications', 'No communications spend entered.')), confidence: 1, warnings: [] }
+
+  /* Mobile is priced from real bundles when the builder has asked who has
+     a phone and how much data they use. Home internet cannot be: the only
+     package prices held are 2021 ZWL, so the user supplies that figure. */
+  const mobile = p.mobilePeople?.length ? await computeMobile(p.mobilePeople, currency) : null
+  const internet = p.internetMonthly ?? 0
+  const legacy = p.mobileSpendMonthly ?? 0
+
+  const mobileAmount = mobile ? mobile.total : legacy
+  const total = mobileAmount + internet
+
+  if (total <= 0) {
+    return { ...(await emptyLine('communications', 'No communications cost entered.')), confidence: 1, warnings: [] }
   }
+
   const steps: CostLine['steps'] = []
-  if (mobile > 0) steps.push({ label: 'Mobile', detail: 'Entered by you', value: mobile, unit: currency })
+  const assumptions: string[] = []
+  const warnings: string[] = []
+
+  if (mobile) {
+    for (const person of mobile.people) {
+      steps.push({
+        label: person.bundle?.name ?? 'No bundle held',
+        detail: `${NETWORK_LABEL[person.network] ?? person.network}, ${DATA_TIER_MAP.get(person.tier)?.label ?? person.tier}`,
+        value: person.bundle?.price ?? 0,
+        unit: currency,
+      })
+    }
+    assumptions.push(...mobile.assumptions)
+    warnings.push(...mobile.warnings)
+  } else if (legacy > 0) {
+    steps.push({ label: 'Mobile', detail: 'Entered by you', value: legacy, unit: currency })
+    assumptions.push('Mobile spend is as you entered it.')
+  }
+
+  if (internet > 0) {
+    steps.push({ label: 'Home internet', detail: 'Entered by you', value: internet, unit: currency })
+    assumptions.push('Home internet is as you entered it — package prices are not currently collected.')
+  }
 
   return {
     categoryId: 'communications', categoryName: meta.name, domain: meta.domain, isEssential: true,
-    amount: Number(mobile.toFixed(2)), currency, basis: 'estimate', confidence: mobile > 0 ? 0.9 : 0,
-    asOf: null, sources: [], steps,
-    assumptions: ['Mobile spend is as you entered it.'],
-    warnings: (p.internetPackage ?? 'none') !== 'none'
-      ? ['Fixed internet package prices are held as historical data only and were not included in this total.']
-      : [],
+    amount: Number(total.toFixed(2)), currency,
+    basis: mobile && internet === 0 ? 'observation' : 'estimate',
+    confidence: mobile ? 0.8 : 0.9,
+    asOf: mobile?.observedAt ?? null,
+    sources: mobile?.sources ?? [],
+    steps, assumptions, warnings,
   }
 }
 

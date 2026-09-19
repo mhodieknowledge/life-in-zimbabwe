@@ -6,6 +6,9 @@
  * steps that produced it.
  */
 import type { RateBasis } from '../currency'
+import type { ApplianceId } from './appliances'
+import type { MobilePerson } from './mobile'
+import type { TransportMode, TripDistance, TripFrequency } from './transport'
 
 export type SourceRef = {
   id: string
@@ -57,6 +60,41 @@ export type HouseholdProfile = {
   schoolChildren?: number
   medicalAid?: boolean
   lifestyle: 'lean' | 'modest' | 'comfortable'
+
+  /* ---- Derived-input fields ----------------------------------------
+   * The builder asks what people can answer and works the rest out. Each
+   * of these, when present, takes precedence over the raw figure above it,
+   * which stays supported so existing links keep resolving.
+   * ------------------------------------------------------------------ */
+
+  /** Appliances owned. Derives electricityKwh when present. */
+  appliances?: ApplianceId[]
+  /** Per-appliance hours-a-day overrides. */
+  applianceHours?: Partial<Record<ApplianceId, number>>
+  /** One entry per person with a phone. Derives mobile cost when present. */
+  mobilePeople?: MobilePerson[]
+
+  transportMode?: TransportMode
+  tripDistance?: TripDistance
+  tripFrequency?: TripFrequency
+  /** Kombi or bus fare for one trip, supplied by the user. */
+  farePerTrip?: number
+  /** How many people in the household commute. */
+  commuters?: number
+
+  /**
+   * Rent and home internet, supplied by the user.
+   *
+   * Neither can be derived: no rent reference data is held, and internet
+   * package prices are historical only. Asking is the honest option.
+   */
+  housingMonthly?: number
+  internetMonthly?: number
+
+  /** Basket keys the user removed. */
+  basketExclude?: string[]
+  /** Basket keys with a user-set monthly quantity. */
+  basketQty?: Record<string, number>
 }
 
 export type CostLine = {

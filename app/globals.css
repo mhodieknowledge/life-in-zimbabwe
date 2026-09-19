@@ -987,6 +987,24 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-choice:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+/* A multi-select card must not wear a radio dot: the control's shape is
+   how someone knows whether picking one un-picks the others. */
+.liz-choice:has(input[type='checkbox']) .liz-choice__mark { border-radius: 6px; }
+.liz-choice:has(input[type='checkbox']:checked) .liz-choice__mark {
+  background: var(--primary);
+  border-color: var(--primary);
+  box-shadow: none;
+}
+.liz-choice:has(input[type='checkbox']:checked) .liz-choice__mark::after {
+  content: '';
+  position: absolute;
+  left: 5px; top: 1px;
+  width: 5px; height: 10px;
+  border: solid var(--on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 /* Toggle ------------------------------------------------------------------- */
 
 .liz-toggle {
@@ -1518,4 +1536,101 @@ table { border-collapse: collapse; width: 100%; }
   display: flex;
   flex-direction: column;
   gap: 9px;
+}
+
+/* ---- Builder ------------------------------------------------------ */
+
+/* A thin bar reads as "how far through am I" without the six numbered
+   dots the old wizard needed; the steps no longer map one-to-one onto
+   questions, so counting them would say less than it seems to. */
+.liz-progress {
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.liz-progress__bar {
+  display: block;
+  height: 100%;
+  width: var(--pct, 0%);
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  transition: width var(--dur) var(--ease);
+}
+
+/* One person's network and data choice, side by side on anything wider
+   than a small phone. */
+.liz-personrow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 420px) {
+  .liz-personrow { grid-template-columns: 1fr; }
+}
+
+/* The shopping basket: a dense, tickable list. Cards would make sixteen
+   items scroll for half a screen each on a phone. */
+.liz-basket {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.liz-basket__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  min-height: 56px;
+  cursor: pointer;
+  border-top: 1px solid var(--border);
+}
+.liz-basket__row:first-child { border-top: 0; }
+.liz-basket__row:hover { background: var(--surface-2); }
+.liz-basket__row input {
+  position: absolute;
+  opacity: 0;
+  width: 1px; height: 1px; min-height: 0;
+  pointer-events: none;
+}
+.liz-basket__mark {
+  flex-shrink: 0;
+  width: 20px; height: 20px;
+  border-radius: 6px;
+  border: 2px solid var(--text-3);
+  position: relative;
+}
+.liz-basket__row input:checked ~ .liz-basket__mark {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.liz-basket__row input:checked ~ .liz-basket__mark::after {
+  content: '';
+  position: absolute;
+  left: 5px; top: 1px;
+  width: 5px; height: 10px;
+  border: solid var(--on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.liz-basket__row input:focus-visible ~ .liz-basket__mark {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.liz-basket__body { flex: 1; min-width: 0; }
+.liz-basket__label { display: block; font-size: 14.5px; font-weight: 600; }
+.liz-basket__qty { display: block; font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.liz-basket__cost {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+/* An item we cannot price should not read as costing nothing. */
+.liz-basket__row input:not(:checked) ~ .liz-basket__body .liz-basket__label,
+.liz-basket__row input:not(:checked) ~ .liz-basket__cost {
+  color: var(--text-3);
+  text-decoration: line-through;
 }

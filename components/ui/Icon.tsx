@@ -59,6 +59,9 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   wifi: () => <><path d="M2.8 8.8a14 14 0 0 1 18.4 0" /><path d="M6 12.2a9.2 9.2 0 0 1 12 0" /><path d="M9.2 15.6a4.6 4.6 0 0 1 5.6 0" /><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none" /></>,
   smartphone: () => <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><line x1="10.5" y1="18.5" x2="13.5" y2="18.5" /></>,
 
+  directions_walk: () => <><circle cx="13" cy="4" r="2" /><path d="M11 21l1.5-6-2.5-2.5V8l4 1.5 2 3" /><path d="M10 12l-2 4" /><path d="M14.5 15L17 21" /></>,
+  alt_route: () => <><path d="M5 21V9a4 4 0 0 1 4-4h2" /><path d="M19 21v-6" /><path d="M16 8l3-3 3 3" /><path d="M19 5v4a4 4 0 0 1-4 4h-2" /></>,
+
   /* Appearance controls. Same 24px grid, same 2px stroke as the rest. */
   sun: () => (
     <>
