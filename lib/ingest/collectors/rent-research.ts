@@ -43,6 +43,47 @@ const SHAPES: { propertyType: string; bedrooms: number }[] = [
 const MIN_USD = 20
 const MAX_USD = 5000
 
+/**
+ * Pacing, so a full run survives a free-tier key.
+ *
+ * A full sweep is every suburb times every shape, fired as fast as the
+ * network allows. Free-tier keys are limited per minute, so an unpaced run
+ * gets a few suburbs in and then 429s its way through the rest, writing
+ * partial data that looks like a complete refresh. Rent is not a figure
+ * that changes while you wait, so spending a few minutes on the sweep
+ * costs nothing and is the difference between free tier working and not.
+ */
+const PACE_MS = Number(process.env.RENT_RESEARCH_PACE_MS ?? 4_000)
+
+/**
+ * Give up on a suburb only after the quota has had time to recover.
+ *
+ * A 429 is a per-minute allowance refilling, not a refusal, so it is worth
+ * waiting out. Each wait is long enough for a per-minute window to roll
+ * over; if the daily cap is what has been hit, the retries fail too and
+ * the run reports how far it got.
+ */
+const QUOTA_RETRIES = 2
+const QUOTA_BACKOFF_MS = 65_000
+
+/**
+ * A ceiling on grounded searches per run.
+ *
+ * Grounding with Google Search is the metered part of this collector, and
+ * the free allowance is monthly. A bug that multiplied the shape list, or
+ * a run kicked off in a loop, would burn a month of it in one sitting.
+ * The cap makes that a truncated run with a warning instead.
+ */
+const MAX_SEARCHES_PER_RUN = Number(process.env.RENT_RESEARCH_MAX_SEARCHES ?? 200)
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Whether an error is the quota refilling rather than a real fault. */
+function isQuotaError(e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e)
+  return m.includes('429') || /quota|rate limit|RESOURCE_EXHAUSTED/i.test(m)
+}
+
 type Researched = {
   low: number
   high: number
@@ -116,20 +157,54 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
   let written = 0
   let empty = 0
   let rejected = 0
+  let searches = 0
+  let quotaExhausted = false
 
+  const total = SUBURBS.length * SHAPES.length
+  if (total > MAX_SEARCHES_PER_RUN) {
+    log(`  rent research: ${total} searches wanted but the per-run cap is ${MAX_SEARCHES_PER_RUN}; the run will stop there.`)
+  }
+  log(`  rent research: up to ${Math.min(total, MAX_SEARCHES_PER_RUN)} grounded searches, paced at ${PACE_MS}ms.`)
+
+  outer:
   for (const suburb of SUBURBS) {
     for (const shape of SHAPES) {
-      let res
-      try {
-        res = await gemini.chat(
-          [{ role: 'user', content: prompt(suburb, shape) }],
-          [],
-          { googleSearch: true, maxTokens: 700 },
-        )
-      } catch (e) {
-        log(`  ${suburb.name} ${shape.bedrooms}-bed ${shape.propertyType}: request failed — ${e instanceof Error ? e.message : e}`)
-        continue
+      if (searches >= MAX_SEARCHES_PER_RUN) {
+        log(`  rent research: stopped at the ${MAX_SEARCHES_PER_RUN}-search cap for this run.`)
+        break outer
       }
+
+      let res
+      for (let attempt = 0; ; attempt++) {
+        if (searches > 0) await sleep(PACE_MS)
+        searches++
+        try {
+          res = await gemini.chat(
+            [{ role: 'user', content: prompt(suburb, shape) }],
+            [],
+            { googleSearch: true, maxTokens: 700 },
+          )
+          break
+        } catch (e) {
+          if (isQuotaError(e) && attempt < QUOTA_RETRIES) {
+            log(`  quota reached; waiting ${Math.round(QUOTA_BACKOFF_MS / 1000)}s for it to refill`)
+            await sleep(QUOTA_BACKOFF_MS)
+            continue
+          }
+          if (isQuotaError(e)) {
+            /* The allowance did not come back across two waits, so this is
+               the daily cap rather than the per-minute one. Stopping keeps
+               what has already been written and reports honestly; grinding
+               on would just log another hundred failures. */
+            log(`  rent research: quota exhausted after ${searches} searches. Stopping with what was written.`)
+            quotaExhausted = true
+            break outer
+          }
+          log(`  ${suburb.name} ${shape.bedrooms}-bed ${shape.propertyType}: request failed — ${e instanceof Error ? e.message : e}`)
+          break
+        }
+      }
+      if (!res) continue
 
       const found = parseResearch(res.text)
       if (!found) { empty++; continue }
@@ -185,6 +260,10 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
     }
   }
 
-  log(`  rent research: ${written} written, ${empty} with nothing found, ${rejected} rejected for having no sources`)
+  log(
+    `  rent research: ${written} written, ${empty} with nothing found, ` +
+    `${rejected} rejected for having no sources, ${searches} grounded searches spent` +
+    (quotaExhausted ? ' (run cut short by quota — rerun to finish the remaining suburbs)' : ''),
+  )
   return written
 }
