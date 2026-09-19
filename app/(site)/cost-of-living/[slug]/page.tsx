@@ -268,7 +268,7 @@ export default async function CategoryPage({
           <ChartCard
             title={`${trendItem.name} over time`}
             action={
-              <Link href={`/trends?item=${trendItem.id}`} className="t-sm" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+              <Link href={`/trends?item=${trendItem.id}`} className="t-sm liz-section-action" style={{ color: 'var(--primary)', fontWeight: 600 }}>
                 All trends
               </Link>
             }

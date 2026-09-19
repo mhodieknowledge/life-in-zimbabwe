@@ -23,6 +23,18 @@ function resolveUrl(): string {
   const remote = process.env.TURSO_DATABASE_URL
   if (remote) return remote
 
+  /*
+   * A file URL on a read-only, ephemeral filesystem would appear to work and
+   * then quietly lose every contribution and collected price. Better to
+   * refuse to start than to serve a database that cannot be written to.
+   */
+  if (process.env.VERCEL) {
+    throw new Error(
+      'TURSO_DATABASE_URL is not set. Vercel has no persistent filesystem, so a local SQLite file ' +
+        'would discard every write. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in the project settings.',
+    )
+  }
+
   const path = process.env.DATABASE_PATH ?? './data/life-in-zim.db'
   mkdirSync(dirname(path), { recursive: true })
   return `file:${path}`

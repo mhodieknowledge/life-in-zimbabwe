@@ -27,9 +27,12 @@ services:
         exec npm run start
     restart: unless-stopped
 
-  # Collectors run on a schedule rather than in the web process, so a slow
-  # source can never block a page render.
+  # Only for a fully self-hosted deployment. The documented architecture
+  # runs collectors in GitHub Actions instead (.github/workflows/ingest.yml),
+  # which is why this service is behind a profile: `docker compose
+  # --profile self-hosted up`.
   ingest:
+    profiles: ['self-hosted']
     build: .
     volumes:
       - lifeinzim-data:/data

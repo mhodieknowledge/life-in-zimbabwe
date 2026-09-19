@@ -1,0 +1,74 @@
+name: Collect prices
+
+# Collectors run here rather than in the web process, so a slow government
+# PDF can never block a page render, and so the app host does not need a
+# background worker.
+on:
+  schedule:
+    # Fast-moving: exchange rates, market prices, the electricity tariff.
+    - cron: '17 */6 * * *'
+    # Slow-moving: ZIMSTAT releases and fuel history, once a day.
+    - cron: '43 4 * * *'
+  workflow_dispatch:
+    inputs:
+      collectors:
+        description: 'Collectors to run (space separated, blank for all)'
+        required: false
+        default: ''
+
+# Two scheduled runs must never overlap: writeObservation checks for a
+# duplicate and then inserts, and concurrent runs would race that gap.
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Fetched documents are cached so an unchanged source is not
+      # downloaded again. This is a courtesy to the source operators as
+      # much as a speed measure.
+      - name: Restore fetch cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/ingest
+          key: ingest-cache-${{ github.run_id }}
+          restore-keys: ingest-cache-
+
+      - name: Apply migrations
+        run: npx tsx scripts/migrate.mts
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+
+      - name: Seed reference data
+        run: npx tsx scripts/seed.ts
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+
+      - name: Run collectors
+        run: |
+          if [ -n "${{ github.event.inputs.collectors }}" ]; then
+            npx tsx scripts/ingest.ts ${{ github.event.inputs.collectors }}
+          elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
+            npx tsx scripts/ingest.ts zimstat fuel-history
+          else
+            npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
+          fi
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}

@@ -26,9 +26,11 @@ npm run ingest          # collect real data from live sources
 npm run dev             # http://localhost:3000
 ```
 
+No configuration needed: with an empty environment it uses a local SQLite file and the deterministic assistant. Production runs the same code against Turso — only the URL differs.
+
 No API keys are required. The AI assistant runs on a deterministic engine when no language-model provider is configured, and answers the core questions with full grounding.
 
-To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — hosting options, every environment variable, and the one constraint that rules out serverless platforms.
+To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — Vercel, Turso and GitHub Actions, all on free tiers, with every environment variable and where to set it.
 
 To create an administrator for moderation:
 
@@ -97,4 +99,4 @@ Community contributions are the designed mechanism for closing those gaps, which
 
 Start with `00-research-findings.md` — it records what was actually verified by live request, including the negative findings.
 
-`docs/DEPLOYMENT.md` covers hosting: Docker Compose, a plain VPS and Fly.io, the full environment-variable reference, backups and health checks.
+`docs/DEPLOYMENT.md` covers hosting end to end. `docs/TURSO_MIGRATION_PLAN.md` records why the data layer is shaped the way it is, with the measurements behind it.

@@ -273,6 +273,7 @@ export function FilterChip({
     <Link
       href={href}
       scroll={false}
+      className="liz-filterchip"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -400,7 +401,7 @@ export function SectionHeader({
       {action && actionHref && (
         <Link
           href={actionHref}
-          className="t-sm"
+          className="t-sm liz-section-action"
           style={{
             color: 'var(--primary)',
             fontWeight: 600,
@@ -445,7 +446,7 @@ export function PageHeader({
             {breadcrumb.map((b, i) => (
               <li key={b.href} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {i > 0 && <Icon name="chevron_right" size={14} style={{ color: 'var(--text-3)' }} />}
-                <Link href={b.href} className="t-sm" style={{ color: 'var(--text-2)' }}>
+                <Link href={b.href} className="t-sm liz-crumb" style={{ color: 'var(--text-2)' }}>
                   {b.label}
                 </Link>
               </li>

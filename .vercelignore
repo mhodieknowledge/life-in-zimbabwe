@@ -1,0 +1,12 @@
+# The committed database is the local development dataset. Production reads
+# Turso, and lib/db refuses to start on Vercel without it, so shipping a
+# 4 MB file that can never be used is pure bundle weight.
+data/*.db
+data/*.db-*
+
+.cache
+tests
+evals
+docs
+readme
+playwright.config.ts

@@ -48,7 +48,7 @@ export default async function SourcesPage() {
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     {s.homepageUrl ? (
-                      <a href={s.homepageUrl} target="_blank" rel="noopener nofollow" className="t-body" style={{ fontWeight: 600 }}>
+                      <a href={s.homepageUrl} target="_blank" rel="noopener nofollow" className="t-body liz-sourcelink" style={{ fontWeight: 600 }}>
                         {s.name}
                       </a>
                     ) : (

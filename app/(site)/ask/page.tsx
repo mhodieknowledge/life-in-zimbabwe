@@ -107,7 +107,7 @@ export default async function AskPage({
                 {answer.sources.map((s) => (
                   <span key={s.name} className="t-xs" style={{ color: 'var(--text-2)' }}>
                     {s.url ? (
-                      <a href={s.url} target="_blank" rel="noopener nofollow">{s.name}</a>
+                      <a href={s.url} target="_blank" rel="noopener nofollow" className="liz-sourcelink">{s.name}</a>
                     ) : (
                       s.name
                     )}
