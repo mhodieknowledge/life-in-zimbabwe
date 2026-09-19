@@ -19,5 +19,6 @@ playwright-report/
 coverage/
 .DS_Store
 
-# Local visual-QA helper
+# Local visual-QA helper and its output — regenerable, not source
 shot.mjs
+screenshots/
