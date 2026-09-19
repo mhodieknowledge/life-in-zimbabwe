@@ -39,7 +39,7 @@ export const profileSchema = z.object({
      rather than throwing. */
   appliances: z.array(z.string()).optional(),
   applianceHours: z.record(z.string(), z.number()).optional(),
-  mobilePeople: z.array(z.object({ network: z.string(), tier: z.string() })).optional(),
+  mobilePeople: z.array(z.object({ network: z.string(), bundleItemId: z.string() })).optional(),
   transportMode: z.enum(['car', 'public', 'walk', 'mixed']).optional(),
   tripDistance: z.enum(['short', 'medium', 'long']).optional(),
   tripFrequency: z.enum(['daily-return', 'daily-return-7', 'few-weekly', 'occasional']).optional(),
@@ -49,6 +49,7 @@ export const profileSchema = z.object({
   internetMonthly: z.coerce.number().min(0).max(100_000).optional(),
   basketExclude: z.array(z.string()).optional(),
   basketQty: z.record(z.string(), z.number()).optional(),
+  basketExtra: z.record(z.string(), z.number()).optional(),
 })
 
 /** `key:number,key:number` — used for appliance hours and basket quantities. */
@@ -100,8 +101,8 @@ export function parseProfile(params: Record<string, string | string[] | undefine
   const indexed: MobilePerson[] = []
   for (let i = 0; flat[`mobileNetwork${i}`] != null; i++) {
     const net = flat[`mobileNetwork${i}`]
-    const tier = flat[`mobileTier${i}`]
-    if (net && tier) indexed.push({ network: net as MobilePerson['network'], tier: tier as MobilePerson['tier'] })
+    const bundle = flat[`mobileBundle${i}`]
+    if (net && bundle) indexed.push({ network: net as MobilePerson['network'], bundleItemId: bundle })
   }
   const mobilePeople = indexed.length ? parseMobilePeople(encodeMobilePeople(indexed)) : parseMobilePeople(flat.mobilePeople)
   if (mobilePeople) decoded.mobilePeople = mobilePeople
@@ -109,6 +110,21 @@ export function parseProfile(params: Record<string, string | string[] | undefine
   if (hours) decoded.applianceHours = hours
   const qty = parseNumberMap(flat.basketQty)
   if (qty) decoded.basketQty = qty
+  /* The basket step renders one quantity box per added item, named
+     extraQty_<itemId>. A quantity of zero removes the item, which is why
+     the row has no separate delete control. */
+  const qtyFields = Object.keys(flat).filter((k) => k.startsWith('extraQty_'))
+  if (qtyFields.length) {
+    const map: Record<string, number> = {}
+    for (const k of qtyFields) {
+      const n = Number(flat[k])
+      if (Number.isFinite(n) && n > 0) map[k.slice('extraQty_'.length)] = n
+    }
+    decoded.basketExtra = map
+  } else {
+    const extra = parseNumberMap(flat.basketExtra)
+    if (extra) decoded.basketExtra = extra
+  }
   if (flat.basketExclude != null) {
     decoded.basketExclude = flat.basketExclude ? flat.basketExclude.split(',').filter(Boolean) : []
   }
@@ -133,7 +149,7 @@ export function profileToQuery(p: HouseholdProfile): string {
        object would put "[object Object]" in the URL. */
     if (k === 'mobilePeople') { q.set(k, encodeMobilePeople(v as never)); continue }
     if (k === 'appliances' || k === 'basketExclude') { q.set(k, (v as string[]).join(',')); continue }
-    if (k === 'applianceHours' || k === 'basketQty') {
+    if (k === 'applianceHours' || k === 'basketQty' || k === 'basketExtra') {
       const enc = encodeNumberMap(v as Record<string, number>)
       if (enc) q.set(k, enc)
       continue
@@ -143,29 +159,33 @@ export function profileToQuery(p: HouseholdProfile): string {
   return q.toString()
 }
 
-export const ARCHETYPES: { id: string; label: string; description: string; profile: Partial<HouseholdProfile> }[] = [
+export const ARCHETYPES: { id: string; label: string; description: string; householdLine: string; profile: Partial<HouseholdProfile> }[] = [
   {
     id: 'single',
     label: 'Single adult',
     description: 'One adult renting a one-bedroom flat in the city, no car.',
+    householdLine: '1 adult',
     profile: { adults: 1, children: 0, housingType: 'flat-1', tenure: 'rent', electricityKwh: 150, hasVehicle: false, lifestyle: 'modest' },
   },
   {
     id: 'family',
     label: 'Family of four',
     description: 'Two adults, two children, three-bedroom house, one car.',
+    householdLine: '2 adults · 2 children',
     profile: { adults: 2, children: 2, housingType: 'house-3', tenure: 'rent', electricityKwh: 400, hasVehicle: true, vehicleKmPerMonth: 900, vehicleType: 'saver', lifestyle: 'modest' },
   },
   {
     id: 'student',
     label: 'Student',
     description: 'One adult in shared accommodation, minimal spending, no car.',
+    householdLine: '1 adult',
     profile: { adults: 1, children: 0, housingType: 'shared', tenure: 'rent', electricityKwh: 80, hasVehicle: false, lifestyle: 'lean' },
   },
   {
     id: 'couple',
     label: 'Couple, no children',
     description: 'Two adults sharing a two-bedroom flat, one car.',
+    householdLine: '2 adults',
     profile: { adults: 2, children: 0, housingType: 'flat-2', tenure: 'rent', electricityKwh: 250, hasVehicle: true, vehicleKmPerMonth: 700, vehicleType: 'saver', lifestyle: 'comfortable' },
   },
 ]

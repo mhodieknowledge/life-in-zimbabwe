@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { computeHouseholdAffordability, basketBreakdown } from '@/lib/calc/household'
-import { parseProfile, ARCHETYPES, profileToQuery, archetypeProfile } from '@/lib/calc/profile'
-import { locations } from '@/lib/db/queries'
+import { parseProfile, profileToQuery } from '@/lib/calc/profile'
+import { locations, searchGroceryItems, groceryItemsByIds } from '@/lib/db/queries'
 import { APPLIANCES, defaultAppliances } from '@/lib/calc/appliances'
-import { NETWORKS, DATA_TIERS, encodeMobilePeople, type MobilePerson } from '@/lib/calc/mobile'
+import { NETWORKS, bundlesForNetwork, hasOwnPrices, type MobilePerson } from '@/lib/calc/mobile'
 import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, DEFAULT_FARE_USD } from '@/lib/calc/transport'
 import { VEHICLE_CATEGORIES } from '@/lib/calc/vehicle'
+import { fmtMoney } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Button, Icon } from '@/components/ui'
 import { Field, FieldGrid, TextInput, Select, SegmentedField, ChoiceCards, CheckCards, StepActions, CarryForward } from '@/components/form'
 import { CostResult } from '@/components/data/CostResult'
@@ -21,22 +23,27 @@ export const metadata: Metadata = {
 /**
  * The builder.
  *
- * It asks what a person can answer from memory — who lives with them, how
- * they get around, what they plug in — and works out the rest from observed
- * prices and published tariffs. It does not ask for kilowatt-hours, monthly
- * data spend or a transport budget, because almost nobody knows those.
+ * One question at a time, each answered before the next appears. It asks
+ * what a person can answer from memory — who lives with them, how they get
+ * around, what they plug in, which bundle they buy — and works out the rest
+ * from observed prices and published tariffs. It never asks for
+ * kilowatt-hours, monthly data spend or a transport budget.
  *
- * Steps are skipped when earlier answers make them pointless: no car means
- * no questions about fuel, walking everywhere means no transport questions
- * at all. The URL still carries the whole state, so a half-finished build is
- * shareable and the back button works without JavaScript.
+ * Nothing is filled in on someone's behalf beyond the household they chose.
+ * Steps are skipped only when an earlier answer makes them meaningless:
+ * walking everywhere means no travel questions at all.
+ *
+ * The URL carries the whole state, so a half-finished build is shareable and
+ * the back button works without JavaScript.
  *
  * Two figures are asked for outright — rent and home internet. Neither can
  * be derived: no rent reference data is held, and the only internet package
  * prices in the database are from 2021. Asking is more honest than guessing.
  */
 
-type StepId = 'household' | 'place' | 'home' | 'travel' | 'travelDetail' | 'power' | 'connect' | 'basket'
+type StepId =
+  | 'household' | 'place' | 'home' | 'travel' | 'travelDetail'
+  | 'power' | 'connect' | 'bundles' | 'basket'
 
 /** Which answers each step owns, so a step never submits a key twice. */
 const STEP_FIELDS: Record<StepId, string[]> = {
@@ -46,11 +53,15 @@ const STEP_FIELDS: Record<StepId, string[]> = {
   travel: ['transportMode'],
   travelDetail: ['tripDistance', 'tripFrequency', 'vehicleType', 'farePerTrip', 'commuters'],
   power: ['appliances'],
-  connect: ['mobilePeople', 'internetMonthly', 'incomeMonthly', 'incomeCurrency'],
-  basket: ['basketExclude', 'basketInclude', 'lifestyle'],
+  connect: ['phoneCount', 'internetMonthly', 'incomeMonthly', 'incomeCurrency'],
+  bundles: ['mobilePeople'],
+  basket: ['basketExclude', 'basketInclude', 'basketExtra', 'lifestyle', 'q'],
 }
 
-const ORDER: StepId[] = ['household', 'place', 'home', 'travel', 'travelDetail', 'power', 'connect', 'basket']
+const ORDER: StepId[] = [
+  'household', 'place', 'home', 'travel', 'travelDetail',
+  'power', 'connect', 'bundles', 'basket',
+]
 
 const TITLES: Record<StepId, string> = {
   household: 'Who are you budgeting for?',
@@ -60,6 +71,7 @@ const TITLES: Record<StepId, string> = {
   travelDetail: 'A bit more about that journey',
   power: 'What do you use at home?',
   connect: 'Phones and internet',
+  bundles: 'Pick each bundle',
   basket: 'Your monthly shopping',
 }
 
@@ -68,6 +80,20 @@ type SP = Record<string, string | string[] | undefined>
 function one(sp: SP, k: string): string | undefined {
   const v = sp[k]
   return Array.isArray(v) ? v[0] : v
+}
+
+/**
+ * Whether a step renders this field itself.
+ *
+ * A field a step renders must not also ride along as a hidden input, or the
+ * browser submits it twice and the stale copy wins. The phone fields are
+ * named by index — mobileNetwork0, mobileBundle1 — so they cannot be listed
+ * one by one.
+ */
+function ownsField(step: StepId, key: string): boolean {
+  if (STEP_FIELDS[step].includes(key)) return true
+  if (step === 'connect' || step === 'bundles') return /^mobile(Network|Bundle)\d+$/.test(key)
+  return false
 }
 
 /**
@@ -184,18 +210,18 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
         <section style={{ marginTop: 40 }}>
           <SectionHeader title="Or start from a household like yours" />
           <div className="liz-grid-metrics stagger">
-            {ARCHETYPES.map((a) => (
+            {HOUSEHOLD_PRESETS.map((h) => (
               <Card
-                key={a.id}
-                href={`/build?${profileToQuery(archetypeProfile(a.id))}&step=result`}
+                key={h.label}
+                href={`/build?adults=${h.adults}&children=${h.children}&step=place`}
                 variant="outlined"
                 padding={18}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <span className="t-body" style={{ fontWeight: 650 }}>{a.label}</span>
+                  <span className="t-body" style={{ fontWeight: 650 }}>{h.label}</span>
                   <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />
                 </div>
-                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>{a.description}</p>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>{h.sub}</p>
               </Card>
             ))}
           </div>
@@ -217,26 +243,109 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const back = prevStep(current, mode)
   const isLast = current === 'basket'
 
-  /* Defaults are seeded from what the household already told us, so every
-     step arrives with a sensible answer already filled in. */
+  /* How many phones to ask about. One per adult is where the question
+     starts, not an answer assumed on their behalf. */
+  const phoneCount = Math.max(
+    0,
+    Math.min(12, Number(one(sp, 'phoneCount') ?? profile.mobilePeople?.length ?? profile.adults) || 0),
+  )
+  const phones: MobilePerson[] = Array.from({ length: phoneCount }, (_, i) =>
+    profile.mobilePeople?.[i] ?? { network: 'econet' as const, bundleItemId: '' },
+  )
+
+  /* Real offers, per person's network. Only Econet's are collected, so the
+     others show that ladder and say so rather than implying otherwise. */
+  const bundleLists =
+    current === 'bundles'
+      ? await Promise.all(
+          phones.map(async (p) => ({ person: p, list: await bundlesForNetwork(p.network, profile.incomeCurrency) })),
+        )
+      : []
+
+  /* Basket: the standard list, whatever the user has added, and any search
+     they are running right now. */
   const basket = current === 'basket' ? await basketBreakdown(profile, profile.incomeCurrency) : []
+  const extraIds = Object.keys(profile.basketExtra ?? {})
+  const extras = current === 'basket' && extraIds.length ? await groceryItemsByIds(extraIds) : []
+  const query = (one(sp, 'q') ?? '').trim()
+  const searchHits = current === 'basket' && query ? await searchGroceryItems(query) : []
+  const alreadyAdded = new Set(extraIds)
+
   const applianceDefaults = profile.appliances ?? defaultAppliances(profile.adults, profile.children)
-  const mobileDefaults: MobilePerson[] =
-    profile.mobilePeople ?? Array.from({ length: profile.adults }, () => ({ network: 'econet' as const, tier: 'moderate' as const }))
 
   return (
     <div className="page page-narrow" style={{ paddingBottom: 24 }}>
       <PageHeader breadcrumb={[{ label: 'Build', href: '/build' }]} title={TITLES[current]} />
 
       <div className="liz-progress" style={{ marginTop: 2, marginBottom: 26 }}>
-        <span className="liz-progress__bar" style={{ ['--pct' as string]: `${((ORDER.indexOf(current) + 1) / ORDER.length) * 100}%` }} />
+        <span
+          className="liz-progress__bar"
+          style={{ ['--pct' as string]: `${((ORDER.indexOf(current) + 1) / ORDER.length) * 100}%` }}
+        />
       </div>
+
+      {/* Search is its own form: a form cannot be nested inside another, and
+          the step's own answers must not submit when someone is only
+          looking something up. */}
+      {current === 'basket' && (
+        <form method="get" className="liz-search" style={{ marginBottom: 22 }}>
+          <CarryForward
+            values={Object.fromEntries(Object.entries(answered).filter(([k]) => k !== 'q'))}
+          />
+          <input type="hidden" name="step" value="basket" />
+          <TextInput type="search" name="q" defaultValue={query} placeholder="Search for something to add" />
+          <Button type="submit" variant="tonal" icon="search">Search</Button>
+        </form>
+      )}
+
+      {current === 'basket' && query && (
+        <div style={{ marginBottom: 26 }}>
+          <p className="t-label" style={{ marginBottom: 8 }}>
+            {searchHits.length ? `${searchHits.length} match${searchHits.length === 1 ? '' : 'es'}` : 'Nothing matches that'}
+          </p>
+          {searchHits.length > 0 && (
+            <div className="liz-basket">
+              {searchHits.map((hit) => {
+                /* Adding is a link, not a form control: it must not be
+                   swallowed by the step's own submit. */
+                const nextExtra = { ...(profile.basketExtra ?? {}), [hit.id]: 1 }
+                const href = `/build?${new URLSearchParams({
+                  ...answered,
+                  basketExtra: Object.entries(nextExtra).map(([k, v]) => `${k}:${v}`).join(','),
+                  step: 'basket',
+                  q: query,
+                }).toString()}`
+                return (
+                  <div key={hit.id} className="liz-basket__row">
+                    <span className="liz-basket__body">
+                      <span className="liz-basket__label">{hit.name}</span>
+                      <span className="liz-basket__qty">
+                        {hit.median != null && hit.currency
+                          ? `${fmtMoney(hit.median, hit.currency)}${hit.unit ? ` per ${hit.unit}` : ''}`
+                          : 'No current price'}
+                      </span>
+                    </span>
+                    {/* An item we cannot price would add a row worth
+                        nothing, so it is shown — so the search does not
+                        look broken — but not addable. */}
+                    {hit.median == null ? (
+                      <span className="t-xs" style={{ color: 'var(--text-3)' }}>Can’t price</span>
+                    ) : alreadyAdded.has(hit.id) ? (
+                      <span className="t-xs" style={{ color: 'var(--text-3)' }}>Added</span>
+                    ) : (
+                      <Link href={href} className="liz-basket__add">Add</Link>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <form method="get" className="anim-rise">
         <CarryForward
-          values={Object.fromEntries(
-            Object.entries(answered).filter(([k]) => !STEP_FIELDS[current].includes(k)),
-          )}
+          values={Object.fromEntries(Object.entries(answered).filter(([k]) => !ownsField(current, k)))}
         />
         <input type="hidden" name="step" value={isLast ? 'result' : nextStep(current, mode)} />
 
@@ -374,24 +483,28 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
 
         {current === 'connect' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-            <Field label="Phones in the household" group>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {mobileDefaults.map((m, i) => (
-                  <div key={i} className="liz-personrow">
-                    <Select
-                      name={`mobileNetwork${i}`}
-                      defaultValue={m.network}
-                      options={NETWORKS.map((n) => ({ value: n.id, label: n.label }))}
-                    />
-                    <Select
-                      name={`mobileTier${i}`}
-                      defaultValue={m.tier}
-                      options={DATA_TIERS.map((t) => ({ value: t.id, label: t.label }))}
-                    />
-                  </div>
-                ))}
-              </div>
+            <Field label="How many phones in the household">
+              <TextInput type="number" name="phoneCount" min={0} max={12} defaultValue={phoneCount} inputMode="numeric" />
             </Field>
+
+            {phones.length > 0 && (
+              <Field label="Which network is each on" group>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {phones.map((m, i) => (
+                    <div key={i} className="liz-personrow liz-personrow--single">
+                      <span className="t-sm" style={{ color: 'var(--text-3)', alignSelf: 'center' }}>
+                        {i === 0 ? 'You' : `Person ${i + 1}`}
+                      </span>
+                      <Select
+                        name={`mobileNetwork${i}`}
+                        defaultValue={m.network}
+                        options={NETWORKS.map((n) => ({ value: n.id, label: n.label }))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Field>
+            )}
 
             {/* Internet package prices held are all from 2021, so the figure
                 has to come from the user. */}
@@ -423,6 +536,56 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
           </div>
         )}
 
+        {current === 'bundles' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 30 }}>
+            {bundleLists.length === 0 && (
+              <p className="t-body" style={{ color: 'var(--text-2)' }}>No phones to price.</p>
+            )}
+            {bundleLists.map(({ person, list }, i) => (
+              <div key={i}>
+                {/* The network travels with the choice so the two cannot
+                    drift apart if someone goes back and changes it. */}
+                <input type="hidden" name={`mobileNetwork${i}`} value={person.network} />
+
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 9, flexWrap: 'wrap' }}>
+                  <span className="t-label">{i === 0 ? 'You' : `Person ${i + 1}`}</span>
+                  <span className="t-xs" style={{ color: 'var(--text-3)' }}>
+                    {NETWORKS.find((n) => n.id === person.network)?.label}
+                    {!hasOwnPrices(person.network) && ' — showing Econet prices'}
+                  </span>
+                </div>
+
+                {list.length === 0 ? (
+                  <p className="t-sm" style={{ color: 'var(--text-3)' }}>No current bundles held.</p>
+                ) : (
+                  <div className="liz-bundles">
+                    {list.map((bundle) => (
+                      <label key={bundle.itemId + bundle.price} className="liz-bundle">
+                        <input
+                          type="radio"
+                          name={`mobileBundle${i}`}
+                          value={bundle.itemId}
+                          defaultChecked={person.bundleItemId === bundle.itemId}
+                        />
+                        <span className="liz-bundle__mark" aria-hidden="true" />
+                        <span className="liz-bundle__body">
+                          <span className="liz-bundle__name">{bundle.name}</span>
+                          <span className="liz-bundle__size">
+                            {bundle.gb < 1 ? `${Math.round(bundle.gb * 1024)} MB` : `${bundle.gb} GB`}
+                          </span>
+                        </span>
+                        <span className="liz-bundle__price num">
+                          {fmtMoney(bundle.price, bundle.currency)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
         {current === 'basket' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             <Field label="Spending level" group>
@@ -436,6 +599,35 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
                 ]}
               />
             </Field>
+
+            {extras.length > 0 && (
+              <Field label="You added" group>
+                {/* Quantities ride in one packed field so a row can be set
+                    to zero to drop it without a second control. */}
+                <div className="liz-basket">
+                  {extras.map((x) => (
+                    <div key={x.id} className="liz-basket__row">
+                      <span className="liz-basket__body">
+                        <span className="liz-basket__label">{x.name}</span>
+                        <span className="liz-basket__qty">
+                          {fmtMoney(x.median, x.currency)} {x.unit ? `per ${x.unit}` : ''}
+                        </span>
+                      </span>
+                      <input
+                        className="liz-input liz-basket__num"
+                        type="number"
+                        name={`extraQty_${x.id}`}
+                        min={0}
+                        step="any"
+                        defaultValue={profile.basketExtra?.[x.id] ?? 1}
+                        inputMode="decimal"
+                        aria-label={`Monthly quantity of ${x.name}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </Field>
+            )}
 
             <Field label="Untick anything you don’t buy" group>
               {/* Submits what to keep, so the tick means what it looks
@@ -457,7 +649,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
                       <span className="liz-basket__qty">{row.qty} {row.unit} a month</span>
                     </span>
                     <span className="liz-basket__cost num">
-                      {row.cost != null ? `$${row.cost.toFixed(2)}` : 'no price'}
+                      {row.cost != null ? fmtMoney(row.cost, profile.incomeCurrency) : 'no price'}
                     </span>
                   </label>
                 ))}
@@ -474,6 +666,21 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
     </div>
   )
 }
+
+/**
+ * Household shortcuts.
+ *
+ * They set who lives there and stop. Filling in the housing type, the
+ * appliances, the car and the spending level too — as these once did, on
+ * the way to a finished result — hands someone a total for a household
+ * nobody described.
+ */
+const HOUSEHOLD_PRESETS = [
+  { label: 'Just me', sub: '1 adult', adults: 1, children: 0 },
+  { label: 'Couple', sub: '2 adults', adults: 2, children: 0 },
+  { label: 'Family of four', sub: '2 adults · 2 children', adults: 2, children: 2 },
+  { label: 'One parent, two children', sub: '1 adult · 2 children', adults: 1, children: 2 },
+]
 
 /** Which step an estimate came from, so "Adjust" lands on the right question. */
 const ADJUST_STEP: Record<string, string> = {

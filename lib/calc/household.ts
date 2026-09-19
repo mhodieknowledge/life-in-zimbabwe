@@ -17,7 +17,7 @@ import { getPrice } from './prices'
 import { computeElectricity } from './electricity'
 import { computeVehicleFuel, type VehicleType } from './vehicle'
 import { applianceKwh, defaultAppliances } from './appliances'
-import { computeMobile, DATA_TIER_MAP, NETWORKS } from './mobile'
+import { computeMobile, NETWORKS } from './mobile'
 import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
@@ -169,6 +169,27 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
       unit: currency,
     })
     if (price.thin) warnings.push(`${entry.label}: thin data (${price.n} observation${price.n === 1 ? '' : 's'}).`)
+  }
+
+  /* Items the user searched for and added. Same pricing path as the
+     standard basket, so an added item is no less traceable than a
+     built-in one. */
+  for (const [itemId, qty] of Object.entries(p.basketExtra ?? {})) {
+    if (qty <= 0) continue
+    const price = await getPrice(itemId, { currency, basis: p.rateBasis, currentEraOnly: true })
+    if (!price || price.n === 0) continue
+    const cost = qty * price.median
+    total += cost
+    priced++
+    confSum += price.confidence
+    if (!newest || price.observedAt > newest) newest = price.observedAt
+    for (const src of price.sources) sources.set(src.id, src)
+    steps.push({
+      label: price.itemName ?? itemId,
+      detail: `${qty} × ${price.median.toFixed(2)} (added by you)`,
+      value: Number(cost.toFixed(2)),
+      unit: currency,
+    })
   }
 
   if (priced === 0) {
@@ -419,7 +440,9 @@ async function communicationsLine(p: HouseholdProfile, currency: string): Promis
     for (const person of mobile.people) {
       steps.push({
         label: person.bundle?.name ?? 'No bundle held',
-        detail: `${NETWORK_LABEL[person.network] ?? person.network}, ${DATA_TIER_MAP.get(person.tier)?.label ?? person.tier}`,
+        detail: person.bundle
+          ? `${NETWORK_LABEL[person.network] ?? person.network} · ${person.bundle.gb.toFixed(person.bundle.gb < 1 ? 2 : 0)} GB`
+          : `${NETWORK_LABEL[person.network] ?? person.network} — no current price`,
         value: person.bundle?.price ?? 0,
         unit: currency,
       })

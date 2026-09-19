@@ -278,7 +278,8 @@ test.describe('the builder adapts to the answers', () => {
   }
 
   async function next(page: Page) {
-    await page.locator('button[type=submit]').click()
+    // The basket step carries a second form for search, so target the step's.
+    await page.locator('form.anim-rise button[type=submit]').click()
     await page.waitForLoadState('domcontentloaded')
   }
 
@@ -353,6 +354,8 @@ test.describe('the builder adapts to the answers', () => {
     await expect(page.locator('input[name=appliances]').first()).toBeAttached()
 
     await pick(page, 'appliances', 'geyser')
+    // connect -> bundles -> basket -> result
+    await next(page)
     await next(page)
     await next(page)
     await next(page)
@@ -366,6 +369,64 @@ test.describe('the builder adapts to the answers', () => {
     await open(page, '/build?step=result&adults=2&children=1&locationId=harare-city&tenure=rent&housingMonthly=300&appliances=fridge,lights,tv&transportMode=public&farePerTrip=0.5&mobileNetwork0=econet&mobileTier0=moderate')
     const adjust = page.locator('a:has-text("Adjust"), a:has-text("Add it")')
     expect(await adjust.count()).toBeGreaterThan(0)
+  })
+
+  test('a household shortcut sets who lives there and nothing else', async ({ page }) => {
+    await open(page, '/build')
+    await page.locator('a:has-text("Family of four")').click()
+    await page.waitForURL(/step=place/)
+
+    // It must not land on a finished total for a household nobody described.
+    const url = new URL(page.url())
+    expect(url.searchParams.get('step')).toBe('place')
+    expect(url.searchParams.get('adults')).toBe('2')
+    expect(url.searchParams.get('children')).toBe('2')
+    for (const assumed of ['appliances', 'transportMode', 'housingMonthly', 'mobilePeople', 'lifestyle']) {
+      expect(url.searchParams.get(assumed)).toBeNull()
+    }
+  })
+
+  test('bundles are shown as real offers with names and prices', async ({ page }) => {
+    await open(page, '/build?adults=1&children=0&phoneCount=1&mobileNetwork0=econet&step=bundles')
+
+    const rows = page.locator('.liz-bundle')
+    expect(await rows.count()).toBeGreaterThan(5)
+
+    // A named offer, its size and its price — not an abstract tier.
+    const first = await rows.first().innerText()
+    expect(first).toMatch(/GB|MB/)
+    expect(first).toMatch(/\$/)
+    await expect(page.getByText('Private WiFi 10GB', { exact: true })).toBeVisible()
+  })
+
+  test('a chosen bundle is what gets priced', async ({ page }) => {
+    await open(page, '/build?adults=1&children=0&phoneCount=1&mobileNetwork0=econet&mobileBundle0=private-wifi-10gb&step=result')
+
+    // The bundle is named in the communications breakdown, which lives
+    // behind the line's "View calculation" disclosure.
+    const comms = page.locator('details', { hasText: 'Private WiFi 10GB' }).first()
+    await comms.locator('summary').click()
+    await expect(page.getByText('Private WiFi 10GB').first()).toBeVisible()
+  })
+
+  test('groceries can be searched and added from the database', async ({ page }) => {
+    await open(page, '/build?adults=2&children=0&step=basket&q=potato')
+
+    const add = page.locator('.liz-basket__add')
+    expect(await add.count()).toBeGreaterThan(0)
+    await add.first().click()
+    await page.waitForURL(/basketExtra=/)
+
+    // The added item comes back with its own quantity control.
+    await expect(page.locator('input[name^=extraQty_]').first()).toBeVisible()
+  })
+
+  test('an unpriceable search result says so instead of vanishing', async ({ page }) => {
+    // Rice has thousands of observations, all pre-2024 ZWL. Returning
+    // nothing would read as a broken search rather than a data gap.
+    await open(page, '/build?adults=1&step=basket&q=rice')
+    await expect(page.getByText('Rice', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('No current price').first()).toBeVisible()
   })
 
   test('government fees lead with documents, not fine schedules', async ({ page }) => {

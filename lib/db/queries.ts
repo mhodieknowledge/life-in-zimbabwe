@@ -277,6 +277,72 @@ export async function itemsInCategory(categoryId: string, limit = 60): Promise<I
   return summariseByItem(rows, limit)
 }
 
+/**
+ * Food and household items a person can add to their own basket.
+ *
+ * Matches are returned whether or not we can currently price them. Rice,
+ * bread and cooking oil are the first things anyone searches for, and all
+ * three have only pre-2024 ZWL observations — returning nothing would read
+ * as a broken search rather than as the data gap it is. Unpriceable rows
+ * come back with `median: null` so the caller can say why.
+ */
+export type GroceryHit = {
+  id: string
+  name: string
+  unit: string | null
+  median: number | null
+  currency: string | null
+}
+
+export async function searchGroceryItems(query: string, limit = 12): Promise<GroceryHit[]> {
+  const q = query.trim().toLowerCase()
+  if (q.length < 2) return []
+
+  const ids = ['food', 'food-produce', 'food-staples', 'food-protein', 'food-dairy', 'household-goods', 'personal-care']
+
+  const matches = await db
+    .select({ id: schema.items.id, name: schema.items.canonicalName, unit: schema.items.canonicalUnit })
+    .from(schema.items)
+    .where(
+      and(
+        inArray(schema.items.categoryId, ids),
+        sql`lower(${schema.items.canonicalName}) LIKE ${'%' + q + '%'}`,
+      ),
+    )
+    .limit(limit)
+    .all()
+
+  if (!matches.length) return []
+
+  const priced = await groceryItemsByIds(matches.map((m) => m.id))
+  const byId = new Map(priced.map((p) => [p.id, p]))
+
+  return matches.map((m) => {
+    const p = byId.get(m.id)
+    return {
+      id: m.id,
+      name: m.name,
+      unit: p?.unit ?? m.unit ?? null,
+      median: p ? p.median : null,
+      currency: p ? p.currency : null,
+    }
+  })
+}
+
+/** The named items, for rendering a basket someone has already built. */
+export async function groceryItemsByIds(itemIds: string[]): Promise<ItemSummary[]> {
+  if (!itemIds.length) return []
+  const rows = (await db
+    .select({ obs: schema.priceObservations, itemName: schema.items.canonicalName })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(and(CURRENT_ERA, inArray(schema.priceObservations.itemId, itemIds)))
+    .all())
+    .map((r) => ({ ...r.obs, itemName: r.itemName }))
+
+  return summariseByItem(rows, itemIds.length)
+}
+
 export async function dataCoverage() {
   const obs = await db.select({
     total: sql<number>`count(*)`,

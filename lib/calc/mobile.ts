@@ -102,6 +102,33 @@ export async function mobileBundles(): Promise<Bundle[]> {
 }
 
 /**
+ * The bundles to put in front of someone, for a given network.
+ *
+ * Several rows are the same offer with a bolt-on attached — 10 GB at $13,
+ * at $17 "+ 250 Mins", at $18 "+ 300 Mins + 300 SMS". All three are real and
+ * all three are kept, because the minutes are what someone is choosing
+ * between; only exact size-and-price duplicates collapse.
+ *
+ * Every network returns the Econet ladder, because Econet is the only
+ * network whose bundles are collected. The caller says so rather than
+ * implying these are NetOne's prices.
+ */
+export async function bundlesForNetwork(network: Network, currency = 'USD'): Promise<Bundle[]> {
+  const all = (await mobileBundles()).filter((b) => b.currency === currency)
+  const seen = new Map<string, Bundle>()
+  for (const b of [...all].sort((x, y) => x.name.length - y.name.length)) {
+    const key = `${b.gb}|${b.price}`
+    if (!seen.has(key)) seen.set(key, b)
+  }
+  return [...seen.values()].sort((x, y) => x.gb - y.gb || x.price - y.price)
+}
+
+/** Whether we hold this network's own prices, or are showing Econet's. */
+export function hasOwnPrices(network: Network): boolean {
+  return network === 'econet'
+}
+
+/**
  * The bundle a shopper would actually buy for `gb` of data.
  *
  * Closest fit first, then cheapest at that size — not simply the cheapest
@@ -128,12 +155,19 @@ export function pickBundle(bundles: Bundle[], gb: number): Bundle | null {
     .reduce((best, b) => (b.price < best.price ? b : best))
 }
 
-export type MobilePerson = { network: Network; tier: DataTier }
+/**
+ * One person's phone.
+ *
+ * `bundleItemId` is the item id of a real bundle. Links made before the
+ * builder showed real bundles carry a tier id here instead; those still
+ * resolve, through pickBundle, so old estimates keep working.
+ */
+export type MobilePerson = { network: Network; bundleItemId: string }
 
 export type MobileEstimate = {
   total: number
   currency: string
-  people: { network: Network; tier: DataTier; bundle: Bundle | null }[]
+  people: { network: Network; bundleItemId: string; bundle: Bundle | null }[]
   observedAt: string | null
   sources: SourceRef[]
   assumptions: string[]
@@ -143,7 +177,14 @@ export type MobileEstimate = {
 /** Monthly mobile cost for everyone in the household who has a phone. */
 export async function computeMobile(people: MobilePerson[], currency = 'USD'): Promise<MobileEstimate> {
   const bundles = (await mobileBundles()).filter((b) => b.currency === currency)
-  const resolved = people.map((p) => ({ ...p, bundle: pickBundle(bundles, DATA_TIER_MAP.get(p.tier)?.gb ?? 1) }))
+  const byId = new Map(bundles.map((b) => [b.itemId, b]))
+
+  const resolved = people.map((p) => {
+    const tier = DATA_TIER_MAP.get(p.bundleItemId as DataTier)
+    // A tier id means an older link, from before real bundles were shown.
+    const bundle = tier ? pickBundle(bundles, tier.gb) : byId.get(p.bundleItemId) ?? null
+    return { ...p, bundle }
+  })
 
   const total = resolved.reduce((a, r) => a + (r.bundle?.price ?? 0), 0)
   const dates = resolved.map((r) => r.bundle?.observedAt).filter((d): d is string => !!d).sort()
@@ -152,8 +193,7 @@ export async function computeMobile(people: MobilePerson[], currency = 'USD'): P
   if (resolved.some((r) => !r.bundle)) {
     warnings.push('No current bundle price is held for part of this household, so mobile cost is understated.')
   }
-  const offNetwork = resolved.filter((r) => r.network !== 'econet' && r.bundle)
-  if (offNetwork.length) {
+  if (resolved.some((r) => !hasOwnPrices(r.network) && r.bundle)) {
     warnings.push('Only Econet bundle prices are collected. Other networks are priced from the Econet ladder.')
   }
 
@@ -166,27 +206,35 @@ export async function computeMobile(people: MobilePerson[], currency = 'USD'): P
     observedAt: dates.length ? dates[dates.length - 1] : null,
     sources: src ? [{ id: src.id, name: src.name, url: src.homepageUrl, kind: src.kind }] : [],
     assumptions: [
-      'Each person is priced at the closest-fitting current bundle covering their data use.',
+      'Each person is priced at the bundle they chose.',
       'Bundle validity is not recorded in the source, so these are treated as monthly purchases.',
     ],
     warnings,
   }
 }
 
-/** URL encoding: `econet:heavy,netone:light`. */
+/**
+ * URL encoding: `econet:private-wifi-10gb,netone:data-1gb`.
+ *
+ * Bundle ids contain hyphens but never a colon or a comma, so the split is
+ * unambiguous. An unknown id is kept rather than dropped — it resolves to
+ * "no bundle held" downstream, which is reported, instead of the person
+ * silently vanishing from the household.
+ */
 export function parseMobilePeople(raw: string | undefined): MobilePerson[] | null {
   if (raw == null) return null
   if (raw === '') return []
   const out: MobilePerson[] = []
   for (const part of raw.split(',')) {
-    const [net, tier] = part.split(':')
-    const network = NETWORKS.find((n) => n.id === net)?.id
-    const t = DATA_TIER_MAP.has(tier as DataTier) ? (tier as DataTier) : null
-    if (network && t) out.push({ network, tier: t })
+    const i = part.indexOf(':')
+    if (i < 0) continue
+    const network = NETWORKS.find((n) => n.id === part.slice(0, i))?.id
+    const bundleItemId = part.slice(i + 1)
+    if (network && bundleItemId) out.push({ network, bundleItemId })
   }
   return out
 }
 
 export function encodeMobilePeople(people: MobilePerson[]): string {
-  return people.map((p) => `${p.network}:${p.tier}`).join(',')
+  return people.map((p) => `${p.network}:${p.bundleItemId}`).join(',')
 }

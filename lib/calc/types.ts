@@ -95,6 +95,11 @@ export type HouseholdProfile = {
   basketExclude?: string[]
   /** Basket keys with a user-set monthly quantity. */
   basketQty?: Record<string, number>
+  /**
+   * Items the user added themselves, by item id, with a monthly quantity.
+   * Priced exactly like the standard basket — no separate path.
+   */
+  basketExtra?: Record<string, number>
 }
 
 export type CostLine = {
