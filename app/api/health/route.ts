@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { db, schema } from '@/lib/db'
-import { desc, sql } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 import { availableProviders } from '@/lib/ai/providers'
+import { SUBURBS } from '@/data/housing'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,36 @@ export async function GET() {
   } catch (e) {
     healthy = false
     checks.database = { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+
+  /* Reference data the app cannot function without.
+     Suburbs were absent from production for weeks because the seeder that
+     writes them was never wired into the one that runs, and nothing
+     noticed: pages rendered, the build passed, the picker was just empty.
+     Silence is the failure mode worth checking for. */
+  try {
+    const suburbs = await db
+      .select({ n: sql<number>`count(*)` })
+      .from(schema.locations)
+      .where(eq(schema.locations.kind, 'suburb'))
+      .get()
+    const housing = await db.select({ n: sql<number>`count(*)` }).from(schema.housingRanges).get()
+
+    const held = Number(suburbs?.n ?? 0)
+    const bands = Number(housing?.n ?? 0)
+    const expected = SUBURBS.length
+    const ok = held >= expected && bands > 0
+
+    checks.referenceData = {
+      ok,
+      suburbs: { held, expected },
+      housingRanges: bands,
+      ...(ok ? {} : { fix: 'Run the "Set up the database" workflow — the seed is missing or incomplete.' }),
+    }
+    if (!ok) healthy = false
+  } catch (e) {
+    healthy = false
+    checks.referenceData = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
   try {

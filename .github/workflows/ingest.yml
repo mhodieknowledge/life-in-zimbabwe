@@ -9,6 +9,11 @@ on:
     - cron: '17 */6 * * *'
     # Slow-moving: ZIMSTAT releases and fuel history, once a day.
     - cron: '43 4 * * *'
+    # Rent, once a month. It is researched from live listings via Gemini
+    # with Google Search, which is the metered call in this project, and
+    # asking rents do not move week to week. A full sweep is 120 grounded
+    # searches against a free-tier allowance of 5,000 a month.
+    - cron: '25 2 1 * *'
   workflow_dispatch:
     inputs:
       collectors:
@@ -25,7 +30,9 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The monthly rent sweep is paced to survive a free-tier key, so it is
+    # the long one: 120 searches at a few seconds apart.
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +70,8 @@ jobs:
         run: |
           if [ -n "${{ github.event.inputs.collectors }}" ]; then
             npx tsx scripts/ingest.ts ${{ github.event.inputs.collectors }}
+          elif [ "${{ github.event.schedule }}" = "25 2 1 * *" ]; then
+            npx tsx scripts/ingest.ts rent-research
           elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
             npx tsx scripts/ingest.ts zimstat fuel-history
           else
@@ -72,3 +81,7 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
+          # Only the rent collector uses this. Absent, that collector logs
+          # that it has no key and writes nothing; every other collector is
+          # unaffected.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
