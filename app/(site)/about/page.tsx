@@ -33,7 +33,7 @@ export default async function About() {
         title="What this is"
         chips={
           <>
-            <Chip icon="database">{coverage.observations.toLocaleString()} observations</Chip>
+            <Chip icon="database">{coverage.observations.toLocaleString()} prices collected</Chip>
             <Chip icon="public">Zimbabwe</Chip>
           </>
         }
@@ -54,7 +54,7 @@ export default async function About() {
         <SectionHeader title="Where it stands" />
         <div className="liz-grid-metrics stagger">
           <MetricWidget
-            label="Price observations"
+            label="Prices collected"
             value={coverage.observations.toLocaleString()}
             unit={`${coverage.currentObservations.toLocaleString()} current era`}
             icon="database"
@@ -102,11 +102,11 @@ export default async function About() {
         )}
         <Card variant="outlined" padding={20}>
           <p className="t-body" style={{ color: 'var(--text-2)' }}>
-            ZIMSTAT publishes three separate inflation rates for the same month because one would
-            not describe the country. &ldquo;The price of bread&rdquo; is therefore not a number
-            here: it is a number plus a currency plus a rate basis plus a place plus a date. Any
-            platform that collapses that into one column throws away the most decision-relevant
-            information a household has, so we do not collapse it.
+            A loaf of bread does not have one price in Zimbabwe. It has a US dollar price and a
+            ZiG price, and the ZiG price depends on which exchange rate the shop is using that
+            day, and both depend on where you are and when you asked. A site that squashes all
+            of that into a single figure has thrown away the part you actually needed, so we
+            show it as it is.
           </p>
           <div style={{ marginTop: 16 }}>
             <Button href="/data/currency" variant="text" trailingIcon="arrow_forward">See every rate in force</Button>

@@ -52,7 +52,7 @@ const PIPELINE = [
   ['Compared', 'A sharp outlier is held for review, not discarded.'],
   ['Scored', 'Confidence starts below an official source and decays with age.'],
   ['Moderated', 'A person checks it before it appears anywhere public.'],
-  ['Published with provenance', 'Labelled a community report, visibly distinct from a tariff.'],
+  ['Shown as a shopper report', 'Marked as coming from someone who was there, not from a price list.'],
 ]
 
 export default async function ContributePage({

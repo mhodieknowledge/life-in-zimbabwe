@@ -23,6 +23,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 }
 
+/**
+ * "High volatility" is a word from the data model, not from anyone's
+ * life. What a reader wants to know is whether the price moves.
+ */
+const PRICE_CHANGE_LABEL: Record<string, string> = {
+  high: 'Changes often',
+  medium: 'Changes now and then',
+  low: 'Fairly steady',
+  static: 'Rarely changes',
+}
+
 export default async function CategoryPage({
   params,
   searchParams,
@@ -127,7 +138,7 @@ export default async function CategoryPage({
           <>
             {summary?.latestObserved && <Chip icon="schedule">Updated {relativeAge(summary.latestObserved)}</Chip>}
             {cat.isEssential && <Chip tone="primary">Essential</Chip>}
-            <Chip>{cat.volatility} volatility</Chip>
+            <Chip>{PRICE_CHANGE_LABEL[cat.volatility] ?? cat.volatility}</Chip>
             {summary && summary.currentCount > 0 && (
               <Chip tone="positive" icon="check_circle">{summary.currentCount} current</Chip>
             )}
@@ -256,7 +267,7 @@ export default async function CategoryPage({
                   status={i.n < 3 ? 'thin' : undefined}
                   meta={[
                     relativeAge(i.observedAt),
-                    `${i.n} observation${i.n === 1 ? '' : 's'}`,
+                    `${i.n} price${i.n === 1 ? '' : 's'} checked`,
                     i.retailers > 0 ? `${i.retailers} seller${i.retailers === 1 ? '' : 's'}` : null,
                   ].filter(Boolean) as string[]}
                   href={i.n > 2 ? `/trends?item=${i.id}` : undefined}

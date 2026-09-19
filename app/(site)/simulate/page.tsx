@@ -210,7 +210,7 @@ export default async function SimulatePage({ searchParams }: { searchParams: Pro
                 ))}
                 <Disclosure label="Why these are separate" icon="info" tone="quiet">
                   <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                    We hold no rent observations to recompute from, so a rent change is applied at
+                    We have no rent prices to work from, so a rent change is applied at
                     the figure you entered rather than modelled from data.
                   </p>
                 </Disclosure>

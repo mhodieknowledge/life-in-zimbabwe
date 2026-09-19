@@ -105,7 +105,7 @@ export default async function DataPage() {
         <Disclosure label="What we hold" tone="quiet">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <KeyValue label="Official statistics" value={coverage.officialStatistics} />
-            <KeyValue label="Price observations" value={coverage.observations.toLocaleString()} />
+            <KeyValue label="Prices collected" value={coverage.observations.toLocaleString()} />
             <KeyValue label="Current era" value={coverage.currentObservations.toLocaleString()} muted />
             <KeyValue label="Distinct items" value={coverage.items.toLocaleString()} muted />
           </div>

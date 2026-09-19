@@ -43,7 +43,7 @@ export default async function CurrencyPage() {
       <section style={{ marginTop: 28 }}>
         <ChartCard title="Rates in force">
           <BarList
-            title="USD to ZiG by rate basis"
+            title="What one US dollar gets you"
             items={headline.map((r) => ({ label: BASIS_LABELS[r!.basis as RateBasis] ?? r!.basis, value: r!.rate }))}
             format={(v) => v.toFixed(2)}
             highlight={BASIS_LABELS.cash}
@@ -105,8 +105,8 @@ export default async function CurrencyPage() {
       <section style={{ marginTop: 40 }}>
         <Disclosure label="How rates are handled" tone="quiet">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <KeyValue label="Conversion names its basis" value="Always" />
-            <KeyValue label="Rate used" value="In force on the observation date" muted />
+            
+            <KeyValue label="Rate used" value="Whatever it was on the day the price was seen" muted />
             <KeyValue label="Missing rate" value="Fails, never substitutes" muted />
             <KeyValue label="Currency change" value="Drawn as a break" muted />
           </div>

@@ -26,7 +26,7 @@ export const BASIS_LABELS: Record<RateBasis, string> = {
   informal_low: 'Informal (low)',
   informal_high: 'Informal (high)',
   cash: 'Cash rate',
-  retailer: 'Retailer till rate',
+  retailer: 'Shop till rate',
 }
 
 export const BASIS_DESCRIPTIONS: Record<RateBasis, string> = {

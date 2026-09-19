@@ -96,7 +96,7 @@ export default async function TrendsPage({
         </section>
       ) : (
         <section style={{ marginTop: 24 }}>
-          <EmptyState icon="trending_up" title="Not enough dated observations" />
+          <EmptyState icon="trending_up" title="Not enough prices with dates yet" />
         </section>
       )}
 
@@ -128,7 +128,7 @@ export default async function TrendsPage({
                 <KeyValue
                   key={`${s.period}-${s.currency}`}
                   label={fmtMonth(s.period)}
-                  sub={`${s.n} observation${s.n === 1 ? '' : 's'}`}
+                  sub={`${s.n} price${s.n === 1 ? '' : 's'} checked`}
                   value={`${s.value.toFixed(2)} ${s.currency}`}
                   muted={s.currency === 'ZWL'}
                 />
