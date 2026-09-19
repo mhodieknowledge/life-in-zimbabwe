@@ -205,7 +205,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
 
         {current === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-            <Field label="Home">
+            <Field label="Home" group>
               <ChoiceCards
                 name="housingType"
                 value={profile.housingType}
@@ -217,7 +217,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
                 }))}
               />
             </Field>
-            <Field label="Tenure">
+            <Field label="Tenure" group>
               <SegmentedField
                 name="tenure"
                 value={profile.tenure}
@@ -237,7 +237,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
               <TextInput type="number" name="electricityKwh" min={0} max={5000} defaultValue={profile.electricityKwh} suffix="kWh" inputMode="numeric" />
             </Field>
 
-            <Field label="Do you run a car?">
+            <Field label="Do you run a car?" group>
               <SegmentedField
                 name="hasVehicle"
                 value={profile.hasVehicle ? 'on' : ''}
@@ -245,7 +245,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
               />
             </Field>
 
-            <Field label="If yes, what and how far">
+            <Field label="If yes, what and how far" group>
               <FieldGrid>
                 <Select
                   name="vehicleType"
@@ -267,7 +267,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
               <Field label="Monthly take-home">
                 <TextInput type="number" name="incomeMonthly" min={0} step="any" defaultValue={profile.incomeMonthly || ''} placeholder="0" inputMode="decimal" />
               </Field>
-              <Field label="Paid in">
+              <Field label="Paid in" group>
                 <SegmentedField
                   name="incomeCurrency"
                   value={profile.incomeCurrency}
@@ -280,7 +280,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
               <TextInput type="number" name="mobileSpendMonthly" min={0} step="any" defaultValue={profile.mobileSpendMonthly ?? ''} placeholder="0" inputMode="decimal" />
             </Field>
 
-            <Field label="Spending level">
+            <Field label="Spending level" group>
               <SegmentedField
                 name="lifestyle"
                 value={profile.lifestyle}

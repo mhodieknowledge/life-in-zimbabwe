@@ -46,7 +46,7 @@ export default async function FuelCalc({
               suffix="km/L"
             />
           </Field>
-          <Field label="Vehicle" span>
+          <Field label="Vehicle" span group>
             <ChoiceCards
               name="type"
               value={type}

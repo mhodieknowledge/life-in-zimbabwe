@@ -125,7 +125,7 @@ export default async function ContributePage({
               <Field label="Price paid">
                 <TextInput type="number" name="value" required min={0.01} step="any" placeholder="0.00" inputMode="decimal" />
               </Field>
-              <Field label="Currency">
+              <Field label="Currency" group>
                 <SegmentedField
                   name="currency"
                   value="USD"

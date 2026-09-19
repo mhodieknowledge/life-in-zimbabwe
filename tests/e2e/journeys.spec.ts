@@ -10,8 +10,10 @@ async function open(page: Page, path: string) {
 
 const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
-  '/cities', '/cities/harare-city', '/build', '/simulate', '/compare',
-  '/trends', '/data', '/data/currency', '/data/sources',
+  '/cost-of-living/food-produce', '/cost-of-living/government-fees',
+  '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
+  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?mode=city',
+  '/compare?mode=household', '/trends', '/data', '/data/currency', '/data/sources',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/methodology', '/about',
 ]
@@ -54,19 +56,34 @@ test('the homepage leads with the currency spread', async ({ page }) => {
   await expect(page.locator('text=/% apart/i')).toBeVisible()
 })
 
-test('building a household produces a traceable breakdown', async ({ page }) => {
-  await open(page, '/build?adults=2&children=2&incomeMonthly=800&incomeCurrency=USD&electricityKwh=400&hasVehicle=true&vehicleKmPerMonth=900&lifestyle=modest')
+test('the builder walks through its steps and keeps the answers', async ({ page }) => {
+  await open(page, '/build?step=1')
 
-  await expect(page.locator('text=/estimated monthly cost/i')).toBeVisible()
+  // Step 1 owns the household fields and carries nothing stale.
+  await expect(page.locator('select[name="locationId"]')).toBeVisible()
+  await page.locator('input[name="adults"]').fill('2')
+  await page.locator('input[name="children"]').fill('2')
+  await page.locator('button[type="submit"]').click()
+
+  // Step 2 must have received step 1's answers as hidden inputs.
+  await expect(page).toHaveURL(/step=2/)
+  await expect(page).toHaveURL(/adults=2/)
+  await expect(page.locator('input[name="housingType"]')).toHaveCount(7)
+})
+
+test('building a household produces a traceable breakdown', async ({ page }) => {
+  await open(page, '/build?step=result&adults=2&children=2&incomeMonthly=800&incomeCurrency=USD&electricityKwh=400&hasVehicle=true&vehicleKmPerMonth=900&lifestyle=modest')
+
+  await expect(page.locator('text=/monthly cost/i').first()).toBeVisible()
 
   // Gaps are declared, not hidden.
-  await expect(page.locator('text=/not included|incomplete/i').first()).toBeVisible()
+  await expect(page.locator('text=/unpriced|not in this total|no data/i').first()).toBeVisible()
 
   // Every calculation can be expanded into its steps.
   const details = page.locator('details')
   expect(await details.count()).toBeGreaterThan(0)
   await details.first().locator('summary').click()
-  await expect(details.first().locator('table')).toBeVisible()
+  await expect(details.first().locator('li').first()).toBeVisible()
 })
 
 test('changing the rate basis changes the affordability verdict', async ({ page }) => {
@@ -79,9 +96,9 @@ test('changing the rate basis changes the affordability verdict', async ({ page 
 
 test('simulating a change reports which lines moved', async ({ page }) => {
   await open(page, '/simulate?adults=2&children=2&incomeMonthly=800&electricityKwh=300&rentChange=50')
-  await expect(page.locator('text=/what changes/i')).toBeVisible()
+  await expect(page.locator('text=/lines that moved/i')).toBeVisible()
   await expect(page.locator('text=/before/i').first()).toBeVisible()
-  await expect(page.locator('text=/applied directly|rent change/i').first()).toBeVisible()
+  await expect(page.locator('text=/applied as entered|rent change/i').first()).toBeVisible()
 })
 
 test('the assistant answers from data and shows its tool calls', async ({ page }) => {
@@ -89,7 +106,7 @@ test('the assistant answers from data and shows its tool calls', async ({ page }
   // The engine's exact figure for 350 units including the 6% REA levy.
   // It legitimately appears more than once (headline and derivation).
   await expect(page.locator('text=/63\\.60/').first()).toBeVisible()
-  await expect(page.locator('text=/traced to a tool result/i')).toBeVisible()
+  await expect(page.locator('text=/every figure traced/i')).toBeVisible()
 })
 
 test('the assistant declines when it has no data', async ({ page }) => {
@@ -136,17 +153,43 @@ test('charts carry text alternatives for screen readers', async ({ page }) => {
 })
 
 test('form controls all have labels', async ({ page }) => {
-  await open(page, '/contribute')
-  const controls = page.locator('input:not([type="hidden"]), select, textarea')
-  const n = await controls.count()
-  for (let i = 0; i < n; i++) {
-    const c = controls.nth(i)
-    const labelled = await c.evaluate((el) => {
-      const id = el.getAttribute('id')
-      if (id && document.querySelector(`label[for="${id}"]`)) return true
-      if (el.closest('label')) return true
-      return Boolean(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'))
-    })
-    expect(labelled, `control ${i} on /contribute has no label`).toBe(true)
+  for (const path of ['/contribute', '/build?step=1', '/build?step=3', '/build?step=4', '/calculators/fuel', '/admin/login']) {
+    await open(page, path)
+    const controls = page.locator('input:not([type="hidden"]), select, textarea')
+    const n = await controls.count()
+    for (let i = 0; i < n; i++) {
+      const c = controls.nth(i)
+      const labelled = await c.evaluate((el) => {
+        const id = el.getAttribute('id')
+        if (id && document.querySelector(`label[for="${id}"]`)) return true
+        if (el.closest('label')) return true
+        if (el.closest('fieldset')?.querySelector('legend')) return true
+        return Boolean(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'))
+      })
+      expect(labelled, `control ${i} on ${path} has no label`).toBe(true)
+    }
   }
+})
+
+test('nothing overflows at the narrowest supported phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const path of ['/', '/cost-of-living/government-fees', '/build?step=2', '/compare', '/ask', '/data']) {
+    await open(page, path)
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    )
+    expect(overflows, `${path} scrolls horizontally at 390px`).toBe(false)
+  }
+})
+
+test('the mobile drawer opens and closes without JavaScript state', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/')
+
+  const drawer = page.locator('.liz-drawer')
+  await expect(drawer).toBeHidden()
+
+  await page.locator('.liz-menu-btn').click()
+  await expect(drawer).toBeVisible()
+  await expect(drawer.getByRole('link', { name: /explore/i }).first()).toBeVisible()
 })

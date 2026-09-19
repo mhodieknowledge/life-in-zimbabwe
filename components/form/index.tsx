@@ -24,29 +24,52 @@ export function Field({
   htmlFor,
   children,
   span,
+  group,
 }: {
   label: string
   hint?: string
   htmlFor?: string
   children: ReactNode
   span?: boolean
+  /**
+   * True when the control is a radio group. A `<label>` may only wrap one
+   * form control, so a group gets a heading instead — its radios are each
+   * wrapped in their own label already.
+   */
+  group?: boolean
 }) {
+  const style = { minWidth: 0, gridColumn: span ? '1 / -1' : undefined }
+
+  const caption = (
+    <span className="t-label" style={{ display: 'block', marginBottom: 7, color: 'var(--text-2)' }}>
+      {label}
+    </span>
+  )
+  const note = hint ? (
+    <span className="t-xs" style={{ display: 'block', color: 'var(--text-3)', marginTop: 6 }}>
+      {hint}
+    </span>
+  ) : null
+
+  if (group) {
+    return (
+      <fieldset style={{ ...style, border: 0, margin: 0, padding: 0 }}>
+        <legend className="t-label" style={{ padding: 0, marginBottom: 7, color: 'var(--text-2)' }}>
+          {label}
+        </legend>
+        {children}
+        {note}
+      </fieldset>
+    )
+  }
+
+  // Wrapping associates the label with the control without needing an id.
   return (
-    <div style={{ minWidth: 0, gridColumn: span ? '1 / -1' : undefined }}>
-      <label
-        htmlFor={htmlFor}
-        className="t-label"
-        style={{ display: 'block', marginBottom: 7, color: 'var(--text-2)' }}
-      >
-        {label}
-      </label>
+    <label htmlFor={htmlFor} style={{ display: 'block', ...style }}>
+      {caption}
       {children}
-      {hint && (
-        <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>
-          {hint}
-        </p>
-      )}
-    </div>
+      {note}
+    </label>
   )
 }
 

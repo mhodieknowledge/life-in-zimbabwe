@@ -35,7 +35,11 @@ const DRAWER_NAV = [
 
 function Wordmark() {
   return (
-    <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 9, flexShrink: 0 }} aria-label="Life in Zim, home">
+    <Link
+      href="/"
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 9, flexShrink: 0, minHeight: 44 }}
+      aria-label="Life in Zim, home"
+    >
       <span
         aria-hidden="true"
         style={{
@@ -58,26 +62,20 @@ function RateTicker() {
   if (!spread) return null
 
   return (
+    /* The link is 44px so the target meets the minimum; the pill inside
+       stays 34px so the bar does not look heavy. */
     <Link
       href="/data/currency"
       title="Official rate to cash rate"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        height: 34,
-        padding: '0 10px',
-        borderRadius: 'var(--radius-full)',
-        background: 'var(--surface)',
-        border: '1px solid var(--border)',
-        flexShrink: 0,
-      }}
+      className="liz-ticker"
     >
-      <span className="t-label liz-ticker__label" style={{ fontSize: 10 }}>USD/ZIG</span>
-      <span className="num" style={{ fontSize: 13.5, fontWeight: 650 }}>{spread.official.toFixed(2)}</span>
-      <Icon name="arrow_right_alt" size={15} style={{ color: 'var(--text-3)' }} />
-      <span className="num" style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--up)' }}>
-        {spread.cash.toFixed(2)}
+      <span className="liz-ticker__pill">
+        <span className="t-label liz-ticker__label">USD/ZIG</span>
+        <span className="num liz-ticker__rate">{spread.official.toFixed(2)}</span>
+        <Icon name="arrow_right_alt" size={15} style={{ color: 'var(--text-3)' }} />
+        <span className="num liz-ticker__rate" style={{ color: 'var(--up)' }}>
+          {spread.cash.toFixed(2)}
+        </span>
       </span>
     </Link>
   )

@@ -28,6 +28,8 @@ npm run dev             # http://localhost:3000
 
 No API keys are required. The AI assistant runs on a deterministic engine when no language-model provider is configured, and answers the core questions with full grounding.
 
+To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — hosting options, every environment variable, and the one constraint that rules out serverless platforms.
+
 To create an administrator for moderation:
 
 ```bash
@@ -94,3 +96,5 @@ Community contributions are the designed mechanism for closing those gaps, which
 `docs/planning/` holds the research and design record: what was verified about each source, the data model, the methodology the calculations implement, the design language, the AI architecture and the technical decisions.
 
 Start with `00-research-findings.md` — it records what was actually verified by live request, including the negative findings.
+
+`docs/DEPLOYMENT.md` covers hosting: Docker Compose, a plain VPS and Fly.io, the full environment-variable reference, backups and health checks.

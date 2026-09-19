@@ -260,7 +260,7 @@ export default async function SimulatePage({ searchParams }: { searchParams: Pro
               </Field>
 
               {profile.hasVehicle && (
-                <Field label="Give up the car?" span>
+                <Field label="Give up the car?" span group>
                   <SegmentedField
                     name="dropVehicle"
                     value={delta.dropVehicle ? 'on' : ''}
