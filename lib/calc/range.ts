@@ -42,7 +42,7 @@ export type Evidence = {
   /** Whether the figure is for the place asked about, or a stand-in. */
   localityMatch?: 'exact' | 'city' | 'national' | 'none'
   /** A published tariff or official statistic outranks a scraped listing. */
-  sourceKind?: 'tariff' | 'official' | 'observation' | 'community' | 'editorial'
+  sourceKind?: 'tariff' | 'official' | 'observation' | 'community' | 'editorial' | 'research' | 'listing'
 }
 
 const DAY = 86_400_000
@@ -73,6 +73,13 @@ export function gradeConfidence(e: Evidence): Confidence {
 
   // Editorial reference ranges are a stand-in for data we do not hold.
   if (e.sourceKind === 'editorial') return 'low'
+
+  /* Asking rents read off listings. Real and current, so better than a
+     compiled band — but an asking price is not a rent paid, and a handful
+     of listings is not a market, so it is capped at moderate. */
+  if (e.sourceKind === 'research') {
+    return e.observations >= 5 && days <= 120 ? 'moderate' : 'low'
+  }
 
   let score = 0
   score += e.observations >= 12 ? 2 : e.observations >= 4 ? 1 : 0

@@ -12,6 +12,8 @@ export type ToolSpec = { name: string; description: string; parameters: Record<s
 export type ProviderResponse = {
   text: string
   toolCalls: { id: string; name: string; args: Record<string, unknown> }[]
+  /** Pages a search-grounded answer drew on, when the provider reports them. */
+  citations?: { url: string; title: string }[]
   tokens?: number
 }
 
@@ -161,7 +163,11 @@ export class GeminiProvider implements LLMProvider {
     return !!this.key
   }
 
-  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+  async chat(
+    messages: ChatMessage[],
+    tools: ToolSpec[],
+    opts: { maxTokens?: number; googleSearch?: boolean } = {},
+  ): Promise<ProviderResponse> {
     /* Gemini carries the system prompt separately and has no "tool" role:
        a tool result is a functionResponse part in a user turn. */
     const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
@@ -202,6 +208,15 @@ export class GeminiProvider implements LLMProvider {
       }]
     }
 
+    /* Google Search grounding. Off by default and never enabled for the
+       assistant: at request time every figure must come from our own
+       tools, and a search result is not one. It is switched on only by
+       the rent collector, which treats what comes back as a source to
+       record with its citations, not as an answer to repeat. */
+    if (opts.googleSearch) {
+      body.tools = [{ google_search: {} }]
+    }
+
     const res = await fetch(`${this.base}/models/${this.model}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key! },
@@ -212,12 +227,23 @@ export class GeminiProvider implements LLMProvider {
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
 
     const json = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }[] } }[]
+      candidates?: {
+        content?: { parts?: { text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }[] }
+        groundingMetadata?: { groundingChunks?: { web?: { uri: string; title?: string } }[] }
+      }[]
       usageMetadata?: { totalTokenCount?: number }
     }
 
     const parts = json.candidates?.[0]?.content?.parts ?? []
     const text = parts.map((p) => p.text ?? '').join('').trim()
+
+    /* Where the grounded claims came from. Kept so a figure sourced from
+       the web can be recorded with the page it came from, rather than
+       appearing as something the platform simply asserts. */
+    const citations = (json.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [])
+      .map((c) => c.web)
+      .filter((w): w is { uri: string; title?: string } => !!w?.uri)
+      .map((w) => ({ url: w.uri, title: w.title ?? '' }))
     const toolCalls = parts
       .filter((p) => p.functionCall)
       .map((p, i) => ({
@@ -228,7 +254,7 @@ export class GeminiProvider implements LLMProvider {
         args: p.functionCall!.args ?? {},
       }))
 
-    return { text, toolCalls, tokens: json.usageMetadata?.totalTokenCount }
+    return { text, toolCalls, citations, tokens: json.usageMetadata?.totalTokenCount }
   }
 }
 

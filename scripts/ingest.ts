@@ -9,16 +9,25 @@ import { eq } from 'drizzle-orm'
 import { collectExchangeRates, probeRbz } from '../lib/ingest/collectors/exchange-rates'
 import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
 import { collectZpcPrices } from '../lib/ingest/collectors/zpc-prices'
+import { collectRentResearch } from '../lib/ingest/collectors/rent-research'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
 
-type Collector = { name: string; run: (log: (s: string) => void) => Promise<number> }
+type Collector = {
+  name: string
+  run: (log: (s: string) => void) => Promise<number>
+  /** Excluded from a bare run: costs money, or needs a key most setups lack. */
+  optIn?: boolean
+}
 
 const COLLECTORS: Collector[] = [
   { name: 'exchange-rates', run: async (log) => { await probeRbz(log); return await collectExchangeRates(log) } },
   { name: 'zesa-tariff', run: collectZesaTariff },
   { name: 'zpc-prices', run: collectZpcPrices },
+  /* Opt-in: needs GEMINI_API_KEY and costs API calls, so it is not part
+     of the default run. Invoke it by name. */
+  { name: 'rent-research', run: collectRentResearch, optIn: true },
   { name: 'fuel-history', run: collectFuelHistory },
   { name: 'zimstat', run: collectZimstat },
   { name: 'zpc-tables', run: collectZpcTables },
@@ -62,7 +71,11 @@ async function runOne(c: Collector) {
 
 async function main() {
   const requested = process.argv.slice(2).filter((a) => !a.startsWith('-'))
-  const list = requested.length ? COLLECTORS.filter((c) => requested.includes(c.name)) : COLLECTORS
+  /* Naming a collector runs it whatever its flags; a bare run skips the
+     opt-in ones so a scheduled ingest never quietly spends API credit. */
+  const list = requested.length
+    ? COLLECTORS.filter((c) => requested.includes(c.name))
+    : COLLECTORS.filter((c) => !c.optIn)
 
   if (!list.length) {
     console.error(`No matching collector. Available: ${COLLECTORS.map((c) => c.name).join(', ')}`)

@@ -45,9 +45,13 @@ export type HousingEstimate = {
 
 /** Rank of a source when several cover the same query. */
 const SOURCE_RANK: Record<string, number> = {
-  community: 4,
-  listing: 3,
-  official: 2,
+  community: 5,
+  listing: 4,
+  official: 3,
+  /* Asking rents read off real listings by a search-grounded model. Better
+     than a compiled band because it is current and cites its pages; below
+     a collected listing or a submission from someone who actually pays it. */
+  research: 2,
   editorial: 1,
 }
 
@@ -101,6 +105,9 @@ export async function estimateHousing(q: HousingQuery): Promise<HousingEstimate 
   const warnings: string[] = []
   if (best.sourceKind === 'editorial') {
     warnings.push('Rent here is a reference band, not observed prices. It is the least certain figure in this budget.')
+  }
+  if (best.sourceKind === 'research') {
+    warnings.push('Rent here comes from asking prices in current listings, not from rents actually paid.')
   }
   if (locality === 'city') {
     warnings.push('No suburb-level rent held, so this spans the whole city.')
