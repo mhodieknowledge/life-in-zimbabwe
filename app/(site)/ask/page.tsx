@@ -34,6 +34,11 @@ export default async function AskPage({
 
   return (
     <div className="page page-narrow liz-askpage">
+      {/* The chat has no visible page title — the thread is the page — but
+          every page still needs one heading for anyone navigating by
+          headings rather than by sight. */}
+      <h1 className="sr-only">Ask about the cost of living in Zimbabwe</h1>
+
       <Chat initialQuestion={question} />
 
       <noscript>

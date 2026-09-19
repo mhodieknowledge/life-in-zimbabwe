@@ -1,16 +1,15 @@
 import Link from 'next/link'
-import {
-  rateSpread, latestRates, headlineInflation, priceMovers,
-  countForCategories, dataCoverage, provincialInflation,
-} from '@/lib/db/queries'
-import { loadPovertyLines } from '@/lib/calc/affordability'
+import { priceMovers, countForCategories, dataCoverage } from '@/lib/db/queries'
 import { computeElectricity } from '@/lib/calc/electricity'
-import { getPrice, getSeries } from '@/lib/calc/prices'
+import { getPrice } from '@/lib/calc/prices'
 import { fmtMoney, relativeAge, unitName } from '@/lib/format'
 import { EXPLORE_GROUPS } from '@/lib/taxonomy'
 import { Button, Card, Icon, SectionHeader, Chip } from '@/components/ui'
-import { MetricWidget, CategoryTile, Trend, StatusChip } from '@/components/data'
-import { Sparkline, BarList, ChartCard } from '@/components/charts'
+import { CategoryTile, Trend, StatusChip } from '@/components/data'
+import { Sparkline } from '@/components/charts'
+import { HeroArt } from '@/components/shell/HeroArt'
+import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
+import { formatRange } from '@/lib/calc/range'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
    run at most daily, so serving a five-minute-old page costs nothing in
@@ -33,23 +32,16 @@ const SCENARIOS = [
 ]
 
 export default async function Home() {
-  const spread = await rateSpread()
-  const rates = await latestRates()
-  const inflation = await headlineInflation()
   const movers = await priceMovers(6)
   const coverage = await dataCoverage()
-  const poverty = await loadPovertyLines()
-  const provinces = await provincialInflation('ZWG')
+  const cityRanking = await rankCitiesByCost()
 
   const petrol = await getPrice('petrol', { currency: 'USD', currentEraOnly: true })
-  const petrolSeries = (await getSeries('petrol')).slice(-14).map((p) => p.value)
   const electricity = await computeElectricity(150)
   const produce = await countForCategories(['food-produce', 'food'])
   const groupCounts = await Promise.all(
     EXPLORE_GROUPS.map(async (group) => ({ group, count: (await countForCategories(group.categories)).count })),
   )
-
-  const weighted = inflation.find((i) => i.series === 'cpi_weighted')
 
   return (
     <>
@@ -90,6 +82,10 @@ export default async function Home() {
               </Button>
             </div>
           </div>
+
+          <div className="liz-hero__art" aria-hidden="true">
+            <HeroArt />
+          </div>
         </div>
       </section>
 
@@ -108,60 +104,38 @@ export default async function Home() {
       </section>
 
 
-      {/* ====================== AT A GLANCE ======================= */}
-      <section className="page" style={{ paddingTop: 12 }}>
-        <SectionHeader title="Zimbabwe at a glance" action="All data" actionHref="/data" />
+      {/* ==================== CHEAPEST TO LIVE IN ================== */}
+      {cityRanking.ranked.length > 0 && (
+        <section className="page" style={{ paddingTop: 44 }}>
+          <SectionHeader
+            title="Where it costs less to live"
+            subtitle={`What a family of ${REFERENCE_HOUSEHOLD.adults + REFERENCE_HOUSEHOLD.children} spends in a month, rent included.`}
+          />
 
-        <div className="liz-grid-metrics stagger">
-          {spread && (
-            <MetricWidget
-              label="Cash rate"
-              value={spread.cash.toFixed(2)}
-              unit="ZiG / US$"
-              sub={`${spread.spreadPct.toFixed(0)}% over official`}
-              icon="currency_exchange"
-              href="/data/currency"
-              accent
-            />
-          )}
+          <div className="liz-citylist">
+            {cityRanking.ranked.map((c, i) => (
+              <Link key={c.cityId} href={`/plan?cityId=${c.cityId}&step=area`} className="liz-cityrow">
+                <span className="liz-cityrow__rank">{i + 1}</span>
+                <span className="liz-cityrow__name">
+                  {c.name}
+                  {i === 0 && <span className="liz-cityrow__tag">Cheapest</span>}
+                </span>
+                <span className="liz-cityrow__cost num">
+                  {formatRange(c.range, (v) => `US$${v.toLocaleString()}`, (v) => v.toLocaleString())}
+                </span>
+                <Icon name="chevron_right" size={18} className="liz-cityrow__go" />
+              </Link>
+            ))}
+          </div>
 
-          {weighted?.yoy != null && (
-            <MetricWidget
-              label="Inflation"
-              value={`${weighted.yoy.toFixed(1)}%`}
-              unit="y/y weighted"
-              sub={weighted.period}
-              icon="trending_up"
-              href="/data"
-              status="official"
-            />
+          {cityRanking.unpriced.length > 0 && (
+            <p className="t-sm" style={{ color: 'var(--text-3)', marginTop: 14 }}>
+              We cannot price rent in {cityRanking.unpriced.map((u) => u.name).join(', ')} yet,
+              so they are left out rather than ranked on an incomplete total.
+            </p>
           )}
-
-          {petrol && petrol.n > 0 && (
-            <MetricWidget
-              label="Petrol"
-              value={fmtMoney(petrol.median, petrol.currency, { decimals: 2 })}
-              unit="per litre"
-              sub={relativeAge(petrol.observedAt)}
-              icon="local_gas_station"
-              href="/cost-of-living/fuel"
-              spark={petrolSeries.length > 2 ? <Sparkline values={petrolSeries} width={120} label="Petrol trend" /> : undefined}
-            />
-          )}
-
-          {poverty && (
-            <MetricWidget
-              label="Poverty line"
-              value={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 0 })}
-              unit="per person / month"
-              sub={poverty.period}
-              icon="balance"
-              href="/data"
-              status="official"
-            />
-          )}
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ========================= EXPLORE ========================= */}
       <section className="page" style={{ paddingTop: 56 }}>
@@ -223,71 +197,41 @@ export default async function Home() {
         </section>
       )}
 
-      {/* ===================== REGIONAL PICTURE ==================== */}
-      {provinces.length > 0 && (
-        <section className="page" style={{ paddingTop: 56 }}>
-          <div className="liz-split">
-            <ChartCard title="Inflation by province" action={
-              <Link href="/cities" className="t-sm liz-section-action" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-                Cities
-              </Link>
-            }>
-              <BarList
-                title="Year-on-year ZiG inflation by province"
-                items={provinces.slice(0, 6).map((p) => ({ label: p.name, value: p.yoy }))}
-                format={(v) => `${v.toFixed(1)}%`}
-              />
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 14 }}>
-                ZIMSTAT · {inflation[0]?.period}
-              </p>
-            </ChartCard>
-
-            <div className="liz-cta-stack">
-              <Card variant="filled" padding={22}>
-                <Icon name="tune" size={26} style={{ color: 'var(--primary)' }} />
-                <h3 className="t-h3" style={{ marginTop: 12 }}>Build your cost of living</h3>
-                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-                  Your household, your income, your monthly picture.
-                </p>
-                <div style={{ marginTop: 16 }}>
-                  <Button href="/build" variant="filled" size="sm" trailingIcon="arrow_forward">Start</Button>
-                </div>
-              </Card>
-
-              <Card variant="filled" padding={22}>
-                <Icon name="auto_awesome" size={26} style={{ color: 'var(--primary)' }} />
-                <h3 className="t-h3" style={{ marginTop: 12 }}>Ask Life in Zim</h3>
-                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-                  Answers from this data, with the working shown.
-                </p>
-                <div style={{ marginTop: 16 }}>
-                  <Button href="/ask" variant="outlined" size="sm" trailingIcon="arrow_forward">Ask</Button>
-                </div>
-              </Card>
+      {/* ========================== NEXT STEP ======================= */}
+      <section className="page" style={{ paddingTop: 56 }}>
+        <div className="liz-grid-tiles">
+          <Card variant="filled" padding={22}>
+            <Icon name="tune" size={26} style={{ color: 'var(--primary)' }} />
+            <h3 className="t-h3" style={{ marginTop: 12 }}>Work out your own costs</h3>
+            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+              A few questions about where you live and who you live with.
+            </p>
+            <div style={{ marginTop: 16 }}>
+              <Button href="/plan" variant="filled" size="sm" trailingIcon="arrow_forward">Start</Button>
             </div>
-          </div>
-        </section>
-      )}
+          </Card>
 
-      {/* ========================== TRUST =========================== */}
+          <Card variant="filled" padding={22}>
+            <Icon name="auto_awesome" size={26} style={{ color: 'var(--primary)' }} />
+            <h3 className="t-h3" style={{ marginTop: 12 }}>Just ask</h3>
+            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+              Type a question and get an answer from real prices.
+            </p>
+            <div style={{ marginTop: 16 }}>
+              <Button href="/ask" variant="outlined" size="sm" trailingIcon="arrow_forward">Ask</Button>
+            </div>
+          </Card>
+        </div>
+      </section>
+
+      {/* ========================== FOOTNOTE ======================== */}
       <section className="page" style={{ paddingTop: 56 }}>
         <div className="liz-trust">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Icon name="database" size={18} style={{ color: 'var(--text-3)' }} />
-            <span className="t-label">Data</span>
-            <span className="t-sm" style={{ color: 'var(--text-2)' }}>
-              {coverage.sources.filter((s) => s.kind !== 'editorial').map((s) => s.name.split(' (')[0]).join(' · ')}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-            <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
-              <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong> observations
-            </span>
-            <span className="t-sm num" style={{ color: 'var(--text-2)' }}>
-              <strong style={{ color: 'var(--text)' }}>{coverage.items.toLocaleString()}</strong> items
-            </span>
-          </div>
+          <span className="t-sm" style={{ color: 'var(--text-2)' }}>
+            <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong>{' '}
+            real prices collected, updated as they change. Where we do not have a price, we say so
+            rather than guess.
+          </span>
         </div>
       </section>
     </>

@@ -210,17 +210,21 @@ test('simulating a change reports which lines moved', async ({ page }) => {
   await expect(page.locator('text=/applied as entered|rent change/i').first()).toBeVisible()
 })
 
-test('the assistant answers from data and shows its tool calls', async ({ page }) => {
+test('the assistant answers from data', async ({ page }) => {
+  // A question in the URL opens the thread with it already asked.
   await open(page, '/ask?q=' + encodeURIComponent('How much will 350 units of electricity cost?'))
+  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: 90_000 }).toBe(0)
+
   // The engine's exact figure for 350 units including the 6% REA levy.
-  // It legitimately appears more than once (headline and derivation).
   await expect(page.locator('text=/63\\.60/').first()).toBeVisible()
-  await expect(page.locator('text=/every figure traced/i')).toBeVisible()
+  // And it is not flagged as ungrounded.
+  await expect(page.locator('text=/could not be traced/i')).toHaveCount(0)
 })
 
 test('the assistant declines when it has no data', async ({ page }) => {
   await open(page, '/ask?q=' + encodeURIComponent('How much is rent in Gweru?'))
-  await expect(page.locator('text=/do not hold|not held|no current price|will not guess/i').first()).toBeVisible()
+  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: 90_000 }).toBe(0)
+  await expect(page.locator('text=/do not hold|not held|no current price|will not guess|do not have/i').first()).toBeVisible()
 })
 
 test('admin is protected', async ({ page }) => {

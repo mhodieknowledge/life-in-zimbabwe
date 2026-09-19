@@ -133,26 +133,54 @@ export function housingSeedRows(): HousingSeedRow[] {
 
   /* A city-level fallback for someone who has not picked a suburb — the
      common case on first use.
-     
-     Built from the medium-density band, widened, rather than spanning
-     every tier. Spanning would be literally true and practically useless:
-     a three-bedroom house in Harare would read "$180–$900", which tells
-     nobody anything. The middle of the market, stretched to acknowledge
-     that the suburb is unknown, is the more useful honest answer — and
-     picking a suburb sharpens it. */
+
+     Averaged across that city's own suburbs rather than from one shared
+     band. The shared band was the same table for every city, so Harare
+     and Bulawayo came out to the identical figure and any "which city is
+     cheaper" comparison was a tie by construction. Averaging over each
+     city's actual mix of low, medium and high-density suburbs at least
+     derives the difference from something we hold instead of asserting
+     one.
+
+     Widened, because the suburb is unknown: spanning every tier exactly
+     would be literally true and practically useless — a three-bedroom
+     house in Harare reading "$180–$900" tells nobody anything. This
+     leans on the middle of that city's market and stretches to admit the
+     uncertainty. Picking a suburb sharpens it, and researched listings
+     replace it entirely. */
   for (const cityId of [...new Set(SUBURBS.map((s) => s.cityId))]) {
-    const mid = BANDS['medium-density']
-    for (const [propertyType, byBedrooms] of Object.entries(mid)) {
-      for (const [bedrooms, band] of Object.entries(byBedrooms as Record<number, Band>)) {
-        rows.push({
-          cityId,
-          suburbId: null,
-          propertyType: propertyType as PropertyType,
-          bedrooms: Number(bedrooms),
-          monthlyMin: Math.round(band.min * 0.75),
-          monthlyMax: Math.round(band.max * 1.4),
-        })
+    const tiers = SUBURBS.filter((s) => s.cityId === cityId).map((s) => s.tier)
+    if (!tiers.length) continue
+
+    const shapes = new Map<string, { propertyType: PropertyType; bedrooms: number }>()
+    for (const tier of new Set(tiers)) {
+      for (const [propertyType, byBedrooms] of Object.entries(BANDS[tier] ?? {})) {
+        for (const bedrooms of Object.keys(byBedrooms as Record<number, Band>)) {
+          shapes.set(`${propertyType}:${bedrooms}`, {
+            propertyType: propertyType as PropertyType,
+            bedrooms: Number(bedrooms),
+          })
+        }
       }
+    }
+
+    for (const { propertyType, bedrooms } of shapes.values()) {
+      const bands = tiers
+        .map((tier) => BANDS[tier]?.[propertyType]?.[bedrooms])
+        .filter((b): b is Band => b != null)
+      if (!bands.length) continue
+
+      const min = bands.reduce((t, b) => t + b.min, 0) / bands.length
+      const max = bands.reduce((t, b) => t + b.max, 0) / bands.length
+
+      rows.push({
+        cityId,
+        suburbId: null,
+        propertyType,
+        bedrooms,
+        monthlyMin: Math.round(min * 0.8),
+        monthlyMax: Math.round(max * 1.25),
+      })
     }
   }
 
