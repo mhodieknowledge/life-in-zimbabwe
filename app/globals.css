@@ -523,9 +523,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 /* The ticker sheds its label before it sheds its numbers. */
-.liz-ticker__label { display: none; }
 @media (min-width: 560px) {
-  .liz-ticker__label { display: inline; }
 }
 
 .liz-nav-desktop { display: none; }
@@ -1391,26 +1389,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(n+7) { animation-delay: 210ms; }
 
 /* The ticker's pill stays 34px inside a 44px tap target. */
-.liz-ticker {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  flex-shrink: 0;
-}
-.liz-ticker__pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  transition: border-color var(--dur-fast) var(--ease);
-}
-.liz-ticker:hover .liz-ticker__pill { border-color: var(--text-3); }
-.liz-ticker__label { font-size: 11px; }
-.liz-ticker__rate { font-size: 13.5px; font-weight: 650; }
 
 /* --------------------------------------------------------------------------
    Touch targets

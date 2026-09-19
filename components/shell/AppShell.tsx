@@ -8,7 +8,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { ThemeToggle } from './ThemeToggle'
-import { rateSpread } from '@/lib/db/queries'
+import { Logo } from './Logo'
 
 /**
  * Five destinations, each answering a different question: what will this
@@ -49,43 +49,10 @@ function Wordmark() {
       style={{ display: 'inline-flex', alignItems: 'center', gap: 9, flexShrink: 0, minHeight: 44 }}
       aria-label="Life in Zim, home"
     >
-      <span
-        aria-hidden="true"
-        style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 28, height: 28, borderRadius: 8,
-          background: 'var(--primary)', color: 'var(--on-primary)',
-          fontSize: 15, fontWeight: 800, letterSpacing: '-0.04em',
-        }}
-      >
-        Z
+      <span style={{ color: 'var(--primary)', display: 'inline-flex' }}>
+        <Logo size={26} />
       </span>
       <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.028em' }}>Life in Zim</span>
-    </Link>
-  )
-}
-
-/** The rate spread, always visible. It reframes every other number. */
-async function RateTicker() {
-  const spread = await rateSpread()
-  if (!spread) return null
-
-  return (
-    /* The link is 44px so the target meets the minimum; the pill inside
-       stays 34px so the bar does not look heavy. */
-    <Link
-      href="/data/currency"
-      title="Official rate to cash rate"
-      className="liz-ticker"
-    >
-      <span className="liz-ticker__pill">
-        <span className="t-label liz-ticker__label">USD/ZIG</span>
-        <span className="num liz-ticker__rate">{spread.official.toFixed(2)}</span>
-        <Icon name="arrow_right_alt" size={15} style={{ color: 'var(--text-3)' }} />
-        <span className="num liz-ticker__rate" style={{ color: 'var(--up)' }}>
-          {spread.cash.toFixed(2)}
-        </span>
-      </span>
     </Link>
   )
 }
@@ -110,7 +77,6 @@ export async function TopAppBar() {
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <ThemeToggle compact />
-            <RateTicker />
             <label
               htmlFor="liz-drawer"
               className="liz-menu-btn"
@@ -156,9 +122,6 @@ export async function TopAppBar() {
           <ThemeToggle />
         </div>
 
-        <div className="liz-drawer__foot">
-          <RateTicker />
-        </div>
       </aside>
     </>
   )
