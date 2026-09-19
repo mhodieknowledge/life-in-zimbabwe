@@ -259,6 +259,53 @@ export const officialStatistics = sqliteTable(
  * not permitted. `basisNote` is NOT NULL by design: an estimate with no
  * stated basis cannot be created.
  */
+/**
+ * Housing reference ranges.
+ *
+ * Rent is the largest line in almost every Zimbabwean budget and the one we
+ * can least collect: property portals disallow crawling their residential
+ * listings, so there is no observation stream to average. A budget that
+ * silently omits it is not a budget.
+ *
+ * This table therefore holds ranges rather than observations, each carrying
+ * where it came from and how much to trust it. A row sourced `editorial` is
+ * a reference band compiled for the platform, not a price anyone was
+ * charged, and it is surfaced as such. Rows sourced `listing` or
+ * `community` carry real prices and outrank it as they arrive.
+ */
+export const housingRanges = sqliteTable(
+  'housing_ranges',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** City location id. */
+    cityId: text('city_id').notNull(),
+    /** Suburb location id, where the range is suburb-specific. */
+    suburbId: text('suburb_id'),
+    /** flat | house | room | cottage */
+    propertyType: text('property_type').notNull(),
+    bedrooms: integer('bedrooms').notNull(),
+    bathrooms: integer('bathrooms'),
+    furnished: integer('furnished', { mode: 'boolean' }),
+    monthlyMin: real('monthly_min').notNull(),
+    monthlyMax: real('monthly_max').notNull(),
+    currency: text('currency').notNull(),
+    /** editorial | listing | community | official */
+    sourceKind: text('source_kind').notNull(),
+    sourceId: text('source_id'),
+    /** How many underlying listings or submissions back this row. */
+    observations: integer('observations').notNull().default(0),
+    /** What this range rests on, shown to the user. */
+    basisNote: text('basis_note').notNull(),
+    verified: integer('verified', { mode: 'boolean' }).notNull().default(false),
+    observedAt: text('observed_at').notNull(),
+    validTo: text('valid_to'),
+  },
+  (t) => [
+    index('idx_housing_city').on(t.cityId, t.bedrooms),
+    index('idx_housing_suburb').on(t.suburbId),
+  ],
+)
+
 export const estimates = sqliteTable(
   'estimates',
   {

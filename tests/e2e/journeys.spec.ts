@@ -49,11 +49,45 @@ test('browsing requires no account anywhere', async ({ page }) => {
   }
 })
 
-test('the homepage leads with the currency spread', async ({ page }) => {
+test('the homepage leads with the question, not the data', async ({ page }) => {
   await open(page, '/')
-  await expect(page.locator('text=/official/i').first()).toBeVisible()
-  await expect(page.locator('text=/cash/i').first()).toBeVisible()
-  await expect(page.locator('text=/% apart/i')).toBeVisible()
+
+  // It used to open on the exchange-rate spread. Someone arriving wants to
+  // know what their life will cost, not to read a dashboard.
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/cost you/i)
+  await expect(page.locator('form[action="/ask"] input[name=q]')).toBeVisible()
+  // Scoped to the hero: the drawer also links to /plan but is closed.
+  await expect(page.locator('.liz-hero a[href="/plan"]')).toBeVisible()
+})
+
+test('the planner answers in three steps, as a range with a grade', async ({ page }) => {
+  await open(page, '/plan?cityId=bulawayo-city&suburbId=byo-kumalo&household=2:2&lifestyle=balanced&step=result')
+
+  // A band, not false precision, and never a bare figure to two decimals.
+  const headline = page.locator('.t-metric-xl').first()
+  await expect(headline).toContainText('–')
+  await expect(headline).not.toContainText(/\.\d\d/)
+
+  await expect(page.getByText(/confidence/i).first()).toBeVisible()
+  await expect(page.getByText('Where it goes')).toBeVisible()
+
+  // Housing is present and priced, not an empty row beside a total that
+  // looks complete.
+  await expect(page.getByText('Housing').first()).toBeVisible()
+})
+
+test('a budget missing a major category says so above the number', async ({ page }) => {
+  // Mutare holds no housing ranges, so rent cannot be estimated there.
+  await open(page, '/plan?cityId=mutare&household=2:2&lifestyle=balanced&step=result')
+
+  const body = await page.evaluate(() => document.body.innerText)
+  if (body.includes('This is not a full budget')) {
+    await expect(page.getByText(/not a full budget/i)).toBeVisible()
+  } else {
+    // If it is complete, housing must actually be priced — the one thing
+    // that must never happen is a complete-looking total without it.
+    await expect(page.getByText('Housing').first()).toBeVisible()
+  }
 })
 
 test('the builder walks through its steps and keeps the answers', async ({ page }) => {

@@ -1718,3 +1718,43 @@ table { border-collapse: collapse; width: 100%; }
   width: 78px;
   text-align: right;
 }
+
+/* Secondary drawer destinations sit below a rule, quieter than the five
+   that carry the product. */
+.liz-drawer__divider {
+  display: block;
+  height: 1px;
+  background: var(--border);
+  margin: 10px 20px;
+}
+.liz-drawer__item--quiet { color: var(--text-2); }
+.liz-drawer__item--quiet .liz-icon { color: var(--text-3); }
+
+/* The hero is a question box now, not a data wall, so it runs one column. */
+.liz-hero__inner--single { grid-template-columns: 1fr; }
+
+.liz-askbox {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+  max-width: 560px;
+}
+.liz-askbox__input { flex: 1; min-width: 0; }
+@media (max-width: 520px) {
+  .liz-askbox { flex-direction: column; }
+}
+
+/* An inline "go and do this instead" link. Sized as a real target rather
+   than a run of text, because on a phone it is one. */
+.liz-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 2px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--primary);
+}
+.liz-inline-link:hover { text-decoration: underline; }

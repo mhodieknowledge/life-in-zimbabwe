@@ -1,0 +1,463 @@
+/**
+ * The budget engine.
+ *
+ * Answers "what will this cost me" as a band with a grade, from a profile
+ * that a person can produce in under a minute. It composes the existing
+ * category models — the banded electricity tariff, the observed fuel price,
+ * the real mobile bundles, the produce basket — and adds the categories
+ * that were previously absent rather than estimated.
+ *
+ * Two rules shape the whole module:
+ *
+ *   A total is never presented as complete when a major category is
+ *   missing. Housing alone outweighs everything else, so a budget without
+ *   it is not a smaller budget, it is a wrong one. `completeness` says
+ *   which categories are missing and the UI must lead with that.
+ *
+ *   Precision never exceeds evidence. Figures are rounded to a step the
+ *   data can carry, and every band carries the grade it earned.
+ *
+ * All arithmetic is here and deterministic. The assistant explains these
+ * numbers; it never produces them.
+ */
+import { computeElectricity } from './electricity'
+import { applianceKwh, defaultAppliances, type ApplianceId } from './appliances'
+import { computeTransport, type TransportMode, type TripDistance, type TripFrequency } from './transport'
+import { computeMobile, bundlesForNetwork, pickBundle, type Network } from './mobile'
+import { estimateHousing, suggestHome, type PropertyType } from './housing'
+import { foodBasketCost } from './basket'
+import {
+  type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
+  roundRange, roundSensibly, weakest, ZERO_RANGE,
+} from './range'
+import type { SourceRef } from './types'
+
+/* ------------------------------------------------------------------ */
+/* Lifestyle presets                                                   */
+/* ------------------------------------------------------------------ */
+
+export type Lifestyle = 'essential' | 'balanced' | 'premium'
+
+export const LIFESTYLES: { id: Lifestyle; label: string; hint: string }[] = [
+  { id: 'essential', label: 'Essential', hint: 'Covering the basics carefully' },
+  { id: 'balanced', label: 'Balanced', hint: 'Comfortable without extravagance' },
+  { id: 'premium', label: 'Premium', hint: 'More space, more convenience' },
+]
+
+/**
+ * What a preset actually sets.
+ *
+ * These are starting assumptions, each individually adjustable — the brief
+ * is explicit that "premium" must not silently mean private school, solar
+ * and a borehole. It shifts the defaults; it does not bundle decisions.
+ */
+type Preset = {
+  /** Density tier preferred when no suburb is chosen. */
+  foodMultiplier: number
+  /** Extra appliances beyond the household-size default. */
+  appliances: ApplianceId[]
+  dataGb: number
+  /** Household goods, personal care, and the rest, per adult-equivalent. */
+  otherPerAdult: number
+  transport: TransportMode
+}
+
+const PRESETS: Record<Lifestyle, Preset> = {
+  essential: { foodMultiplier: 0.8, appliances: [], dataGb: 1, otherPerAdult: 15, transport: 'public' },
+  balanced: { foodMultiplier: 1.0, appliances: ['geyser'], dataGb: 5, otherPerAdult: 30, transport: 'public' },
+  premium: { foodMultiplier: 1.35, appliances: ['geyser', 'aircon'], dataGb: 10, otherPerAdult: 60, transport: 'car' },
+}
+
+/* ------------------------------------------------------------------ */
+/* Profile                                                             */
+/* ------------------------------------------------------------------ */
+
+export type BudgetProfile = {
+  cityId: string
+  suburbId?: string | null
+  adults: number
+  children: number
+  lifestyle: Lifestyle
+
+  /* Everything below is an override. Absent means "use the preset". */
+  propertyType?: PropertyType
+  bedrooms?: number
+  housingMonthly?: number
+  appliances?: ApplianceId[]
+  transportMode?: TransportMode
+  tripDistance?: TripDistance
+  tripFrequency?: TripFrequency
+  vehicleType?: 'saver' | 'hybrid' | 'suv'
+  farePerTrip?: number
+  phones?: { network: Network; bundleItemId: string }[]
+  internetMonthly?: number
+  incomeMonthly?: number
+  incomeCurrency?: string
+}
+
+export type BudgetCategoryId =
+  | 'housing' | 'food' | 'transport' | 'electricity'
+  | 'water' | 'internet' | 'mobile' | 'other'
+
+export type BudgetCategory = {
+  id: BudgetCategoryId
+  label: string
+  range: Range
+  confidence: Confidence
+  /** True when this category could not be priced at all. */
+  missing: boolean
+  /** Whether leaving it out would materially misstate the total. */
+  major: boolean
+  assumptions: string[]
+  warnings: string[]
+  sources: SourceRef[]
+  detail: { label: string; value: string }[]
+}
+
+export type Budget = {
+  profile: BudgetProfile
+  currency: string
+  categories: BudgetCategory[]
+  total: Range
+  confidence: Confidence
+  /** What the budget does not cover, and whether that matters. */
+  completeness: {
+    complete: boolean
+    missing: { id: BudgetCategoryId; label: string; major: boolean; why: string }[]
+  }
+  /** Plain-language reading of the result. */
+  insights: string[]
+  affordability?: {
+    income: number
+    remaining: Range
+    /** Share of income the typical total takes. */
+    pressure: 'comfortable' | 'manageable' | 'tight' | 'deficit'
+  }
+}
+
+const LABELS: Record<BudgetCategoryId, string> = {
+  housing: 'Housing',
+  food: 'Food',
+  transport: 'Transport',
+  electricity: 'Electricity',
+  water: 'Water',
+  internet: 'Internet',
+  mobile: 'Mobile',
+  other: 'Other essentials',
+}
+
+/** Categories whose absence makes a total misleading rather than merely low. */
+const MAJOR: BudgetCategoryId[] = ['housing', 'food', 'transport', 'electricity']
+
+function empty(id: BudgetCategoryId, why: string): BudgetCategory {
+  return {
+    id, label: LABELS[id], range: ZERO_RANGE, confidence: 'none', missing: true,
+    major: MAJOR.includes(id), assumptions: [], warnings: [why], sources: [], detail: [],
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Categories                                                          */
+/* ------------------------------------------------------------------ */
+
+async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
+  if (p.housingMonthly != null && p.housingMonthly > 0) {
+    return {
+      id: 'housing', label: LABELS.housing,
+      range: { low: p.housingMonthly, typical: p.housingMonthly, high: p.housingMonthly },
+      confidence: 'high', missing: false, major: true,
+      assumptions: ['Rent is the figure you entered.'], warnings: [], sources: [],
+      detail: [{ label: 'Your rent', value: `${p.housingMonthly}` }],
+    }
+  }
+
+  const home = p.propertyType && p.bedrooms
+    ? { propertyType: p.propertyType, bedrooms: p.bedrooms }
+    : suggestHome(p.adults, p.children)
+
+  const est = await estimateHousing({
+    cityId: p.cityId, suburbId: p.suburbId,
+    propertyType: home.propertyType, bedrooms: home.bedrooms,
+  })
+
+  if (!est) {
+    return empty('housing', `No rent range is held for a ${home.bedrooms}-bedroom ${home.propertyType} here.`)
+  }
+
+  return {
+    id: 'housing', label: LABELS.housing,
+    range: est.range, confidence: est.confidence, missing: false, major: true,
+    assumptions: est.assumptions, warnings: est.warnings, sources: [],
+    detail: [
+      { label: 'Home', value: `${home.bedrooms}-bedroom ${home.propertyType}` },
+      { label: 'Based on', value: est.sourceKind === 'editorial' ? 'Reference range' : `${est.observations} listings` },
+    ],
+  }
+}
+
+async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  const mult = PRESETS[p.lifestyle].foodMultiplier
+  const r = await foodBasketCost(p.adults, p.children, mult, currency)
+  if (!r || r.priced === 0) return empty('food', 'No current food prices are held.')
+
+  const confidence = gradeConfidence({
+    observations: r.observations,
+    asOf: r.asOf,
+    spread: 0.4,
+    localityMatch: 'national',
+    sourceKind: 'observation',
+  })
+
+  /* The basket prices what it can. Most staples are ZWL-era only, so the
+     figure covers produce and little else — a band around it would imply
+     the gap is uncertainty rather than absence, so the gap is stated. */
+  const warnings = [...r.warnings]
+  const covered = r.priced / r.total
+
+  return {
+    id: 'food', label: LABELS.food,
+    range: bandAround(r.typical / Math.max(0.35, covered), confidence),
+    confidence: covered < 0.6 ? 'low' : confidence,
+    missing: false, major: true,
+    assumptions: [
+      `A basket for ${p.adults} adult${p.adults === 1 ? '' : 's'}${p.children ? ` and ${p.children} child${p.children === 1 ? '' : 'ren'}` : ''}.`,
+      ...(covered < 1
+        ? [`Scaled up to cover ${r.total - r.priced} staples we cannot currently price.`]
+        : []),
+    ],
+    warnings,
+    sources: r.sources,
+    detail: [{ label: 'Items priced', value: `${r.priced} of ${r.total}` }],
+  }
+}
+
+async function electricityCategory(p: BudgetProfile): Promise<BudgetCategory> {
+  const appliances = p.appliances ?? [
+    ...defaultAppliances(p.adults, p.children),
+    ...PRESETS[p.lifestyle].appliances,
+  ]
+  const usage = applianceKwh(appliances, p.adults, p.children)
+  const r = await computeElectricity(usage.kwhPerMonth)
+  if (r.confidence === 0) return empty('electricity', 'No electricity tariff is held.')
+
+  const confidence = gradeConfidence({ observations: 1, asOf: r.asOf, sourceKind: 'tariff' })
+
+  /* The tariff is exact; what varies is how much the household uses. The
+     band reflects consumption uncertainty, not price uncertainty. */
+  return {
+    id: 'electricity', label: LABELS.electricity,
+    range: bandAround(r.value, 'moderate'),
+    confidence, missing: false, major: true,
+    assumptions: [`About ${Math.round(usage.kwhPerMonth)} kWh a month from ${appliances.length} appliances.`],
+    warnings: r.warnings, sources: r.sources,
+    detail: [{ label: 'Usage', value: `${Math.round(usage.kwhPerMonth)} kWh` }],
+  }
+}
+
+async function transportCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  const mode = p.transportMode ?? PRESETS[p.lifestyle].transport
+  const r = await computeTransport(
+    {
+      mode,
+      distance: p.tripDistance ?? 'medium',
+      frequency: p.tripFrequency ?? 'daily-return',
+      vehicleType: p.vehicleType ?? 'saver',
+      farePerTrip: p.farePerTrip,
+      commuters: p.adults,
+    },
+    currency,
+  )
+
+  if (mode === 'walk') {
+    return {
+      id: 'transport', label: LABELS.transport, range: ZERO_RANGE, confidence: 'high',
+      missing: false, major: true, assumptions: ['You walk or cycle.'], warnings: [],
+      sources: [], detail: [],
+    }
+  }
+
+  const confidence: Confidence = r.basis === 'observation' ? 'moderate' : 'low'
+  return {
+    id: 'transport', label: LABELS.transport,
+    range: bandAround(r.amount, confidence),
+    confidence, missing: r.amount === 0, major: true,
+    assumptions: r.assumptions, warnings: r.warnings, sources: r.sources,
+    detail: [{ label: 'How', value: mode === 'car' ? 'Driving' : mode === 'mixed' ? 'Car and kombi' : 'Kombi or bus' }],
+  }
+}
+
+async function mobileCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  const gb = PRESETS[p.lifestyle].dataGb
+  let phones = p.phones
+  if (!phones?.length) {
+    const list = await bundlesForNetwork('econet', currency)
+    const chosen = pickBundle(list, gb)
+    phones = chosen
+      ? Array.from({ length: p.adults }, () => ({ network: 'econet' as const, bundleItemId: chosen.itemId }))
+      : []
+  }
+  if (!phones.length) return empty('mobile', 'No current bundle prices are held.')
+
+  const r = await computeMobile(phones, currency)
+  if (r.total <= 0) return empty('mobile', 'No current bundle prices are held.')
+
+  return {
+    id: 'mobile', label: LABELS.mobile,
+    range: bandAround(r.total, 'high'),
+    confidence: 'high', missing: false, major: false,
+    assumptions: r.assumptions, warnings: r.warnings, sources: r.sources,
+    detail: [{ label: 'Phones', value: String(phones.length) }],
+  }
+}
+
+function internetCategory(p: BudgetProfile): BudgetCategory {
+  if (p.internetMonthly != null && p.internetMonthly > 0) {
+    return {
+      id: 'internet', label: LABELS.internet,
+      range: { low: p.internetMonthly, typical: p.internetMonthly, high: p.internetMonthly },
+      confidence: 'high', missing: false, major: false,
+      assumptions: ['Home internet is the figure you entered.'], warnings: [], sources: [], detail: [],
+    }
+  }
+  /* Every internet package price held is from 2021 in a currency that no
+     longer exists. A band would be invention, so it is declared absent. */
+  return empty('internet', 'Home internet package prices are not currently collected. Add yours to include it.')
+}
+
+/**
+ * Water.
+ *
+ * No municipal tariff is collected for either city. The brief permits
+ * omitting it rather than inventing precision, so it is declared rather
+ * than estimated.
+ */
+function waterCategory(): BudgetCategory {
+  return empty('water', 'Municipal water tariffs are not currently collected.')
+}
+
+/**
+ * Household goods, personal care, and the everyday rest.
+ *
+ * A per-adult allowance shifted by the lifestyle preset. It is an
+ * allowance, not an observation, and is graded accordingly — but leaving
+ * it at zero would understate every budget, which is the failure mode the
+ * brief is most concerned with.
+ */
+function otherCategory(p: BudgetProfile): BudgetCategory {
+  const eq = p.adults + p.children * 0.6
+  const typical = PRESETS[p.lifestyle].otherPerAdult * eq
+  return {
+    id: 'other', label: LABELS.other,
+    range: bandAround(typical, 'low'),
+    confidence: 'low', missing: false, major: false,
+    assumptions: ['An allowance for household goods, personal care and small everyday costs, not observed prices.'],
+    warnings: [], sources: [], detail: [],
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Composition                                                         */
+/* ------------------------------------------------------------------ */
+
+export async function computeBudget(p: BudgetProfile, currency = 'USD'): Promise<Budget> {
+  const categories: BudgetCategory[] = [
+    await housingCategory(p),
+    await foodCategory(p, currency),
+    await transportCategory(p, currency),
+    await electricityCategory(p),
+    waterCategory(),
+    internetCategory(p),
+    await mobileCategory(p, currency),
+    otherCategory(p),
+  ]
+
+  const present = categories.filter((c) => !c.missing)
+  const total = roundRange(sumRanges(present.map((c) => c.range)))
+
+  const missing = categories
+    .filter((c) => c.missing)
+    .map((c) => ({ id: c.id, label: c.label, major: c.major, why: c.warnings[0] ?? 'Not held.' }))
+
+  /* One weak category drags the whole answer down, which is the point:
+     a total is only as trustworthy as its largest uncertain part. */
+  const confidence = present.reduce<Confidence>((acc, c) => weakest(acc, c.confidence), 'high')
+
+  const budget: Budget = {
+    profile: p,
+    currency,
+    categories,
+    total,
+    confidence,
+    completeness: {
+      complete: !missing.some((m) => m.major),
+      missing,
+    },
+    insights: [],
+  }
+
+  budget.insights = buildInsights(budget)
+
+  if (p.incomeMonthly != null && p.incomeMonthly > 0) {
+    const income = p.incomeMonthly
+    const remaining = {
+      low: income - total.high,
+      typical: income - total.typical,
+      high: income - total.low,
+    }
+    const share = total.typical / income
+    budget.affordability = {
+      income,
+      remaining: roundRange(remaining),
+      pressure:
+        remaining.typical < 0 ? 'deficit' : share <= 0.6 ? 'comfortable' : share <= 0.85 ? 'manageable' : 'tight',
+    }
+  }
+
+  return budget
+}
+
+/**
+ * Plain-language reading of the numbers.
+ *
+ * The brief asks for "what this means" rather than a wall of figures. Each
+ * line is derived from the budget, never asserted.
+ */
+function buildInsights(b: Budget): string[] {
+  const out: string[] = []
+  const present = b.categories.filter((c) => !c.missing && c.range.typical > 0)
+  if (!present.length) return out
+
+  const biggest = present.reduce((a, c) => (c.range.typical > a.range.typical ? c : a))
+  const share = b.total.typical > 0 ? biggest.range.typical / b.total.typical : 0
+  out.push(
+    `${biggest.label} is your largest cost, about ${Math.round(share * 100)}% of the total.`,
+  )
+
+  const majorMissing = b.completeness.missing.filter((m) => m.major)
+  const minorMissing = b.completeness.missing.filter((m) => !m.major)
+  if (majorMissing.length) {
+    out.push(
+      `This total leaves out ${majorMissing.map((m) => m.label.toLowerCase()).join(' and ')}, so your real cost is higher.`,
+    )
+  } else if (minorMissing.length) {
+    /* Not enough to invalidate the total, but the reader should still know
+       which lines are absent rather than zero. */
+    out.push(
+      `${minorMissing.map((m) => m.label).join(' and ')} ${minorMissing.length === 1 ? 'is' : 'are'} not included — add ${minorMissing.length === 1 ? 'yours' : 'them'} to complete the picture.`,
+    )
+  }
+
+  if (b.confidence === 'low') {
+    out.push('Treat this as a rough guide — the underlying data for at least one category is thin.')
+  }
+
+  const housing = b.categories.find((c) => c.id === 'housing')
+  if (housing && !housing.missing && housing.range.high > housing.range.low * 1.5) {
+    out.push('Rent varies widely here, so the suburb you pick will move this figure more than anything else.')
+  }
+
+  return out
+}
+
+/** Round a single figure for display without importing the range module. */
+export { roundSensibly }

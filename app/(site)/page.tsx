@@ -14,6 +14,20 @@ import { Sparkline, BarList, ChartCard } from '@/components/charts'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * Situations people actually arrive with, each seeding the planner with
+ * the household it implies and nothing else. They are entry points, not
+ * finished answers — the planner still asks where and how you want to live.
+ */
+const SCENARIOS = [
+  { label: 'Moving back to Zimbabwe', sub: 'Budget before you land', icon: 'public', href: '/plan?household=2:0&lifestyle=balanced' },
+  { label: 'Young professional', sub: 'One adult, renting', icon: 'group', href: '/plan?household=1:0&lifestyle=balanced' },
+  { label: 'Student', sub: 'Shared, minimal', icon: 'school', href: '/plan?household=1:0&lifestyle=essential' },
+  { label: 'Family of four', sub: 'Two adults, two children', icon: 'home_work', href: '/plan?household=2:2&lifestyle=balanced' },
+  { label: 'Retiring in Zimbabwe', sub: 'Quieter, comfortable', icon: 'savings', href: '/plan?household=2:0&lifestyle=premium' },
+  { label: 'Harare vs Bulawayo', sub: 'Same household, both cities', icon: 'compare_arrows', href: '/compare' },
+]
+
 export default async function Home() {
   const spread = await rateSpread()
   const rates = await latestRates()
@@ -37,93 +51,58 @@ export default async function Home() {
     <>
       {/* ============================ HERO ============================ */}
       <section className="liz-hero">
-        <div className="page liz-hero__inner">
+        <div className="page liz-hero__inner liz-hero__inner--single">
           <div className="liz-hero__copy anim-rise">
             <Chip tone="primary" icon="bolt">Updated {relativeAge(coverage.latest)}</Chip>
 
             <h1 className="t-display" style={{ marginTop: 18 }}>
-              Know what life<br />actually costs.
+              Know what life in Zimbabwe<br />will really cost you.
             </h1>
 
-            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '38ch' }}>
-              Zimbabwe&rsquo;s prices, costs and everyday data in one place.
+            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '46ch' }}>
+              Rent, food, transport, electricity and everyday costs, worked out for your city,
+              your household and the way you actually live.
             </p>
 
+            {/* Say it in your own words. This goes to the assistant, which
+                answers from the same engine the planner uses. */}
+            <form method="get" action="/ask" className="liz-askbox">
+              <input
+                className="liz-input liz-askbox__input"
+                type="search"
+                name="q"
+                placeholder="I'm moving to Bulawayo with my wife and two children…"
+                aria-label="Ask about the cost of living in Zimbabwe"
+              />
+              <Button type="submit" variant="filled" icon="auto_awesome">Ask</Button>
+            </form>
+
             <div className="liz-hero__cta">
-              <Button href="/build" variant="filled" size="lg" icon="tune">
-                Build my cost of living
+              <Button href="/plan" variant="filled" size="lg" icon="tune">
+                Build my budget
               </Button>
-              <Button href="/cost-of-living" variant="outlined" size="lg">
-                Explore prices
+              <Button href="/compare" variant="outlined" size="lg">
+                Compare cities
               </Button>
             </div>
-
-            <Link href="/ask" className="liz-hero__ask">
-              <Icon name="auto_awesome" size={17} />
-              <span>Ask Life in Zim</span>
-              <Icon name="arrow_forward" size={15} />
-            </Link>
-          </div>
-
-          {/* Live data composition — real values, gently animated in */}
-          <div className="liz-hero__viz stagger" aria-label="Live data snapshot">
-            {spread && (
-              <Card variant="elevated" padding={18} className="liz-float liz-float--a">
-                <p className="t-label">USD / ZiG</p>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
-                  <span className="t-metric num">{spread.official.toFixed(2)}</span>
-                  <Icon name="arrow_right_alt" size={18} style={{ color: 'var(--text-3)' }} />
-                  <span className="t-metric num" style={{ color: 'var(--up)' }}>{spread.cash.toFixed(2)}</span>
-                </div>
-                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>
-                  official → cash · {spread.spreadPct.toFixed(0)}% apart
-                </p>
-              </Card>
-            )}
-
-            {electricity.confidence > 0 && (
-              <Card variant="elevated" padding={18} className="liz-float liz-float--b">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Icon name="bolt" size={16} fill style={{ color: 'var(--primary)' }} />
-                  <p className="t-label">Electricity</p>
-                </div>
-                <p className="t-metric num" style={{ marginTop: 8 }}>
-                  {fmtMoney(electricity.value / 150, 'USD', { decimals: 2 })}
-                </p>
-                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>per unit at 150 kWh</p>
-              </Card>
-            )}
-
-            {petrol && petrol.n > 0 && (
-              <Card variant="elevated" padding={18} className="liz-float liz-float--c">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <div>
-                    <p className="t-label">Petrol</p>
-                    <p className="t-metric num" style={{ marginTop: 8 }}>
-                      {fmtMoney(petrol.median, petrol.currency, { decimals: 2 })}
-                    </p>
-                  </div>
-                  {petrolSeries.length > 2 && <Sparkline values={petrolSeries} label="Petrol price trend" />}
-                </div>
-                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>per litre</p>
-              </Card>
-            )}
-
-            {produce.count > 0 && (
-              <Card variant="elevated" padding={18} className="liz-float liz-float--d">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Icon name="nutrition" size={16} fill style={{ color: 'var(--primary)' }} />
-                  <p className="t-label">Fresh produce</p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 8 }}>
-                  <span className="t-metric num">{produce.count}</span>
-                  <span className="t-xs" style={{ color: 'var(--text-2)' }}>prices</span>
-                </div>
-              </Card>
-            )}
           </div>
         </div>
       </section>
+
+      {/* ========================= SCENARIOS ========================= */}
+      <section className="page" style={{ paddingTop: 44 }}>
+        <SectionHeader title="Start from a situation like yours" />
+        <div className="liz-grid-tiles stagger">
+          {SCENARIOS.map((s) => (
+            <Card key={s.label} href={s.href} variant="outlined" padding={18}>
+              <Icon name={s.icon} size={22} style={{ color: 'var(--text-3)' }} />
+              <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>{s.label}</p>
+              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>{s.sub}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
 
       {/* ====================== AT A GLANCE ======================= */}
       <section className="page" style={{ paddingTop: 12 }}>

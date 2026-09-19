@@ -10,27 +10,35 @@ import { Icon } from '@/components/ui'
 import { ThemeToggle } from './ThemeToggle'
 import { rateSpread } from '@/lib/db/queries'
 
+/**
+ * Five destinations, each answering a different question: what will this
+ * cost me, how does it compare, can I just ask, what do things cost, and
+ * here is what I paid. Everything else — trends, tariffs, sources, the
+ * calculators — lives under Explore, where someone goes deliberately.
+ */
 const PRIMARY_NAV = [
-  { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
-  { href: '/build', label: 'Build', icon: 'tune' },
+  { href: '/plan', label: 'Plan', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
-  { href: '/trends', label: 'Trends', icon: 'trending_up' },
-  { href: '/data', label: 'Data', icon: 'analytics' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
+  { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
+  { href: '/contribute', label: 'Contribute', icon: 'add_circle' },
 ]
 
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
-  { href: '/build', label: 'Build your cost', icon: 'tune' },
+  { href: '/plan', label: 'Plan my budget', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
-  { href: '/simulate', label: 'Simulate', icon: 'science' },
-  { href: '/cities', label: 'Cities', icon: 'location_on' },
-  { href: '/trends', label: 'Trends', icon: 'trending_up' },
-  { href: '/calculators', label: 'Calculators', icon: 'calculate' },
-  { href: '/data', label: 'Data', icon: 'analytics' },
   { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+  { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
   { href: '/contribute', label: 'Contribute', icon: 'add_circle' },
+]
+
+/** Secondary destinations, kept out of the way of the five that matter. */
+const DRAWER_MORE = [
+  { href: '/data', label: 'Market data', icon: 'analytics' },
+  { href: '/trends', label: 'Trends', icon: 'trending_up' },
+  { href: '/cities', label: 'Cities', icon: 'location_on' },
+  { href: '/calculators', label: 'Calculators', icon: 'calculate' },
   { href: '/about', label: 'About', icon: 'info' },
 ]
 
@@ -134,6 +142,13 @@ export async function TopAppBar() {
               <span>{n.label}</span>
             </Link>
           ))}
+          <span className="liz-drawer__divider" role="separator" />
+          {DRAWER_MORE.map((n) => (
+            <Link key={n.href} href={n.href} className="liz-drawer__item liz-drawer__item--quiet">
+              <Icon name={n.icon} size={21} />
+              <span>{n.label}</span>
+            </Link>
+          ))}
         </nav>
 
         <div className="liz-drawer__appearance">
@@ -158,8 +173,9 @@ export function Footer() {
         </div>
 
         <nav className="liz-footer__links" aria-label="Footer">
+          <Link href="/plan">Plan</Link>
           <Link href="/cost-of-living">Explore</Link>
-          <Link href="/data">Data</Link>
+          <Link href="/data">Market data</Link>
           <Link href="/data/sources">Sources</Link>
           <Link href="/methodology">Methodology</Link>
           <Link href="/contribute">Contribute</Link>
