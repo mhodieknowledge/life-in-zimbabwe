@@ -33,6 +33,28 @@ const COLLECTORS: Collector[] = [
   { name: 'zpc-tables', run: collectZpcTables },
 ]
 
+/**
+ * How long any one collector may take before the run moves on.
+ *
+ * Each fetch already has its own timeout, but a collector that walks many
+ * pages multiplies them: forty-five seconds times three retries times
+ * every table is unbounded in aggregate. zpc-tables did exactly that —
+ * twenty-two minutes, no output, and the job timeout then killed the
+ * steps that should have run after it. One slow source must not be able
+ * to spend the whole run.
+ *
+ * Rows already written are kept: observations commit as they are found,
+ * so an interrupted collector leaves real data behind and picks up more
+ * next time rather than losing what it had.
+ */
+const COLLECTOR_BUDGET_MS = Number(process.env.COLLECTOR_BUDGET_MS ?? 8 * 60 * 1000)
+
+class CollectorTimeout extends Error {
+  constructor(ms: number) {
+    super(`exceeded its ${Math.round(ms / 60000)}-minute budget and was abandoned`)
+  }
+}
+
 async function runOne(c: Collector) {
   const lines: string[] = []
   const log = (s: string) => { lines.push(s); console.log(s) }
@@ -47,13 +69,29 @@ async function runOne(c: Collector) {
   let status: 'success' | 'partial' | 'failed' = 'success'
   let errors = 0
 
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    written = await c.run(log)
+    written = await Promise.race([
+      c.run(log),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new CollectorTimeout(COLLECTOR_BUDGET_MS)), COLLECTOR_BUDGET_MS)
+      }),
+    ])
     if (written === 0) { status = 'partial'; log('  no new rows written (data may be unchanged)') }
   } catch (e) {
-    status = 'failed'
-    errors = 1
-    log(`  FAILED: ${e instanceof Error ? e.message : String(e)}`)
+    if (e instanceof CollectorTimeout) {
+      /* Not a failure of the data, a failure to finish in time. Anything
+         it wrote before the budget ran out is already committed and
+         counts; the next run continues from there. */
+      status = 'partial'
+      log(`  ${e.message}. Rows it wrote before that are kept.`)
+    } else {
+      status = 'failed'
+      errors = 1
+      log(`  FAILED: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 
   await db.update(schema.ingestionRuns)
@@ -87,7 +125,11 @@ async function main() {
 
   const failed = results.filter((r) => r === 'failed').length
   console.log(`\n${list.length - failed}/${list.length} collectors succeeded`)
-  if (failed) process.exit(1)
+
+  /* An abandoned collector may still have a fetch in flight, which would
+     hold the event loop open long after the work is done. Exiting
+     explicitly ends the run at the point the run is actually over. */
+  process.exit(failed ? 1 : 0)
 }
 
 main()
