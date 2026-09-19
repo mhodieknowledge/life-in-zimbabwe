@@ -69,7 +69,22 @@ export function parsePriceCards(html: string): PriceCard[] {
   for (const m of html.matchAll(/data-zpc-price-key="([^"]+)"/gi)) {
     boundaries.push({ key: m[1], start: m.index })
   }
-  if (!boundaries.length) return cards
+  /* Older pages predate the price-card markup and are a plain table in
+     the post body. Returning nothing there silently drops real, current
+     prices — the supermarket grocery table among them — so the whole
+     body becomes one card instead. */
+  if (!boundaries.length) {
+    const tables = parseTables(html)
+    if (!tables.length) return cards
+    return [{
+      key: 'body',
+      title: '',
+      freshness: null,
+      asOf: null,
+      tables,
+      note: null,
+    }]
+  }
 
   for (let i = 0; i < boundaries.length; i++) {
     const start = boundaries[i].start
@@ -118,13 +133,21 @@ export function parseBand(label: string): { from: number; to: number | null } | 
  */
 export function parseUnit(cell: string): { unit: string; quantity: number; explicit: boolean; baseUnit: 'kg' | 'l' | 'count' } {
   const t = decodeEntities(cell).trim()
-  const qty = t.match(/([\d.]+)\s*(kg|g|l|ml)\b/i)
+  /* "1 litre" and "500 grams" are as common as "1L" and "500g" in these
+     tables. Missing the spelled-out forms files a litre of milk as a
+     countable thing, which then cannot be priced per litre. */
+  const qty = t.match(/([\d.]+)\s*(kg|kilograms?|kilos?|g|grams?|l|litres?|liters?|ml|millilitres?|milliliters?)\b/i)
   const head = t.match(/^([A-Za-z][A-Za-z ]*?)\s*\(/)
   const unitWord = (head?.[1] ?? t.split('(')[0] ?? t).trim().toLowerCase()
 
   if (qty) {
     const n = Number(qty[1])
-    const u = qty[2].toLowerCase()
+    const raw = qty[2].toLowerCase()
+    const u =
+      /^(kg|kilogram|kilograms|kilo|kilos)$/.test(raw) ? 'kg'
+      : /^(g|gram|grams)$/.test(raw) ? 'g'
+      : /^(l|litre|litres|liter|liters)$/.test(raw) ? 'l'
+      : 'ml'
     const isVolume = u === 'l' || u === 'ml'
     const inBase = u === 'g' || u === 'ml' ? n / 1000 : n
     return {

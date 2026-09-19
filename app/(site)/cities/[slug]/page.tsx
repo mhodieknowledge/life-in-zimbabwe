@@ -9,7 +9,11 @@ import { fmtMoney, relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, EmptyState } from '@/components/ui'
 import { MetricWidget, PriceRow, PriceList, StatusChip, Meta } from '@/components/data'
 
-export const dynamic = 'force-dynamic'
+/* Cached and revalidated rather than rebuilt per request. Collectors
+   run at most daily, so serving a five-minute-old page costs nothing in
+   accuracy and turns every navigation from a round trip to the database
+   into a static serve. */
+export const revalidate = 300
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params

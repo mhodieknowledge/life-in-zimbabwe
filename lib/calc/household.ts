@@ -13,7 +13,7 @@
 import { db, schema } from '../db'
 import { refCategoryMap, refSourceMap } from '../db/reference'
 import { eq, inArray } from 'drizzle-orm'
-import { getPrice } from './prices'
+import { getPrice, warmPrices } from './prices'
 import { computeElectricity } from './electricity'
 import { computeVehicleFuel, type VehicleType } from './vehicle'
 import { applianceKwh, defaultAppliances } from './appliances'
@@ -129,6 +129,12 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
   let newest: string | null = null
 
   const excluded = new Set(p.basketExclude ?? [])
+
+  /* One round trip for the whole basket rather than one per candidate. */
+  await warmPrices(
+    FOOD_BASKET.filter((e) => !excluded.has(e.key)).flatMap((e) => e.candidates),
+    { currentEraOnly: true },
+  )
 
   for (const entry of FOOD_BASKET) {
     /* Removed from the basket by the user. Not a data gap — they told us

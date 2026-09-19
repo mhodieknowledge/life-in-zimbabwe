@@ -6,7 +6,7 @@
  * lives in `household.ts`, which owns the nutritional model; this module
  * owns pricing it.
  */
-import { getPrice } from './prices'
+import { getPrice, warmPrices } from './prices'
 import { FOOD_BASKET, foodEquivalence } from './household'
 import type { SourceRef } from './types'
 
@@ -38,17 +38,31 @@ export async function foodBasketCost(
   currency = 'USD',
 ): Promise<BasketCost | null> {
   const eq = foodEquivalence(adults, children)
+
+  /* One round trip for every candidate in the basket, instead of up to
+     forty-eight. Against a network database that was the single largest
+     cost of rendering a budget. */
+  await warmPrices(FOOD_BASKET.flatMap((e) => e.candidates), { currentEraOnly: true, minConfidence: 0.01 })
+
   const sources = new Map<string, SourceRef>()
   const missing: string[] = []
   let typical = 0
   let priced = 0
   let observations = 0
   let asOf: string | null = null
+  let oldest: string | null = null
 
   for (const entry of FOOD_BASKET) {
     let hit: Awaited<ReturnType<typeof getPrice>> = null
     for (const id of entry.candidates) {
-      const r = await getPrice(id, { currency, currentEraOnly: true, unit: entry.priceUnit })
+      /* Accept an old price. `confidence` decays with age, so the default
+         floor of 0.15 silently discards every supermarket observation
+         older than a few months — which is all of them, the source
+         updates that page rarely. Staleness is not the same as
+         unreliability: it is reported through `freshness` and graded down
+         by the budget engine, which is where the reader can see it. A
+         real price from last year beats an empty row. */
+      const r = await getPrice(id, { currency, currentEraOnly: true, unit: entry.priceUnit, minConfidence: 0.01 })
       if (r && r.n > 0) { hit = r; break }
     }
     if (!hit) { missing.push(entry.label); continue }
@@ -57,6 +71,7 @@ export async function foodBasketCost(
     priced++
     observations += hit.n
     if (!asOf || hit.observedAt > asOf) asOf = hit.observedAt
+    if (!oldest || hit.observedAt < oldest) oldest = hit.observedAt
     for (const s of hit.sources) sources.set(s.id, s)
   }
 

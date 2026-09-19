@@ -137,9 +137,105 @@ export class OpenAICompatibleProvider implements LLMProvider {
   }
 }
 
+/**
+ * Gemini.
+ *
+ * Its native API names things differently from OpenAI's — `contents` with
+ * `parts`, `functionDeclarations`, `functionCall`/`functionResponse` — so
+ * it gets its own adapter rather than being forced through the
+ * OpenAI-compatible shim, where tool calling silently degrades.
+ *
+ * The key is read on the server only and never reaches the browser: this
+ * module is imported by the assistant route, which runs server-side.
+ *
+ * Gemini answers through the same grounded loop as every other provider,
+ * so it still cannot state a number a tool did not produce.
+ */
+export class GeminiProvider implements LLMProvider {
+  id = 'gemini'
+  private key = process.env.GEMINI_API_KEY
+  private model = process.env.GEMINI_MODEL ?? 'gemini-2.0-flash'
+  private base = process.env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta'
+
+  available() {
+    return !!this.key
+  }
+
+  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+    /* Gemini carries the system prompt separately and has no "tool" role:
+       a tool result is a functionResponse part in a user turn. */
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
+
+    const contents: unknown[] = []
+    for (const m of messages) {
+      if (m.role === 'system') continue
+      if (m.role === 'tool') {
+        contents.push({
+          role: 'user',
+          parts: [{
+            functionResponse: {
+              name: m.name ?? 'tool',
+              response: { result: m.content },
+            },
+          }],
+        })
+        continue
+      }
+      contents.push({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      })
+    }
+
+    const body: Record<string, unknown> = {
+      contents,
+      generationConfig: { maxOutputTokens: opts.maxTokens ?? 1200, temperature: 0 },
+    }
+    if (system) body.systemInstruction = { parts: [{ text: system }] }
+    if (tools.length) {
+      body.tools = [{
+        functionDeclarations: tools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          parameters: t.parameters,
+        })),
+      }]
+    }
+
+    const res = await fetch(`${this.base}/models/${this.model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key! },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
+
+    const json = (await res.json()) as {
+      candidates?: { content?: { parts?: { text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }[] } }[]
+      usageMetadata?: { totalTokenCount?: number }
+    }
+
+    const parts = json.candidates?.[0]?.content?.parts ?? []
+    const text = parts.map((p) => p.text ?? '').join('').trim()
+    const toolCalls = parts
+      .filter((p) => p.functionCall)
+      .map((p, i) => ({
+        // Gemini does not issue call ids; the loop needs one to pair the
+        // result back to the call.
+        id: `gemini-${i}-${p.functionCall!.name}`,
+        name: p.functionCall!.name,
+        args: p.functionCall!.args ?? {},
+      }))
+
+    return { text, toolCalls, tokens: json.usageMetadata?.totalTokenCount }
+  }
+}
+
 export function availableProviders(): LLMProvider[] {
-  const order = (process.env.AI_PROVIDER_ORDER ?? 'anthropic,openai').split(',').map((s) => s.trim())
+  const order = (process.env.AI_PROVIDER_ORDER ?? 'gemini,anthropic,openai').split(',').map((s) => s.trim())
   const all: Record<string, LLMProvider> = {
+    gemini: new GeminiProvider(),
     anthropic: new AnthropicProvider(),
     openai: new OpenAICompatibleProvider(),
   }

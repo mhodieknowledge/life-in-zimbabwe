@@ -12,7 +12,11 @@ import { Button, Card, Icon, SectionHeader, Chip } from '@/components/ui'
 import { MetricWidget, CategoryTile, Trend, StatusChip } from '@/components/data'
 import { Sparkline, BarList, ChartCard } from '@/components/charts'
 
-export const dynamic = 'force-dynamic'
+/* Cached and revalidated rather than rebuilt per request. Collectors
+   run at most daily, so serving a five-minute-old page costs nothing in
+   accuracy and turns every navigation from a round trip to the database
+   into a static serve. */
+export const revalidate = 300
 
 /**
  * Situations people actually arrive with, each seeding the planner with

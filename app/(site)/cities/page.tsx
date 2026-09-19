@@ -5,7 +5,11 @@ import { KeyValue, StatusChip } from '@/components/data'
 import { ZimbabweMap } from '@/components/charts/ZimbabweMap'
 import { ChartCard } from '@/components/charts'
 
-export const dynamic = 'force-dynamic'
+/* Cached and revalidated rather than rebuilt per request. Collectors
+   run at most daily, so serving a five-minute-old page costs nothing in
+   accuracy and turns every navigation from a round trip to the database
+   into a static serve. */
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: 'Cities & provinces',

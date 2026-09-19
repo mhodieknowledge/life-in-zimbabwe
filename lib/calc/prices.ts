@@ -8,7 +8,7 @@
  */
 import { db, schema } from '../db'
 import { memoShort, refItem } from '../db/reference'
-import { and, desc, eq, gte, isNull, lte, ne } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm'
 import { freshnessState, representative, type FreshnessState, type Volatility } from '../quality'
 import { tryConvert, REDENOMINATION, type RateBasis } from '../currency'
 import type { SourceRef } from './types'
@@ -274,6 +274,63 @@ export async function getSeries(
  * history, which for a staple with years of ZWL observations meant dragging
  * hundreds of unusable rows across the wire to discard them.
  */
+/**
+ * Warm the observation cache for many items in one round trip.
+ *
+ * The basket prices sixteen entries, each with up to three candidate
+ * items — up to forty-eight lookups, and against a network database that
+ * is forty-eight round trips for one page. This fetches them together and
+ * seeds the per-item cache, so the `getPrice` calls that follow are
+ * served from memory.
+ *
+ * It is a cache warmer, not a new code path: the pricing logic, the unit
+ * handling and the confidence floor all stay exactly where they were.
+ */
+export async function warmPrices(
+  itemIds: string[],
+  key: { at?: string; minConfidence?: number; currentEraOnly?: boolean; maxAgeDays?: number } = {},
+): Promise<void> {
+  const ids = [...new Set(itemIds)].filter(Boolean)
+  if (!ids.length) return
+
+  const at = key.at ?? new Date().toISOString().slice(0, 10)
+  const minConfidence = key.minConfidence ?? 0.15
+
+  const where = [
+    inArray(schema.priceObservations.itemId, ids),
+    isNull(schema.priceObservations.supersededBy),
+    lte(schema.priceObservations.observedAt, at),
+    gte(schema.priceObservations.confidence, minConfidence),
+  ]
+  if (key.currentEraOnly) {
+    where.push(gte(schema.priceObservations.observedAt, REDENOMINATION.date))
+    where.push(ne(schema.priceObservations.currency, 'ZWL'))
+  }
+  if (key.maxAgeDays != null) {
+    const floor = new Date(new Date(at).getTime() - key.maxAgeDays * 86_400_000).toISOString().slice(0, 10)
+    where.push(gte(schema.priceObservations.observedAt, floor))
+  }
+
+  const rows = await db
+    .select()
+    .from(schema.priceObservations)
+    .where(and(...where))
+    .orderBy(desc(schema.priceObservations.observedAt))
+    .all()
+
+  const byItem = new Map<string, typeof rows>()
+  for (const id of ids) byItem.set(id, [])
+  for (const r of rows) byItem.get(r.itemId)?.push(r)
+
+  const cacheKey = (id: string) =>
+    `obs:${id}:${at}:${minConfidence}:${key.currentEraOnly ?? ''}:${key.maxAgeDays ?? ''}`
+
+  for (const [id, list] of byItem) {
+    // An item with no rows is cached too, so a miss does not re-query.
+    await memoShort(cacheKey(id), async () => list)
+  }
+}
+
 async function observationsFor(
   itemId: string,
   key: { at: string; minConfidence: number; currentEraOnly?: boolean; maxAgeDays?: number },

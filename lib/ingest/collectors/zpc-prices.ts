@@ -42,9 +42,75 @@ export type PriceTarget = {
    * price-type label becomes the item name.
    */
   singleItem?: string
+  /**
+   * Take EVERY retailer column, not one.
+   *
+   * The supermarket tables carry one column per shop — OK, Pick N Pay,
+   * Choppies, FoodWorld, tuckshops — which is the whole point of them.
+   * Collecting a single column throws away the comparison and makes the
+   * result depend on which shop happened to be first. Each cell becomes
+   * its own observation against that retailer, and the median across shops
+   * becomes the price the platform reports.
+   */
+  retailerColumns?: boolean
+}
+
+/**
+ * Column headers to retailer ids.
+ *
+ * A header we do not recognise still yields observations — it is a real
+ * price from a real shop — but against no retailer, so the row is not
+ * silently dropped for want of a mapping.
+ */
+const RETAILER_PATTERNS: { re: RegExp; id: string }[] = [
+  { re: /pick\s*n\s*pay|picknpay/i, id: 'picknpay' },
+  { re: /\btm\b/i, id: 'tm' },
+  { re: /choppies/i, id: 'choppies' },
+  { re: /food\s*world/i, id: 'foodworld' },
+  { re: /bon\s*march/i, id: 'bonmarche' },
+  { re: /sai\s*mart/i, id: 'saimart' },
+  { re: /\bok\b/i, id: 'ok' },
+  /* Tuckshops are informal shops with no chain behind them. They are a
+     real and much cheaper price channel, so the observation is kept, but
+     against no retailer id because there is no single shop to name. */
+]
+
+/** Every column that looks like a shop's prices, with its currency. */
+function retailerColumns(t: PriceTable): { col: number; currency: string; retailerId: string | null; label: string }[] {
+  const headers = t.headers.length ? t.headers : (t.rows[0] ?? [])
+  const out: { col: number; currency: string; retailerId: string | null; label: string }[] = []
+
+  headers.forEach((h, i) => {
+    if (i === 0) return
+    // A column earns inclusion by having money in it, not by its title.
+    const sample = t.rows.slice(0, 6).map((r) => r[i] ?? '')
+    const moneyCells = sample.filter((c) => parseMoneyRange(c)).length
+    if (moneyCells === 0) return
+
+    const match = RETAILER_PATTERNS.find((p) => p.re.test(h))
+    out.push({
+      col: i,
+      currency: /zig|zwg/i.test(h) ? 'ZWG' : 'USD',
+      retailerId: match?.id ?? null,
+      label: h.trim(),
+    })
+  })
+
+  return out
 }
 
 export const PRICE_TARGETS: PriceTarget[] = [
+  {
+    /* The supermarket basket. This is the page that fills mealie meal,
+       bread, cooking oil, sugar, rice, beans, milk and eggs — every staple
+       the basket previously could not price, across five shops. */
+    pageId: 4887, label: 'Supermarket groceries', categoryId: 'food-staples', volatility: 'medium',
+    retailerColumns: true,
+  },
+  {
+    pageId: 5286, label: 'Chicken & poultry', categoryId: 'food-protein', volatility: 'medium',
+    retailerColumns: true,
+  },
   {
     pageId: 5281, label: 'Mbare Musika produce', categoryId: 'food-produce', volatility: 'high',
     locationId: 'mbare-musika', retailerId: 'mbare',
@@ -146,6 +212,32 @@ function pickPriceColumn(t: PriceTable, prefer?: RegExp): { col: number; currenc
   return { col: best, currency }
 }
 
+/**
+ * Pull a pack size out of a product name.
+ *
+ * The supermarket tables put the size in the name — "Mealie-meal (10kg)",
+ * "Milk (1 litre)", "Bread Bakers Inn (Loaf)" — rather than in a column.
+ * Without this every row lands as one nameless "each", so a 10 kg bag of
+ * mealie meal and a single loaf are priced as the same thing, and the
+ * basket cannot resolve either.
+ *
+ * Returns the name with the size removed, so "Mealie-meal (10kg)" and
+ * "Mealie-meal (5kg)" resolve to one item at different quantities.
+ */
+export function splitPackSize(raw: string): { name: string; sizeCell: string | null } {
+  const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/)
+  if (!m) return { name: raw.trim(), sizeCell: null }
+
+  const [, name, inner] = m
+  /* Only treat the bracket as a size when it looks like one. "(Loaf)" and
+     "(30/Crate)" are sizes; "(Pack of 10)" is too, but a bracket holding a
+     brand or a flavour is part of the name. */
+  const looksLikeSize = /\d/.test(inner) || /^(loaf|each|bunch|bottle|tin|can|pack|crate|dozen|bar|roll|bag)s?$/i.test(inner.trim())
+  if (!looksLikeSize) return { name: raw.trim(), sizeCell: null }
+
+  return { name: name.trim() || raw.trim(), sizeCell: inner.trim() }
+}
+
 const domainCache = new Map<string, string | null>()
 async function domainFor(categoryId: string): Promise<string | null> {
   if (!domainCache.has(categoryId)) {
@@ -181,14 +273,27 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
     const observedAt = card.asOf ?? res.data.modified.slice(0, 10)
 
     for (const t of tables) {
-      const price = pickPriceColumn(t, target.preferCurrency)
-      if (!price) { skipped++; continue }
+      /* A supermarket table has one column per shop. Each becomes its own
+         observation so the platform can report the spread across shops
+         rather than whichever column came first. */
+      const columns = target.retailerColumns
+        ? retailerColumns(t)
+        : (() => {
+            const one = pickPriceColumn(t, target.preferCurrency)
+            return one ? [{ ...one, retailerId: target.retailerId ?? null, label: '' }] : []
+          })()
+
+      if (!columns.length) { skipped++; continue }
 
       const itemCol = target.itemCol ?? 0
 
+      for (const price of columns) {
       for (const row of t.rows) {
-        const rawName = row[itemCol]
-        if (!rawName || rawName.length < 2) continue
+        const rawCell = row[itemCol]
+        if (!rawCell || rawCell.length < 2) continue
+        /* The size lives inside the name on these pages. */
+        const split = splitPackSize(rawCell)
+        const rawName = split.name
         // A price-history table keys its rows on a date rather than a
         // product. Those rows are a time series, not observations of an
         // item called "17 September 2026".
@@ -196,11 +301,19 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
         const money = parseMoneyRange(row[price.col] ?? '')
         if (!money) continue
 
-        const unitCell = target.unitCol != null ? row[target.unitCol] ?? '' : ''
+        const unitCell = target.unitCol != null
+          ? row[target.unitCol] ?? ''
+          : split.sizeCell ?? ''
         const parsedUnit = unitCell
           ? parseUnit(unitCell)
           : { unit: 'each', quantity: 1, explicit: false, baseUnit: 'count' as const }
-        const { quantity, explicit } = parsedUnit
+        /* A loaf, a crate or a bunch is one countable thing sold at that
+           price. Left unnormalised its unit stays "loaf", which no caller
+           asking for a count can match, so bread and eggs drop out of the
+           basket despite being priced. */
+        const isCountable = (target.unitPer ?? parsedUnit.baseUnit) === 'count'
+        const quantity = isCountable ? 1 : parsedUnit.quantity
+        const explicit = isCountable ? true : parsedUnit.explicit
         const unit = target.unitPer && !unitCell ? target.unitPer : parsedUnit.unit
         const baseUnit = target.unitPer ?? parsedUnit.baseUnit
 
@@ -209,7 +322,7 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
           const r = await writeObservation({
             itemId: item.id,
             categoryId: target.categoryId,
-            retailerId: target.retailerId ?? null,
+            retailerId: price.retailerId ?? target.retailerId ?? null,
             locationId: target.locationId ?? null,
             valueMin: money.min,
             valueMax: money.max,
@@ -238,6 +351,7 @@ export async function collectPriceTarget(target: PriceTarget, log: (s: string) =
         } catch {
           skipped++
         }
+      }
       }
     }
   }

@@ -4,7 +4,11 @@ import { fmtDate } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon } from '@/components/ui'
 import { MetricWidget } from '@/components/data'
 
-export const dynamic = 'force-dynamic'
+/* Cached and revalidated rather than rebuilt per request. Collectors
+   run at most daily, so serving a five-minute-old page costs nothing in
+   accuracy and turns every navigation from a round trip to the database
+   into a static serve. */
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: 'About',
