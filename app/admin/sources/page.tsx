@@ -4,9 +4,12 @@ import { sourceCatalogue } from '@/lib/db/queries'
 import { db, schema } from '@/lib/db'
 import { desc, eq } from 'drizzle-orm'
 import { relativeAge, fmtDate } from '@/lib/format'
-import { SectionHead, Ledger, LedgerRow, Badge, GapNotice } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, Disclosure } from '@/components/ui'
+import { KeyValue, StatusChip } from '@/components/data'
 
 export const dynamic = 'force-dynamic'
+
+const ago = (epochSeconds: number) => relativeAge(new Date(epochSeconds * 1000).toISOString().slice(0, 10))
 
 async function toggleSource(formData: FormData) {
   'use server'
@@ -26,95 +29,116 @@ export default async function AdminSources() {
   const runs = db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(20).all()
   const blocked = db.select().from(schema.fetches).where(eq(schema.fetches.robotsAllowed, false)).limit(20).all()
 
-  return (
-    <div className="wrap py-10">
-      <h1 className="text-[1.8rem]">Sources and ingestion</h1>
-      <p className="mt-2 max-w-[62ch] text-[15px]" style={{ color: 'var(--ink-soft)' }}>
-        Deactivating a source stops its collector on the next run. Existing observations are kept —
-        we never delete collected data, only stop adding to it.
-      </p>
+  const active = sources.filter((s) => s.isActive).length
 
-      <section className="mt-10">
-        <SectionHead title="Sources" />
-        <Ledger>
+  return (
+    <div className="page" style={{ paddingBottom: 44 }}>
+      <PageHeader
+        eyebrow="Admin"
+        title="Sources & ingestion"
+        chips={
+          <>
+            <Chip tone="positive" icon="check_circle">{active} active</Chip>
+            {sources.length - active > 0 && <Chip icon="close">{sources.length - active} inactive</Chip>}
+            {blocked.length > 0 && <Chip icon="shield">{blocked.length} robots-blocked</Chip>}
+          </>
+        }
+      />
+
+      <section style={{ marginTop: 28 }}>
+        <SectionHeader title="Sources" subtitle="Deactivating stops the collector on its next run. Collected data is never deleted." />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {sources.map((s) => (
-            <LedgerRow
-              key={s.id}
-              label={
-                <span className="flex flex-wrap items-center gap-2">
-                  {s.name}
-                  <Badge tone={s.kind === 'official' ? 'official' : s.kind === 'community' ? 'community' : 'mute'}>{s.kind}</Badge>
-                  <Badge tone={s.isActive ? 'good' : 'alert'}>{s.isActive ? 'active' : 'inactive'}</Badge>
-                </span>
-              }
-              sub={s.licenceNote ?? undefined}
-              meta={
-                <span className="flex flex-wrap items-center gap-3 text-[11px]" style={{ color: 'var(--ink-mute)' }}>
-                  {s.robotsPolicy && <span>robots: {s.robotsPolicy}</span>}
-                  <span>{s.fetches.toLocaleString()} requests</span>
-                  {s.lastFetch && <span>last {relativeAge(new Date(s.lastFetch * 1000).toISOString().slice(0, 10))}</span>}
+            <Card key={s.id} variant="outlined" padding={16}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 }}>
+                <div style={{ minWidth: 0 }}>
+                  <p className="t-body" style={{ fontWeight: 650 }}>{s.name}</p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    <StatusChip status={s.kind === 'official' ? 'official' : s.kind === 'community' ? 'community' : 'estimate'} />
+                    <Chip size="sm" tone={s.isActive ? 'positive' : 'critical'}>{s.isActive ? 'active' : 'inactive'}</Chip>
+                    {s.robotsPolicy && <Chip size="sm" icon="shield">{s.robotsPolicy}</Chip>}
+                  </div>
+                  <p className="t-xs num" style={{ color: 'var(--text-3)', marginTop: 6 }}>
+                    {s.fetches.toLocaleString()} requests
+                    {s.lastFetch ? ` · last ${ago(s.lastFetch)}` : ''}
+                  </p>
+                  {s.licenceNote && (
+                    <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>{s.licenceNote}</p>
+                  )}
+                </div>
+
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <p className="t-metric-sm num">{(s.observations + s.statistics).toLocaleString()}</p>
+                  {s.latestObserved && (
+                    <p className="t-xs num" style={{ color: 'var(--text-3)' }}>to {fmtDate(s.latestObserved)}</p>
+                  )}
                   {user.role === 'admin' && (
-                    <form action={toggleSource} className="inline">
+                    <form action={toggleSource} style={{ marginTop: 8 }}>
                       <input type="hidden" name="id" value={s.id} />
                       <input type="hidden" name="active" value={String(!s.isActive)} />
-                      <button type="submit" className="underline"
-                              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-mute)', font: 'inherit', padding: 0 }}>
-                        {s.isActive ? 'deactivate' : 'activate'}
-                      </button>
+                      <Button type="submit" variant="text" size="sm">
+                        {s.isActive ? 'Deactivate' : 'Activate'}
+                      </Button>
                     </form>
                   )}
-                </span>
-              }
-              value={
-                <span>
-                  {(s.observations + s.statistics).toLocaleString()}
-                  {s.latestObserved && <span className="unit-label mt-0.5 block">to {fmtDate(s.latestObserved)}</span>}
-                </span>
-              }
-            />
+                </div>
+              </div>
+            </Card>
           ))}
-        </Ledger>
+        </div>
       </section>
 
-      <section className="mt-12">
-        <SectionHead title="Ingestion runs" lede="Run collectors with: npm run ingest -- [collector]" />
-        <Ledger>
-          {runs.map((r) => (
-            <LedgerRow
-              key={r.id}
-              label={r.collector}
-              sub={r.log ? r.log.split('\n').slice(0, 2).join(' · ').slice(0, 150) : undefined}
-              meta={<Badge tone={r.status === 'success' ? 'good' : r.status === 'failed' ? 'alert' : 'estimate'}>{r.status}</Badge>}
-              value={
-                <span>
-                  {r.observationsWritten.toLocaleString()}
-                  <span className="unit-label mt-0.5 block">
-                    {relativeAge(new Date(r.startedAt * 1000).toISOString().slice(0, 10))}
+      <section style={{ marginTop: 44 }}>
+        <SectionHeader title="Ingestion runs" subtitle="npm run ingest -- [collector]" />
+        <Card variant="outlined" padding={18}>
+          {runs.length === 0 ? (
+            <p className="t-sm" style={{ color: 'var(--text-3)' }}>No runs recorded.</p>
+          ) : (
+            runs.map((r) => (
+              <KeyValue
+                key={r.id}
+                label={r.collector}
+                sub={r.log ? r.log.split('\n').slice(0, 2).join(' · ').slice(0, 130) : undefined}
+                value={
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Chip size="sm" tone={r.status === 'success' ? 'positive' : r.status === 'failed' ? 'critical' : 'caution'}>
+                      {r.status}
+                    </Chip>
+                    <span className="num">{r.observationsWritten.toLocaleString()}</span>
+                    <span className="t-xs num" style={{ color: 'var(--text-3)' }}>{ago(r.startedAt)}</span>
                   </span>
-                </span>
-              }
-            />
-          ))}
-          {runs.length === 0 && <LedgerRow label="No runs recorded" value="" muted />}
-        </Ledger>
+                }
+              />
+            ))
+          )}
+        </Card>
       </section>
 
       {blocked.length > 0 && (
-        <section className="mt-12">
-          <SectionHead title="Blocked by robots.txt" lede="Requests the fetcher declined to make. This is the policy working, not a fault." />
-          <Ledger>
+        <section style={{ marginTop: 44 }}>
+          <SectionHeader title="Blocked by robots.txt" subtitle="Requests the fetcher declined to make — the policy working, not a fault." />
+          <Card variant="outlined" padding={18}>
             {blocked.map((f) => (
-              <LedgerRow key={f.id} label={<code className="text-[12px]">{f.url.slice(0, 80)}</code>} sub={f.error ?? undefined}
-                         value={fmtDate(new Date(f.requestedAt * 1000).toISOString().slice(0, 10))} muted />
+              <KeyValue
+                key={f.id}
+                label={<code className="t-xs">{f.url.slice(0, 80)}</code>}
+                sub={f.error ?? undefined}
+                value={<span className="t-xs num" style={{ color: 'var(--text-3)' }}>{fmtDate(new Date(f.requestedAt * 1000).toISOString().slice(0, 10))}</span>}
+                muted
+              />
             ))}
-          </Ledger>
+          </Card>
         </section>
       )}
 
-      <GapNotice tone="info">
-        The fetcher re-reads each host&rsquo;s robots.txt every six hours. If a publisher adds a
-        restriction, collection stops automatically — no deployment required.
-      </GapNotice>
+      <div style={{ marginTop: 24 }}>
+        <Disclosure label="How robots policy is applied" icon="shield" tone="quiet">
+          <p className="t-sm" style={{ color: 'var(--text-2)' }}>
+            The fetcher re-reads each host&rsquo;s robots.txt every six hours. If a publisher adds a
+            restriction, collection stops automatically — no deployment required.
+          </p>
+        </Disclosure>
+      </div>
     </div>
   )
 }

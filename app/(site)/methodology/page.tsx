@@ -1,189 +1,234 @@
-import Link from 'next/link'
 import type { Metadata } from 'next'
 import { BASE_CONFIDENCE, HALF_LIFE_DAYS } from '@/lib/quality'
 import { loadPovertyLines } from '@/lib/calc/affordability'
 import { REDENOMINATION } from '@/lib/currency'
 import { fmtMoney, fmtDate } from '@/lib/format'
-import { SectionHead, Ledger, LedgerRow, Badge, GapNotice } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState } from '@/components/ui'
+import { KeyValue, StatusChip } from '@/components/data'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
   title: 'Methodology',
-  description:
-    'How Life in Zim scores confidence, handles currency bases, classifies affordability, and what it refuses to do.',
+  description: 'How Life in Zim scores confidence, handles currency bases, classifies affordability, and what it refuses to do.',
 }
+
+/**
+ * The one page where explanation is the product.
+ *
+ * Everywhere else detail hides behind a disclosure; here the detail *is* the
+ * page, so it is laid out as reference material — numbered rules, scored
+ * tables, a formula — rather than as an essay.
+ */
+const RULES: [string, string][] = [
+  ['Every number carries its provenance', 'Source, method, date, currency, rate basis and confidence. A figure without a source is not a fact.'],
+  ['Arithmetic is deterministic and inspectable', 'Every computed figure expands into its inputs and steps. The same code runs behind the interface, the calculators and the assistant.'],
+  ['Uncertainty is shown, not hidden', 'A gazetted fuel price and a single community rent report are held in one system, and must never look alike on screen.'],
+  ['Currency is explicit, always', 'Nothing is converted without naming the rate basis. If the rate is missing, the calculation fails visibly.'],
+  ['We do not fabricate', 'Where we have no data, the interface says so and leaves the line out of the total.'],
+]
+
+const REFUSALS = [
+  'Present an estimate as an observation.',
+  'Convert a currency without naming the rate basis.',
+  'Plot across the currency change without a visible break.',
+  'Average away a genuinely bimodal price distribution.',
+  'Let a language model produce a number.',
+  'Collect from a source whose robots.txt disallows it.',
+  'Silently correct a source that contradicts itself.',
+  'Delete inconvenient data — flagged observations stay in the record.',
+]
+
+const SOURCE_KIND_HINT: Record<string, string> = {
+  official: 'Statistics office, gazetted tariffs and fees',
+  retailer: "The seller's own published price",
+  aggregator: 'Second-hand but curated and dated',
+  community: 'A single unverified report',
+  estimate: 'Our own labelled estimate',
+}
+
+const VOLATILITY_HINT: Record<string, string> = {
+  high: 'Fresh produce, informal exchange rates',
+  medium: 'Groceries, fuel, mobile bundles',
+  low: 'Electricity tariffs, internet packages',
+  static: 'Government fees, licence costs',
+}
+
+const CLASSES: [string, string][] = [
+  ['Below the Food Poverty Line', 'under 0.69×'],
+  ['Below the Total Consumption Poverty Line', '0.69 – 1.0×'],
+  ['Above the line, but constrained', '1.0 – 1.5×'],
+  ['Moderate headroom', '1.5 – 2.5×'],
+  ['Comfortable headroom', 'above 2.5×'],
+]
 
 export default function Methodology() {
   const poverty = loadPovertyLines()
 
   return (
-    <div className="wrap wrap-prose py-10 md:py-14">
-      <header>
-        <p className="unit-label mb-3">Methodology</p>
-        <h1 className="text-[clamp(1.9rem,5vw,3rem)]">How these numbers are made</h1>
-        <p className="mt-4 text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          Everything on this site is either something a source published, something a person
-          reported, or something we calculated from those. This page explains which is which, and
-          how much weight each deserves.
-        </p>
-      </header>
+    <div className="page page-narrow" style={{ paddingBottom: 48 }}>
+      <PageHeader
+        eyebrow="Methodology"
+        title="How these numbers are made"
+        chips={
+          <>
+            <Chip icon="verified">Published, reported, or computed</Chip>
+            <Chip icon="calculate">Deterministic</Chip>
+          </>
+        }
+      />
 
-      <section className="mt-12">
-        <SectionHead title="The five rules we do not break" />
-        <ol className="m-0 list-none space-y-5 p-0">
-          {[
-            ['Every number carries its provenance', 'Source, collection method, date observed, currency, rate basis and confidence. A figure without a source is not a fact, and we do not display one.'],
-            ['Arithmetic is deterministic and inspectable', 'Every computed figure expands into the exact inputs and steps that produced it. The same code runs behind the interface, the calculators and the assistant.'],
-            ['Uncertainty is shown, not hidden', 'A gazetted fuel price and a single community rent report are held in the same system, and must never look alike on screen.'],
-            ['Currency is explicit, always', 'No figure is converted without naming the rate basis used. If the rate we need is missing, the calculation fails visibly rather than quietly using a different one.'],
-            ['We do not fabricate', 'Where we have no data, the interface says so and leaves the line out of the total. A gap shown is better than a number invented.'],
-          ].map(([t, d], i) => (
-            <li key={t} className="rule-t pt-4">
-              <span className="unit-label">{String(i + 1).padStart(2, '0')}</span>
-              <strong className="mt-1 block text-[17px]">{t}</strong>
-              <span className="mt-1 block text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>{d}</span>
+      {/* Rules -------------------------------------------------------- */}
+      <section style={{ marginTop: 32 }}>
+        <SectionHeader title="The five rules we do not break" />
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {RULES.map(([t, d], i) => (
+            <li key={t}>
+              <Card variant="outlined" padding={18}>
+                <div style={{ display: 'flex', gap: 14 }}>
+                  <span
+                    className="t-metric-sm num"
+                    style={{ color: 'var(--primary)', flexShrink: 0, lineHeight: 1.1 }}
+                  >
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <p className="t-body" style={{ fontWeight: 650 }}>{t}</p>
+                    <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 4 }}>{d}</p>
+                  </div>
+                </div>
+              </Card>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="mt-14">
-        <SectionHead
-          title="How confidence is scored"
-          lede="Every observation gets a score between 0 and 1, computed the same way every time."
-        />
-        <pre className="overflow-x-auto rule-t rule-b py-4 text-[12.5px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
+      {/* Confidence --------------------------------------------------- */}
+      <section style={{ marginTop: 48 }}>
+        <SectionHeader title="How confidence is scored" subtitle="Every observation gets a score between 0 and 1, computed the same way every time." />
+
+        <Card variant="filled" padding={18}>
+          <pre className="t-xs num" style={{ margin: 0, overflowX: 'auto', color: 'var(--text-2)', lineHeight: 1.7 }}>
 {`confidence = base(source kind)
            × freshness(age, how fast this category moves)
            × method(api | pdf | scrape | survey | community)
            × corroboration(independent sources agreeing)
            × penalty(validation flags)`}
-        </pre>
+          </pre>
+        </Card>
 
-        <p className="unit-label mt-8 mb-2">Starting point, by kind of source</p>
-        <Ledger>
-          {Object.entries(BASE_CONFIDENCE).map(([kind, v]) => (
-            <LedgerRow
-              key={kind}
-              label={kind}
-              sub={
-                kind === 'official' ? 'National statistics office, gazetted tariffs and fees'
-                : kind === 'retailer' ? "The seller's own published price"
-                : kind === 'aggregator' ? 'Second-hand but curated and dated'
-                : kind === 'community' ? 'A single unverified report from one person'
-                : 'Our own labelled estimate, where nothing can be collected'
-              }
-              value={v.toFixed(2)}
-            />
-          ))}
-        </Ledger>
+        <div className="liz-split-even" style={{ marginTop: 20 }}>
+          <Card variant="outlined" padding={18}>
+            <p className="t-label" style={{ marginBottom: 10 }}>Starting point, by source</p>
+            {Object.entries(BASE_CONFIDENCE).map(([kind, v]) => (
+              <KeyValue key={kind} label={kind} sub={SOURCE_KIND_HINT[kind]} value={v.toFixed(2)} />
+            ))}
+          </Card>
 
-        <p className="unit-label mt-8 mb-2">How fast confidence decays</p>
-        <p className="mb-3 text-[14px]" style={{ color: 'var(--ink-soft)' }}>
-          A tomato price and a passport fee age at very different rates, so they decay at different
-          rates. Confidence halves over each of these intervals.
-        </p>
-        <Ledger>
-          {Object.entries(HALF_LIFE_DAYS).map(([vol, days]) => (
-            <LedgerRow
-              key={vol}
-              label={`${vol} volatility`}
-              sub={
-                vol === 'high' ? 'Fresh produce, informal exchange rates'
-                : vol === 'medium' ? 'Groceries, fuel, mobile bundles'
-                : vol === 'low' ? 'Electricity tariffs, internet packages'
-                : 'Government fees, licence costs'
-              }
-              value={<span>{days}<span className="unit-label ml-1">days</span></span>}
-            />
-          ))}
-        </Ledger>
+          <Card variant="outlined" padding={18}>
+            <p className="t-label" style={{ marginBottom: 4 }}>Confidence half-life</p>
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginBottom: 10 }}>
+              A tomato price and a passport fee age at different rates.
+            </p>
+            {Object.entries(HALF_LIFE_DAYS).map(([vol, days]) => (
+              <KeyValue key={vol} label={vol} sub={VOLATILITY_HINT[vol]} value={`${days} days`} />
+            ))}
+          </Card>
+        </div>
       </section>
 
-      <section className="mt-14">
-        <SectionHead
-          title="How affordability is judged"
-          lede="Against ZIMSTAT's published poverty lines, not a threshold we invented."
-        />
+      {/* Affordability ------------------------------------------------ */}
+      <section style={{ marginTop: 48 }}>
+        <SectionHeader title="How affordability is judged" subtitle="Against ZIMSTAT's published poverty lines, not a threshold we invented." />
+
         {poverty ? (
           <>
-            <Ledger>
-              <LedgerRow
-                label="Food Poverty Line"
-                sub="What one person needs monthly for a daily minimum of 2,100 calories"
-                meta={<Badge tone="official">ZIMSTAT {poverty.period}</Badge>}
-                value={fmtMoney(poverty.fpl, poverty.currency, { decimals: 2 })}
-              />
-              <LedgerRow
-                label="Total Consumption Poverty Line"
-                sub="The food line plus non-food consumption for a person deemed extremely poor"
-                meta={<Badge tone="official">ZIMSTAT {poverty.period}</Badge>}
-                value={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 2 })}
-              />
-            </Ledger>
+            <div className="liz-grid-metrics">
+              <Card variant="outlined" padding={18}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="t-label">Food Poverty Line</span>
+                  <StatusChip status="official" />
+                </div>
+                <p className="t-metric num" style={{ marginTop: 10 }}>
+                  {fmtMoney(poverty.fpl, poverty.currency, { decimals: 2 })}
+                </p>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+                  One person, one month, 2,100 calories a day · {poverty.period}
+                </p>
+              </Card>
+              <Card variant="outlined" padding={18}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="t-label">Total Consumption Poverty Line</span>
+                  <StatusChip status="official" />
+                </div>
+                <p className="t-metric num" style={{ marginTop: 10 }}>
+                  {fmtMoney(poverty.tcpl, poverty.currency, { decimals: 2 })}
+                </p>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+                  Food line plus non-food consumption · {poverty.period}
+                </p>
+              </Card>
+            </div>
 
-            <p className="unit-label mt-8 mb-2">Classification</p>
-            <Ledger>
-              {[
-                ['Below the Food Poverty Line', 'income under 0.69× the household line'],
-                ['Below the Total Consumption Poverty Line', '0.69 to 1.0×'],
-                ['Above the line, but constrained', '1.0 to 1.5×'],
-                ['Moderate headroom', '1.5 to 2.5×'],
-                ['Comfortable headroom', 'above 2.5×'],
-              ].map(([l, s]) => <LedgerRow key={l} label={l} value={<span className="unit-label">{s}</span>} />)}
-            </Ledger>
-            <p className="mt-3 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-              The 0.69 threshold is not chosen — it is the published Food Poverty Line divided by
-              the Total Consumption Poverty Line.
-            </p>
+            <Card variant="outlined" padding={18} style={{ marginTop: 16 }}>
+              <p className="t-label" style={{ marginBottom: 10 }}>Classification</p>
+              {CLASSES.map(([l, s]) => (
+                <KeyValue key={l} label={l} value={s} />
+              ))}
+              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 12 }}>
+                0.69 is not chosen — it is the published Food Poverty Line divided by the Total
+                Consumption Poverty Line.
+              </p>
+            </Card>
           </>
         ) : (
-          <GapNotice>No official poverty line is currently held.</GapNotice>
+          <EmptyState icon="balance" title="No official poverty line is currently held" />
         )}
       </section>
 
-      <section className="mt-14">
-        <SectionHead
-          title="Currency and the era break"
-          lede="The single largest source of nonsense in Zimbabwean price data."
-        />
-        <p className="text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          The ZiG replaced the Zimbabwe dollar on {fmtDate(REDENOMINATION.date)} at{' '}
-          {REDENOMINATION.zwlPerZig.toLocaleString()} ZWL per ZiG. Most of our historical price data
-          sits before that date and is denominated in a currency that no longer exists. We store
-          those observations as ZWL, never convert them forward into present-day figures, and draw
-          charts that span the boundary with an explicit break rather than a continuous line.
-        </p>
-        <p className="mt-4 text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          For current costs we use only observations from the present era. That is why some
-          categories show thousands of historical observations and no current price at once: the
-          data is real, and it is also not usable for telling you what something costs today.
-        </p>
+      {/* Currency ----------------------------------------------------- */}
+      <section style={{ marginTop: 48 }}>
+        <SectionHeader title="Currency and the era break" subtitle="The single largest source of nonsense in Zimbabwean price data." />
+        <Card variant="outlined" padding={20}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+            <Chip icon="calendar_month">{fmtDate(REDENOMINATION.date)}</Chip>
+            <Chip icon="currency_exchange" tone="primary">
+              {REDENOMINATION.zwlPerZig.toLocaleString()} ZWL = 1 ZiG
+            </Chip>
+            <StatusChip status="historical" size="md" />
+          </div>
+          <p className="t-body" style={{ color: 'var(--text-2)' }}>
+            Most of our historical price data sits before that date, denominated in a currency that
+            no longer exists. We store those observations as ZWL, never convert them forward, and
+            draw charts across the boundary with an explicit break rather than a continuous line.
+            Current costs use present-era observations only — which is why a category can show
+            thousands of historical observations and no current price at once.
+          </p>
+        </Card>
       </section>
 
-      <section className="mt-14">
-        <SectionHead title="What we refuse to do" />
-        <ul className="m-0 list-none space-y-3 p-0 text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          {[
-            'Present an estimate as an observation.',
-            'Convert a currency without naming the rate basis.',
-            'Plot across the currency change without a visible break.',
-            'Average away a genuinely bimodal price distribution.',
-            'Let a language model produce a number.',
-            'Collect from a source whose robots.txt disallows it.',
-            'Silently correct a source that contradicts itself.',
-            'Delete inconvenient data — flagged observations stay in the record.',
-          ].map((r) => (
-            <li key={r} className="rule-t pt-3">{r}</li>
-          ))}
-        </ul>
+      {/* Refusals ------------------------------------------------------ */}
+      <section style={{ marginTop: 48 }}>
+        <SectionHeader title="What we refuse to do" />
+        <Card variant="outlined" padding={18}>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {REFUSALS.map((r) => (
+              <li key={r} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0' }}>
+                <span
+                  aria-hidden="true"
+                  style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--critical)', flexShrink: 0, marginTop: 8 }}
+                />
+                <span className="t-sm" style={{ color: 'var(--text-2)' }}>{r}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </section>
 
-      <p className="mt-12 text-[13px]">
-        <Link href="/data/sources">Source catalogue →</Link>
-        <Link href="/data/currency" className="ml-4">How currency is handled →</Link>
-      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 36 }}>
+        <Button href="/data/sources" variant="tonal" icon="database">Source catalogue</Button>
+        <Button href="/data/currency" variant="text" trailingIcon="arrow_forward">How currency is handled</Button>
+      </div>
     </div>
   )
 }

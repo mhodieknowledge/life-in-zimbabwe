@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm'
 import { verifyPassword, createSession, setSessionCookie, currentUser } from '@/lib/auth'
 import { headers } from 'next/headers'
 import { rateLimit, clientKey } from '@/lib/ratelimit'
+import { Card, Button, Icon } from '@/components/ui'
+import { Field, TextInput } from '@/components/form'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,32 +44,39 @@ export default async function LoginPage({
   const error = Array.isArray(sp.error) ? sp.error[0] : sp.error
 
   return (
-    <div className="wrap wrap-prose py-16">
-      <h1 className="text-[1.6rem]">Life in Zim admin</h1>
-      <p className="mt-2 text-[14px]" style={{ color: 'var(--ink-mute)' }}>
+    <div className="page page-narrow" style={{ paddingTop: 64, paddingBottom: 64, maxWidth: 440 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 20 }}>
+        <span className="liz-logo" aria-hidden="true">Z</span>
+        <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.028em' }}>Life in Zim</span>
+        <span className="t-label" style={{ color: 'var(--text-3)' }}>admin</span>
+      </div>
+
+      <h1 className="t-h1">Sign in</h1>
+      <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 8 }}>
         Moderation and data administration. Public pages need no account.
       </p>
 
       {error && (
-        <p className="mt-6 border-l-[3px] py-3 pl-4 text-[14px]"
-           style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)' }}>
-          {error}
-        </p>
+        <Card variant="outlined" padding={16} style={{ marginTop: 20, borderColor: 'var(--critical)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Icon name="warning" size={18} style={{ color: 'var(--critical)' }} />
+            <p className="t-sm">{error}</p>
+          </div>
+        </Card>
       )}
 
-      <form action={signIn} className="mt-8 max-w-[22rem]">
-        <label className="mb-4 block">
-          <span className="mb-1 block text-[13px] font-medium">Email</span>
-          <input type="email" name="email" required autoComplete="username" />
-        </label>
-        <label className="mb-4 block">
-          <span className="mb-1 block text-[13px] font-medium">Password</span>
-          <input type="password" name="password" required autoComplete="current-password" />
-        </label>
-        <button type="submit" className="w-full px-5 py-3 text-[15px] font-semibold"
-                style={{ background: 'var(--ink)', color: 'var(--ground)', border: 'none', cursor: 'pointer' }}>
-          Sign in
-        </button>
+      <form action={signIn} style={{ marginTop: 28 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <Field label="Email" htmlFor="email">
+            <TextInput id="email" type="email" name="email" required />
+          </Field>
+          <Field label="Password" htmlFor="password">
+            <TextInput id="password" type="password" name="password" required />
+          </Field>
+        </div>
+        <div style={{ marginTop: 28 }}>
+          <Button type="submit" variant="filled" size="lg" full>Sign in</Button>
+        </div>
       </form>
     </div>
   )

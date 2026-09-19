@@ -3,7 +3,9 @@ import { requireRole } from '@/lib/auth'
 import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import { fmtMoney, relativeAge } from '@/lib/format'
-import { SectionHead, Ledger, LedgerRow, Badge, GapNotice, StatRow } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, EmptyState, Disclosure } from '@/components/ui'
+import { MetricWidget, KeyValue } from '@/components/data'
+import { BarList } from '@/components/charts'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,80 +44,112 @@ export default async function QualityPage() {
     .where(sql`${schema.priceObservations.confidence} < 0.2`)
     .get()
 
-  return (
-    <div className="wrap py-10">
-      <h1 className="text-[1.8rem]">Data quality</h1>
-      <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-        Flagged observations are kept, not deleted. They stay in the record as evidence of what a
-        source published, and their confidence penalty keeps them out of headline figures.
-      </p>
+  const severe = bySeverity.get('severe') ?? 0
 
-      <div className="mt-8 grid gap-x-10 md:grid-cols-3">
-        <StatRow label="Flagged observations" figure={flagged.length.toLocaleString()} />
-        <StatRow label="Severe flags" figure={(bySeverity.get('severe') ?? 0).toLocaleString()} />
-        <StatRow label="Below 0.2 confidence" figure={Number(lowConfidence?.n ?? 0).toLocaleString()}
-                 note={<p className="text-[12px]" style={{ color: 'var(--ink-mute)' }}>excluded from aggregates by default</p>} />
+  return (
+    <div className="page" style={{ paddingBottom: 44 }}>
+      <PageHeader
+        eyebrow="Admin"
+        title="Data quality"
+        chips={
+          severe > 0
+            ? <Chip tone="critical" icon="warning">{severe} severe</Chip>
+            : <Chip tone="positive" icon="check_circle">No severe flags</Chip>
+        }
+      />
+
+      <section style={{ marginTop: 24 }}>
+        <div className="liz-grid-metrics">
+          <MetricWidget label="Flagged observations" value={flagged.length.toLocaleString()} icon="warning" />
+          <MetricWidget label="Severe flags" value={severe.toLocaleString()} icon="warning" accent={severe > 0} />
+          <MetricWidget
+            label="Below 0.2 confidence"
+            value={Number(lowConfidence?.n ?? 0).toLocaleString()}
+            unit="excluded from aggregates"
+            icon="visibility"
+          />
+        </div>
+      </section>
+
+      <div style={{ marginTop: 16 }}>
+        <Disclosure label="Why flagged data is kept" icon="info" tone="quiet">
+          <p className="t-sm" style={{ color: 'var(--text-2)' }}>
+            Flagged observations stay in the record as evidence of what a source published. Their
+            confidence penalty is what keeps them out of headline figures — deletion would lose the
+            evidence and hide the disagreement.
+          </p>
+        </Disclosure>
       </div>
 
       {byCode.size > 0 && (
-        <section className="mt-12">
-          <SectionHead title="Flags by kind" />
-          <Ledger>
-            {[...byCode.entries()].sort((a, b) => b[1] - a[1]).map(([code, n]) => (
-              <LedgerRow key={code} label={<code className="text-[13px]">{code}</code>} value={n.toLocaleString()} />
-            ))}
-          </Ledger>
+        <section style={{ marginTop: 40 }}>
+          <SectionHeader title="Flags by kind" />
+          <Card variant="outlined" padding={20}>
+            <BarList
+              items={[...byCode.entries()].sort((a, b) => b[1] - a[1]).map(([code, n]) => ({ label: code, value: n }))}
+              format={(v) => v.toLocaleString()}
+              title="Validation flags by code"
+            />
+          </Card>
         </section>
       )}
 
       {flaggedRates.length > 0 && (
-        <section className="mt-12">
-          <SectionHead title="Flagged exchange rates" />
-          <Ledger>
+        <section style={{ marginTop: 40 }}>
+          <SectionHeader title="Flagged exchange rates" />
+          <Card variant="outlined" padding={18}>
             {flaggedRates.map((r) => {
               const flags = JSON.parse(r.qualityFlags!) as { code: string; severity: string; message: string }[]
               return (
-                <LedgerRow
+                <KeyValue
                   key={r.id}
                   label={`${r.basis}${r.retailerId ? ` (${r.retailerId})` : ''}`}
                   sub={flags[0]?.message}
-                  meta={<Badge tone={flags[0]?.severity === 'severe' ? 'alert' : 'estimate'}>{flags[0]?.code}</Badge>}
-                  value={r.rate.toFixed(4)}
+                  value={
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <Chip size="sm" tone={flags[0]?.severity === 'severe' ? 'critical' : 'caution'}>
+                        {flags[0]?.code}
+                      </Chip>
+                      <span className="num">{r.rate.toFixed(4)}</span>
+                    </span>
+                  }
                 />
               )
             })}
-          </Ledger>
+          </Card>
         </section>
       )}
 
-      <section className="mt-12">
-        <SectionHead title="Flagged observations" />
+      <section style={{ marginTop: 40 }}>
+        <SectionHeader title="Flagged observations" />
         {flagged.length === 0 ? (
-          <GapNotice tone="info">Nothing flagged.</GapNotice>
+          <EmptyState icon="check_circle" title="Nothing flagged" />
         ) : (
-          <Ledger>
+          <Card variant="outlined" padding={18}>
             {flagged.map((f) => {
               const flags = JSON.parse(f.qualityFlags!) as { code: string; severity: string; message: string }[]
               return (
-                <LedgerRow
-                  key={f.id}
-                  label={items.get(f.itemId) ?? f.itemId}
-                  sub={flags.map((x) => x.message).join(' · ')}
-                  meta={
-                    <span className="flex flex-wrap items-center gap-2">
+                <div key={f.id} style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, padding: '13px 0' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p className="t-sm" style={{ fontWeight: 650 }}>{items.get(f.itemId) ?? f.itemId}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 5 }}>
                       {flags.map((x) => (
-                        <Badge key={x.code} tone={x.severity === 'severe' ? 'alert' : 'estimate'}>{x.code}</Badge>
+                        <Chip key={x.code} size="sm" tone={x.severity === 'severe' ? 'critical' : 'caution'}>
+                          {x.code}
+                        </Chip>
                       ))}
-                      <span className="text-[11px]" style={{ color: 'var(--ink-mute)' }}>
-                        confidence {f.confidence.toFixed(3)} · {relativeAge(f.observedAt)} · {f.sourceId}
-                      </span>
-                    </span>
-                  }
-                  value={fmtMoney(f.valueMin, f.currency)}
-                />
+                    </div>
+                    <p className="t-xs num" style={{ color: 'var(--text-3)', marginTop: 5 }}>
+                      confidence {f.confidence.toFixed(3)} · {relativeAge(f.observedAt)} · {f.sourceId}
+                    </p>
+                  </div>
+                  <span className="t-sm num" style={{ fontWeight: 650, flexShrink: 0 }}>
+                    {fmtMoney(f.valueMin, f.currency)}
+                  </span>
+                </div>
               )
             })}
-          </Ledger>
+          </Card>
         )}
       </section>
     </div>

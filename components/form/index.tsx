@@ -76,9 +76,9 @@ export function TextInput({
   name: string
   defaultValue?: string | number
   placeholder?: string
-  type?: 'text' | 'number' | 'email' | 'password' | 'search'
-  min?: number
-  max?: number
+  type?: 'text' | 'number' | 'email' | 'password' | 'search' | 'url' | 'date'
+  min?: number | string
+  max?: number | string
   step?: number | 'any'
   id?: string
   prefix?: string
@@ -108,6 +108,34 @@ export function TextInput({
       {input}
       {suffix && <span className="liz-input-affix liz-input-affix--end">{suffix}</span>}
     </div>
+  )
+}
+
+export function Textarea({
+  name,
+  defaultValue,
+  placeholder,
+  rows = 3,
+  maxLength,
+  id,
+}: {
+  name: string
+  defaultValue?: string
+  placeholder?: string
+  rows?: number
+  maxLength?: number
+  id?: string
+}) {
+  return (
+    <textarea
+      id={id}
+      className="liz-input"
+      name={name}
+      defaultValue={defaultValue}
+      placeholder={placeholder}
+      rows={rows}
+      maxLength={maxLength}
+    />
   )
 }
 

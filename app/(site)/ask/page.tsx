@@ -1,26 +1,32 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { ask } from '@/lib/ai/assistant'
 import { availableProviders } from '@/lib/ai/providers'
 import { dataCoverage } from '@/lib/db/queries'
-import { SectionHead, GapNotice, Badge, Ledger, LedgerRow } from '@/components/data/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure, EmptyState } from '@/components/ui'
 import { Markdownish } from '@/components/data/Markdownish'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
   title: 'Ask',
-  description:
-    'A grounded assistant that answers only from Life in Zim data, using the same deterministic calculators the rest of the site uses.',
+  description: 'A grounded assistant that answers only from Life in Zim data, using the same deterministic calculators as the rest of the site.',
 }
 
+/**
+ * The assistant, as a data tool rather than a chat window.
+ *
+ * There is no thread and no typing indicator: you ask one question and get
+ * one result, with the lookups it made, the assumptions it applied and the
+ * sources it used available as structure beside the answer. That is the
+ * difference between an assistant over a dataset and a chatbot.
+ */
 const SUGGESTIONS = [
-  'What is the exchange rate?',
-  'How much will 350 units of electricity cost?',
-  'What does it cost to live alone?',
-  'How much fuel for 1000 km?',
-  'What is the poverty line?',
-  'What data do you have?',
+  { q: 'What is the exchange rate?', icon: 'currency_exchange' },
+  { q: 'How much will 350 units of electricity cost?', icon: 'bolt' },
+  { q: 'What does it cost to live alone?', icon: 'home_work' },
+  { q: 'How much fuel for 1000 km?', icon: 'local_gas_station' },
+  { q: 'What is the poverty line?', icon: 'balance' },
+  { q: 'What data do you have?', icon: 'database' },
 ]
 
 export default async function AskPage({
@@ -34,125 +40,162 @@ export default async function AskPage({
   const providers = availableProviders()
   const coverage = dataCoverage()
 
-  return (
-    <div className="wrap py-10 md:py-14">
-      <header className="max-w-[62ch]">
-        <p className="unit-label mb-3">Ask</p>
-        <h1 className="text-[clamp(1.9rem,5vw,3rem)]">Ask about the cost of living</h1>
-        <p className="mt-4 text-[17px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          This assistant can only answer from our data. It cannot do arithmetic itself — it calls
-          the same calculators the rest of the site uses, and every number it gives you is checked
-          against what those calculators returned.
-        </p>
-      </header>
+  const found = answer?.toolCalls.filter((c) => c.result.ok).length ?? 0
 
-      <form method="get" className="mt-8 max-w-[46rem]">
-        <label className="block">
-          <span className="sr-only">Your question</span>
+  return (
+    <div className="page page-narrow" style={{ paddingBottom: 48 }}>
+      <PageHeader
+        eyebrow="Ask"
+        title="Ask about the cost of living"
+        chips={
+          <>
+            <Chip icon="calculate">Answers from our data only</Chip>
+            <Chip icon="database">{coverage.currentObservations.toLocaleString()} current prices</Chip>
+          </>
+        }
+      />
+
+      {/* The question box ------------------------------------------- */}
+      <form method="get" style={{ marginTop: 20 }}>
+        <div className="liz-askbar">
+          <Icon name="auto_awesome" size={20} className="liz-askbar__icon" />
           <input
-            type="text" name="q" defaultValue={question ?? ''} maxLength={500}
-            placeholder="e.g. How much does 300 units of electricity cost?"
+            type="text"
+            name="q"
+            defaultValue={question ?? ''}
+            maxLength={500}
+            placeholder="How much does 300 units of electricity cost?"
             autoComplete="off"
-            style={{ fontSize: 16 }}
+            aria-label="Your question"
+            className="liz-askbar__input"
           />
-        </label>
-        <button type="submit" className="mt-3 px-5 py-3 text-[15px] font-semibold"
-                style={{ background: 'var(--ink)', color: 'var(--ground)', border: 'none', cursor: 'pointer' }}>
-          Ask
-        </button>
+          <button type="submit" className="liz-askbar__go" aria-label="Ask">
+            <Icon name="arrow_forward" size={20} />
+          </button>
+        </div>
       </form>
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
         {SUGGESTIONS.map((s) => (
-          <Link key={s} href={`/ask?q=${encodeURIComponent(s)}`} className="no-underline">
-            <span className="inline-block px-3 py-1.5 text-[13px]"
-                  style={{ border: '1px solid var(--rule-strong)', color: 'var(--ink-soft)' }}>
-              {s}
-            </span>
-          </Link>
+          <Button key={s.q} href={`/ask?q=${encodeURIComponent(s.q)}`} variant="outlined" size="sm" icon={s.icon}>
+            {s.q}
+          </Button>
         ))}
       </div>
 
+      {/* The result -------------------------------------------------- */}
       {answer && (
-        <section className="mt-10 max-w-[52rem]">
-          <div className="rule-t rule-b py-6">
-            <Markdownish text={answer.text} />
-          </div>
+        <section style={{ marginTop: 32 }}>
+          <Card variant="outlined" padding={22}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+              <Chip tone={answer.grounded ? 'positive' : 'critical'} icon={answer.grounded ? 'check_circle' : 'warning'}>
+                {answer.grounded ? 'Every figure traced' : 'Grounding failed'}
+              </Chip>
+              {found > 0 && <Chip icon="database">{found} lookup{found === 1 ? '' : 's'}</Chip>}
+              <Chip icon="science">
+                {answer.provider === 'deterministic' ? 'Deterministic engine' : answer.provider}
+              </Chip>
+            </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--ink-mute)' }}>
-            <Badge tone={answer.grounded ? 'good' : 'alert'}>
-              {answer.grounded ? 'Every figure traced to a tool result' : 'Grounding check failed'}
-            </Badge>
-            <span>·</span>
-            <span>answered by {answer.provider === 'deterministic' ? 'the deterministic engine' : answer.provider}</span>
-          </div>
+            <div className="liz-answer">
+              <Markdownish text={answer.text} />
+            </div>
+
+            {answer.sources.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 20, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                <Icon name="database" size={14} style={{ color: 'var(--text-3)' }} />
+                {answer.sources.map((s) => (
+                  <span key={s.name} className="t-xs" style={{ color: 'var(--text-2)' }}>
+                    {s.url ? (
+                      <a href={s.url} target="_blank" rel="noopener nofollow">{s.name}</a>
+                    ) : (
+                      s.name
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </Card>
 
           {answer.toolCalls.length > 0 && (
-            <details className="mt-5">
-              <summary className="cursor-pointer text-[13px]" style={{ color: 'var(--ink-soft)' }}>
-                What it looked up ({answer.toolCalls.length} call{answer.toolCalls.length === 1 ? '' : 's'})
-              </summary>
-              <Ledger>
-                {answer.toolCalls.map((c, i) => (
-                  <LedgerRow
-                    key={i}
-                    label={<code className="text-[13px]">{c.name}</code>}
-                    sub={Object.keys(c.args).length ? JSON.stringify(c.args) : undefined}
-                    value={<Badge tone={c.result.ok ? 'good' : 'estimate'}>{c.result.ok ? 'ok' : 'no data'}</Badge>}
-                  />
-                ))}
-              </Ledger>
-            </details>
-          )}
-
-          {answer.assumptions.length > 0 && (
-            <div className="mt-5">
-              <p className="unit-label mb-2">Assumptions applied</p>
-              <ul className="m-0 list-disc space-y-1 pl-5 text-[13px]" style={{ color: 'var(--ink-mute)' }}>
-                {answer.assumptions.map((a, i) => <li key={i}>{a}</li>)}
-              </ul>
+            <div style={{ marginTop: 14 }}>
+              <Disclosure
+                label={`What it looked up (${answer.toolCalls.length})`}
+                icon="search"
+                tone="quiet"
+              >
+                <div className="liz-list">
+                  {answer.toolCalls.map((c, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <code className="t-sm num" style={{ fontWeight: 600 }}>{c.name}</code>
+                        {Object.keys(c.args).length > 0 && (
+                          <p className="t-xs num clamp-1" style={{ color: 'var(--text-3)' }}>
+                            {Object.entries(c.args).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <Chip tone={c.result.ok ? 'positive' : 'neutral'} size="sm">
+                        {c.result.ok ? 'found' : 'no data'}
+                      </Chip>
+                    </div>
+                  ))}
+                </div>
+              </Disclosure>
             </div>
           )}
 
-          {answer.sources.length > 0 && (
-            <div className="mt-5">
-              <p className="unit-label mb-2">Sources</p>
-              <p className="text-[13px]" style={{ color: 'var(--ink-soft)' }}>
-                {answer.sources.map((s, i) => (
-                  <span key={s.name}>
-                    {i > 0 && ' · '}
-                    {s.url ? <a href={s.url} target="_blank" rel="noopener nofollow">{s.name}</a> : s.name}
-                  </span>
-                ))}
-              </p>
+          {answer.assumptions.length > 0 && (
+            <div style={{ marginTop: 4 }}>
+              <Disclosure label="Assumptions applied" icon="info" tone="quiet">
+                <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {answer.assumptions.map((a, i) => (
+                    <li key={i} className="t-sm" style={{ color: 'var(--text-2)' }}>{a}</li>
+                  ))}
+                </ul>
+              </Disclosure>
             </div>
           )}
         </section>
       )}
 
-      <section className="mt-14 max-w-[62ch]">
-        <SectionHead title="How this works" />
-        <ul className="m-0 list-none space-y-4 p-0 text-[15px] leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-          <li className="rule-t pt-4">
-            <strong className="block" style={{ color: 'var(--ink)' }}>It cannot invent a number</strong>
-            Every numeral in an answer is checked against what the calculators actually returned.
-            If one does not match, the answer is regenerated; if it fails again, the deterministic
-            engine answers instead.
-          </li>
-          <li className="rule-t pt-4">
-            <strong className="block" style={{ color: 'var(--ink)' }}>It works without an API key</strong>
-            {providers.length === 0
-              ? ' No language model is configured right now, so the deterministic engine is answering. It handles the core questions with perfect grounding — a language model adds flexible phrasing, not better numbers.'
-              : ` Currently using ${providers.map((p) => p.id).join(', ')}, with the deterministic engine as the fallback.`}
-          </li>
-          <li className="rule-t pt-4">
-            <strong className="block" style={{ color: 'var(--ink)' }}>It will tell you when it does not know</strong>
-            We hold {coverage.currentObservations.toLocaleString()} current-era observations and
-            have real gaps — no rent, no supermarket staples, little outside Harare. Asked about
-            those, it says so rather than guessing.
-          </li>
-        </ul>
-        <p className="mt-5 text-[13px]"><Link href="/methodology">How the numbers are made →</Link></p>
+      {!answer && (
+        <div style={{ marginTop: 32 }}>
+          <EmptyState icon="auto_awesome" title="Ask anything we hold data for" />
+        </div>
+      )}
+
+      {/* How it works — three facts, not three paragraphs ------------ */}
+      <section style={{ marginTop: 48 }}>
+        <SectionHeader title="How this works" />
+        <div className="liz-grid-metrics">
+          <Card variant="outlined" padding={18}>
+            <Icon name="calculate" size={22} style={{ color: 'var(--text-3)' }} />
+            <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>It cannot invent a number</p>
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+              Every numeral is checked against a tool result, or the answer is regenerated.
+            </p>
+          </Card>
+          <Card variant="outlined" padding={18}>
+            <Icon name="science" size={22} style={{ color: 'var(--text-3)' }} />
+            <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>
+              {providers.length === 0 ? 'No model configured' : providers.map((p) => p.id).join(', ')}
+            </p>
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+              The deterministic engine answers either way; a model only changes the phrasing.
+            </p>
+          </Card>
+          <Card variant="outlined" padding={18}>
+            <Icon name="info" size={22} style={{ color: 'var(--text-3)' }} />
+            <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>It says when it does not know</p>
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+              No rent, few supermarket staples, little outside Harare — asked about those, it says so.
+            </p>
+          </Card>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <Button href="/methodology" variant="text" trailingIcon="arrow_forward">How the numbers are made</Button>
+        </div>
       </section>
     </div>
   )
