@@ -182,11 +182,14 @@ export function Card({
   style?: CSSProperties
   interactive?: boolean
 }) {
+  /* No strokes. A card is told apart from the page by its surface, not
+     by a hairline — a page of outlined boxes reads as a form. "outlined"
+     survives as a name because dozens of call sites pass it; it now
+     means the same soft surface as "filled". */
   const base: CSSProperties = {
     borderRadius: 'var(--radius-md)',
     padding,
-    background: variant === 'filled' ? 'var(--surface)' : 'var(--bg)',
-    border: variant === 'outlined' ? '1px solid var(--border)' : '1px solid transparent',
+    background: variant === 'elevated' ? 'var(--bg)' : 'var(--surface)',
     boxShadow: variant === 'elevated' ? 'var(--elev-1)' : undefined,
     transition: 'box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease), border-color var(--dur) var(--ease)',
     ...style,

@@ -138,35 +138,42 @@ export async function TopAppBar() {
       {/* Scrim + drawer */}
       <label htmlFor="liz-drawer" className="liz-scrim" aria-hidden="true" />
 
-      <aside className="liz-drawer" aria-label="Navigation">
-        <div className="liz-drawer__head">
+      {/* A floating card, not a side panel: fourteen destinations read
+          faster as a grid of tiles than as a column you scroll. */}
+      <aside className="liz-menu" aria-label="Navigation">
+        <div className="liz-menu__head">
           <Wordmark />
-          <label htmlFor="liz-drawer" className="liz-drawer__close" aria-label="Close navigation menu" role="button" tabIndex={0}>
+          <label htmlFor="liz-drawer" className="liz-menu__close" aria-label="Close menu" role="button" tabIndex={0}>
             <Icon name="close" size={22} />
           </label>
         </div>
 
-        <nav className="liz-drawer__nav">
-          {DRAWER_NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="liz-drawer__item">
-              <Icon name={n.icon} size={21} />
-              <span>{n.label}</span>
-            </Link>
-          ))}
-          <span className="liz-drawer__divider" role="separator" />
-          {DRAWER_MORE.map((n) => (
-            <Link key={n.href} href={n.href} className="liz-drawer__item liz-drawer__item--quiet">
-              <Icon name={n.icon} size={21} />
-              <span>{n.label}</span>
-            </Link>
-          ))}
+        <nav className="liz-menu__body">
+          <h2 className="liz-menu__title">Work it out</h2>
+          <div className="liz-menu__grid">
+            {DRAWER_NAV.map((n) => (
+              <Link key={n.href} href={n.href} className="liz-menu__tile">
+                <span className="liz-menu__icon" aria-hidden><Icon name={n.icon} size={21} /></span>
+                <span className="liz-menu__label">{n.label}</span>
+              </Link>
+            ))}
+          </div>
+
+          <h2 className="liz-menu__title">Prices and data</h2>
+          <div className="liz-menu__grid">
+            {DRAWER_MORE.map((n) => (
+              <Link key={n.href} href={n.href} className="liz-menu__tile liz-menu__tile--quiet">
+                <span className="liz-menu__icon" aria-hidden><Icon name={n.icon} size={21} /></span>
+                <span className="liz-menu__label">{n.label}</span>
+              </Link>
+            ))}
+          </div>
         </nav>
 
-        <div className="liz-drawer__appearance">
+        <div className="liz-menu__foot">
           <span className="t-label">Appearance</span>
           <ThemeToggle />
         </div>
-
       </aside>
     </>
   )

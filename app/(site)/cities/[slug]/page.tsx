@@ -77,9 +77,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
               <Chip icon="public">{(zwg ?? usd)!.name} province</Chip>
             )}
             {loc.population != null && <Chip icon="group">{loc.population.toLocaleString()} people</Chip>}
-            {local.length > 0
-              ? <Chip tone="primary" icon="database">{localCount.toLocaleString()} local prices</Chip>
-              : <StatusChip status="none" size="md" />}
+            {local.length === 0 && <StatusChip status="none" size="md" />}
           </>
         }
         action={
@@ -127,8 +125,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 </p>
                 <Meta
                   parts={[
-                    `${a.cost.lines.filter((l) => l.amount > 0).length} categories`,
-                    gaps.length > 0 ? `${gaps.length} unpriced` : null,
+
                   ]}
                   className="mt-1"
                 />

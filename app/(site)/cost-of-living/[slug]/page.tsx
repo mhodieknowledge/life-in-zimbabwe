@@ -110,7 +110,7 @@ export default async function CategoryPage({
   const headlineUnit = tariff
     ? 'per kWh at 150 units'
     : categoryMedian != null
-      ? `typical · ${usdItems.length} priced`
+      ? 'typical'
       : undefined
 
   // Trend for the longest series held here.

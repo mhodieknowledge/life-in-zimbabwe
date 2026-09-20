@@ -578,19 +578,26 @@ table { border-collapse: collapse; width: 100%; }
   transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease);
 }
 
-.liz-drawer {
+/* A floating card that lands over the page, rather than a panel that
+   slides in from the edge. Fourteen destinations in a column is a list to
+   read; in a grid it is a board to glance at. */
+.liz-menu {
   position: fixed;
-  top: 0; right: 0;
   z-index: 61;
-  width: min(86vw, 330px);
-  height: 100dvh;
-  background: var(--bg);
-  border-left: 1px solid var(--border);
-  box-shadow: var(--elev-3);
-  transform: translateX(100%);
-  /* Hidden until opened, so its links are not focusable behind the page. */
+  top: 50%;
+  left: 50%;
+  width: min(94vw, 620px);
+  max-height: min(86dvh, 720px);
+  transform: translate(-50%, -46%) scale(0.97);
+  opacity: 0;
   visibility: hidden;
-  transition: transform var(--dur-slow) var(--ease-emphasised), visibility var(--dur-slow) var(--ease);
+  background: var(--bg);
+  border-radius: 24px;
+  box-shadow: var(--elev-3);
+  transition:
+    transform var(--dur-slow) var(--ease-emphasised),
+    opacity var(--dur) var(--ease),
+    visibility var(--dur-slow) var(--ease);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -598,7 +605,78 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 .liz-drawer-toggle:checked ~ .liz-scrim { opacity: 1; visibility: visible; }
-.liz-drawer-toggle:checked ~ .liz-drawer { transform: translateX(0); visibility: visible; }
+.liz-drawer-toggle:checked ~ .liz-menu {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  visibility: visible;
+}
+
+.liz-menu__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 6px;
+}
+.liz-menu__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.liz-menu__close:hover { background: var(--surface-2); }
+
+.liz-menu__body { padding: 10px 16px 4px; }
+.liz-menu__title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 14px 4px 8px;
+}
+.liz-menu__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.liz-menu__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 13px 15px;
+  border-radius: 16px;
+  background: var(--surface);
+  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.liz-menu__tile:hover { background: var(--surface-2); }
+.liz-menu__tile:active { transform: scale(0.98); }
+.liz-menu__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px; height: 38px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+.liz-menu__tile--quiet .liz-menu__icon {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.liz-menu__label { font-size: 13.5px; font-weight: 620; line-height: 1.25; }
+
+.liz-menu__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px 20px 18px;
+}
 .liz-drawer-toggle:focus-visible ~ .liz-appbar .liz-menu-btn { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .liz-drawer__head {
@@ -2803,3 +2881,60 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-uline__bar span { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
 .liz-uline__sub { font-size: 12px; color: var(--text-3); }
+
+/* Appliance picker: tick, then drag ----------------------------------- */
+.liz-uhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.liz-uhead__box {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.liz-uhours {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.liz-uhours span { font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* A range input is the one control that says "this is yours to move". */
+.liz-urange {
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  background: transparent;
+}
+.liz-urange:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
+
+/* An untick greys the slider without hiding it, so the row does not jump
+   and the hours are still there when it comes back on. */
+.liz-urow:not(.is-on) .liz-uhours,
+.liz-urow:not(.is-on) .liz-urange { opacity: 0.4; }
+
+.liz-usubmit {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--elev-2);
+}

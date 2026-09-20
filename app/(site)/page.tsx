@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { dataCoverage, priceMovers } from '@/lib/db/queries'
 import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { essentialsCost } from '@/lib/calc/essentials'
-import { computeElectricity } from '@/lib/calc/electricity'
+import { adviseElectricity } from '@/lib/calc/electricity'
 import { formatRange } from '@/lib/calc/range'
 import { fmtMoney, unitName } from '@/lib/format'
 import { Button, Icon, SectionHeader } from '@/components/ui'
@@ -103,8 +103,18 @@ export default async function Home() {
       ? { low: essentials.total * 0.85, high: essentials.total * 1.2 }
       : null
 
-  const elec = await computeElectricity(300)
-  const power = elec.value > 0 ? elec.value : null
+  /* What a typical Zimbabwean home actually runs, priced through the real
+     tariff — rather than a round number of units nobody recognises. */
+  const TYPICAL_HOME = [
+    { id: 'fridge' as const, hoursPerDay: 24 },
+    { id: 'lights' as const, hoursPerDay: 9 },
+    { id: 'tv' as const, hoursPerDay: 4 },
+    { id: 'kettle' as const, hoursPerDay: 0.5 },
+    { id: 'stove' as const, hoursPerDay: 1.5 },
+    { id: 'iron' as const, hoursPerDay: 0.3 },
+  ]
+  const typicalPower = await adviseElectricity(TYPICAL_HOME, 2, 2)
+  const power = typicalPower.usd > 0 ? typicalPower : null
 
   return (
     <>
@@ -319,17 +329,18 @@ export default async function Home() {
       {power && (
         <section className="page" style={{ paddingTop: 52 }}>
           <div className="liz-band">
-            <span className="liz-band__eyebrow">Plan my monthly electricity</span>
-            <h2 className="liz-band__title">Work out your ZESA bill before it arrives</h2>
+            <span className="liz-band__eyebrow">What a normal home pays ZESA</span>
+            <h2 className="liz-band__title">A fridge, lights, a TV, a kettle and a stove</h2>
             <p className="liz-band__figure num">
-              {fmtMoney(power, 'USD')}
+              {fmtMoney(power.usd, 'USD')}
               <span className="t-sm" style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 8 }}>
-                for 300 units
+                a month
               </span>
             </p>
             <p className="liz-band__note">
-              Tell us what you actually run — a fridge, a geyser, a stove — and the calculator
-              works the month out on the current tariff, band by band.
+              About {power.kwh} units for a family of four, worked out on the current tariff band
+              by band{power.zwg != null ? ` — ${fmtMoney(power.zwg, 'ZWG')} at the government rate` : ''}.
+              A geyser would roughly double it. Put in your own appliances and hours to see yours.
             </p>
             <div>
               <Button href="/calculators/electricity" variant="filled" trailingIcon="arrow_forward">

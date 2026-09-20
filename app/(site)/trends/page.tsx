@@ -52,7 +52,7 @@ export default async function TrendsPage({
         eyebrow="Trends"
         title={item ?? 'Trends'}
         metric={last ? fmtMoney(last.value, last.currency) : undefined}
-        metricUnit={series.length ? `${series.length} months` : undefined}
+
         chips={
           <>
             {changePct != null && !crossesEra && (
