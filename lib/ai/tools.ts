@@ -10,7 +10,7 @@
  */
 import { z } from 'zod'
 import { db, schema } from '../db'
-import { like, or, eq } from 'drizzle-orm'
+import { like, or, eq, and, gte, sql } from 'drizzle-orm'
 import { getPrice, getSeries, LIVE_PRICE_FLOOR } from '../calc/prices'
 import { computeElectricity, loadElectricityTariff } from '../calc/electricity'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '../calc/vehicle'
@@ -597,12 +597,28 @@ async function knownGaps(): Promise<string[]> {
     if (!(await genericPrice(key, unit))) missing.push(key.replace(/-/g, ' '))
   }
 
+  /* Fares were listed here as permanently uncollectable. Intercity bus
+     fares and ZUPCO's distance bands turned out to be published and
+     refreshed, so the claim is now checked rather than asserted — and
+     what remains missing is named precisely instead of as a whole
+     category. */
+  const fares = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(schema.priceObservations)
+    .where(and(
+      eq(schema.priceObservations.categoryId, 'public-transport'),
+      gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR),
+    ))
+    .get()
+
   return [
     ...(missing.length
       ? [`No current shop price for: ${missing.join(', ')}.`]
       : []),
     'Rent is an editorial reference band by city and density, not observed listings — property portals disallow or block automated collection.',
-    'No public transport (kombi) fares: no source publishes them and they are not collectable.',
+    ...(Number(fares?.n ?? 0) === 0
+      ? ['No public transport fares.']
+      : ['Fares cover intercity buses and ZUPCO distance bands. Kombi, taxi and inDrive fares are set trip by trip and nobody publishes them.']),
     'Price observations are overwhelmingly from Harare, so city comparison is limited.',
   ]
 }

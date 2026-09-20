@@ -10,6 +10,7 @@ import { collectExchangeRates, probeRbz } from '../lib/ingest/collectors/exchang
 import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
 import { collectZpcPrices } from '../lib/ingest/collectors/zpc-prices'
 import { collectGovBills } from '../lib/ingest/collectors/gov-bills'
+import { collectFares } from '../lib/ingest/collectors/fares'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
@@ -40,6 +41,7 @@ const COLLECTORS: Collector[] = [
      than quietly guessing. */
   { name: 'fuel-history', run: collectFuelHistory },
   { name: 'gov-bills', run: collectGovBills },
+  { name: 'fares', run: collectFares },
   { name: 'zimstat', run: collectZimstat },
   { name: 'zpc-tables', run: collectZpcTables },
 ]

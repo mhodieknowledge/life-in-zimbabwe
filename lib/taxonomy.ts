@@ -234,10 +234,19 @@ export const TRANSPORT_SIDES: { id: TransportSide; label: string; hint: string; 
   { id: 'car', label: 'I drive', hint: 'Fuel, tolls, licensing', icon: 'directions_car' },
 ]
 
-/** What belongs on each side, matched on the item name. */
+/**
+ * What belongs on each side, matched on the item name.
+ *
+ * Order matters, and the toll test has to come first. A toll schedule
+ * names the vehicle it applies to, so "Toll, bus" and "Toll, minibus"
+ * both contain the word bus — and matching the fare words first filed
+ * ZINARA's bus toll under public transport, where it read as the price
+ * of a bus ticket. It is something a driver pays, never a passenger.
+ */
 export function transportSideFor(name: string): TransportSide {
-  if (/kombi|bus|indrive|in drive|taxi|fare|commuter/i.test(name)) return 'no-car'
-  if (/petrol|diesel|fuel|litre|toll|licence|license|inspection|registration/i.test(name)) return 'car'
+  if (/\btoll|licence|license|inspection|registration|number plate|log ?book/i.test(name)) return 'car'
+  if (/kombi|\bbus|indrive|in drive|taxi|fare|commuter/i.test(name)) return 'no-car'
+  if (/petrol|diesel|fuel|litre/i.test(name)) return 'car'
   /* Anything unrecognised is a running cost of owning something. */
   return 'car'
 }

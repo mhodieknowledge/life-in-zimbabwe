@@ -134,10 +134,11 @@ export const PRICE_TARGETS: PriceTarget[] = [
   // Statutory fees and charges. These are gazetted, change rarely, and are
   // a real recurring household cost that a groceries-only view misses
   // entirely — licences, tolls, certificates and fines.
-  {
-    pageId: 10696, label: 'ZINARA toll fees', categoryId: 'transport', volatility: 'static',
-    retailerId: 'zinara', preferCurrency: /USD/i,
-  },
+  /* ZINARA's toll table is NOT taken from here any more. The aggregator's
+     copy carries only the vehicle class as the row name, so it arrived as
+     items called "Buses" and "Minibuses" — which then read on the page as
+     bus fares rather than what they are, tolls. gov-bills.ts reads
+     ZINARA's own schedule, which labels the road as well as the class. */
   {
     pageId: 19593, label: 'Vehicle licence fees', categoryId: 'vehicle-costs', volatility: 'static',
     retailerId: 'zinara', preferCurrency: /USD/i,
