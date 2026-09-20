@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db, schema } from '@/lib/db'
 import { desc, eq, sql } from 'drizzle-orm'
 import { availableProviders } from '@/lib/ai/providers'
+import { searchWeb, searchProviders } from '@/lib/ai/search'
 import { SUBURBS } from '@/data/housing'
 
 export const runtime = 'nodejs'
@@ -125,6 +126,36 @@ export async function GET() {
       }
     }),
   )
+
+  /* The same reasoning for web search. A key that is set but not reaching
+     Brave looks exactly like no key from the outside: the assistant says
+     it cannot look things up, and the tool result that explains why never
+     leaves the server. So this probes it and reports the reason. */
+  const searchStarted = Date.now()
+  try {
+    const probe = await searchWeb('Zimbabwe', 2)
+    checks.search = 'error' in probe
+      ? {
+          ok: false,
+          providers: searchProviders(),
+          braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
+          ms: Date.now() - searchStarted,
+          error: probe.error.slice(0, 300),
+        }
+      : {
+          ok: true,
+          via: probe.provider,
+          providers: searchProviders(),
+          results: probe.results.length,
+          ms: Date.now() - searchStarted,
+        }
+  } catch (e) {
+    checks.search = {
+      ok: false,
+      braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
+      error: (e instanceof Error ? e.message : String(e)).slice(0, 300),
+    }
+  }
 
   checks.assistant = {
     // The deterministic engine always answers, so the feature is never
