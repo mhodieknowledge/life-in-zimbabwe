@@ -957,7 +957,10 @@ export async function aisleCounts(): Promise<Record<string, number>> {
 export async function genericPrice(
   key: string,
   unit: 'kg' | 'l' | 'count',
-): Promise<{ median: number; low: number; high: number; currency: string } | null> {
+): Promise<{
+  median: number; low: number; high: number
+  cheapest: number; dearest: number; n: number; currency: string
+} | null> {
   return memo(`generic:${key}:${unit}`, async () => {
     const { products } = await pooledProducts({ pageSize: 100000 })
     const values = products
@@ -967,11 +970,23 @@ export async function genericPrice(
       .sort((a, b) => a - b)
 
     if (!values.length) return null
+
+    const at = (q: number) => values[Math.min(values.length - 1, Math.floor(q * values.length))]
     const mid = Math.floor(values.length / 2)
+
+    /* low and high are the middle half, not the extremes. "Bread" pools a
+       bread roll and a party loaf, so the outright cheapest and dearest
+       packets describe the range of packet sizes rather than the price of
+       bread, and quoting them as a range would tell a shopper bread costs
+       between sixteen cents and thirty dollars. The extremes are still
+       returned, named for what they are. */
     return {
       median: values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2,
-      low: values[0],
-      high: values[values.length - 1],
+      low: at(0.25),
+      high: at(0.75),
+      cheapest: values[0],
+      dearest: values[values.length - 1],
+      n: values.length,
       currency: 'USD',
     }
   })

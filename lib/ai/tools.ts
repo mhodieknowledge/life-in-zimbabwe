@@ -11,16 +11,17 @@
 import { z } from 'zod'
 import { db, schema } from '../db'
 import { like, or, eq } from 'drizzle-orm'
-import { getPrice, getSeries } from '../calc/prices'
+import { getPrice, getSeries, LIVE_PRICE_FLOOR } from '../calc/prices'
 import { computeElectricity, loadElectricityTariff } from '../calc/electricity'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '../calc/vehicle'
 import { computeHouseholdAffordability } from '../calc/household'
 import { loadPovertyLines } from '../calc/affordability'
 import { simulate, type ScenarioDelta } from '../calc/scenario'
 import { archetypeProfile, profileSchema } from '../calc/profile'
-import { estimateHousing, suggestHome, suburbsOf, type PropertyType } from '../calc/housing'
-import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage } from '../db/queries'
-import { convert, RATE_BASES, BASIS_LABELS, REDENOMINATION, type RateBasis } from '../currency'
+import { estimateHousing, suggestHome, suburbsOf, resolveCity, allCities, type PropertyType } from '../calc/housing'
+import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice } from '../db/queries'
+import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
+import { convert, RATE_BASES, BASIS_LABELS, type RateBasis } from '../currency'
 import type { HouseholdProfile } from '../calc/types'
 
 export type ToolResult = {
@@ -89,8 +90,13 @@ export const TOOLS: ToolDef[] = [
         .limit(200)
         .all()
 
-      // Which items actually have a current-era price. An item we can price
-      // is far more useful to rank first than an incidental name match.
+      /* Which items actually have a price we would quote. This must use the
+         same floor get_price uses, not merely the post-redenomination era:
+         an item whose last observation is from 2024 survives the
+         redenomination test but is refused by the pricing engine, and the
+         assistant then spends every round calling get_price on items
+         search told it were priced. Search's "has a price" and pricing's
+         "has a price" have to be one question. */
       const priced = new Set(
         (await db
           .select({
@@ -100,7 +106,7 @@ export const TOOLS: ToolDef[] = [
           })
           .from(schema.priceObservations)
           .all())
-          .filter((o) => o.observedAt >= REDENOMINATION.date && o.currency !== 'ZWL')
+          .filter((o) => o.observedAt >= LIVE_PRICE_FLOOR && o.currency !== 'ZWL')
           .map((o) => o.itemId),
       )
 
@@ -168,7 +174,7 @@ export const TOOLS: ToolDef[] = [
     description:
       'Monthly rent range for a home in a Zimbabwean city or suburb, with confidence and what the figure rests on. Use this for ANY question about rent, accommodation or what a house or flat costs to live in. Suburbs are held for Bulawayo and Harare; other cities fall back to a city-wide range. Never estimate a rent yourself — call this.',
     schema: z.object({
-      city_id: z.string().describe("City location id, e.g. 'bulawayo-city' or 'harare-city'"),
+      city_id: z.string().describe("City name or id — 'Harare', 'harare' and 'harare-city' all work"),
       suburb_id: z.string().optional().describe("Suburb location id from list_suburbs, e.g. 'byo-kumalo'"),
       property_type: z.enum(['room', 'cottage', 'flat', 'house']).optional(),
       bedrooms: z.number().int().min(1).max(5).optional(),
@@ -184,14 +190,24 @@ export const TOOLS: ToolDef[] = [
         ? { propertyType: q.property_type, bedrooms: q.bedrooms }
         : suggestHome(q.adults ?? 1, q.children ?? 0)
 
+      /* Resolve the city here rather than demanding the exact stored id.
+         Our ids are uneven — harare-city but plain mutare — and a caller
+         that passes the city's own name should not be told we hold no
+         rent for it when we do. */
+      const city = await resolveCity(q.city_id)
+      if (!city) {
+        const known = (await allCities()).map((c) => c.name).join(', ')
+        return { ok: false, error: `"${q.city_id}" is not a city we hold. We hold: ${known}.` }
+      }
+
       const est = await estimateHousing({
-        cityId: q.city_id,
+        cityId: city.id,
         suburbId: q.suburb_id ?? null,
         propertyType: home.propertyType,
         bedrooms: home.bedrooms,
       })
       if (!est) {
-        return { ok: false, error: `No rent range held for a ${home.bedrooms}-bedroom ${home.propertyType} in "${q.city_id}". Say so; do not estimate one.` }
+        return { ok: false, error: `No rent range held for a ${home.bedrooms}-bedroom ${home.propertyType} in ${city.name}. Say so; do not estimate one.` }
       }
       return wrap({
         property: `${home.bedrooms}-bedroom ${home.propertyType}`,
@@ -213,11 +229,16 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'list_suburbs',
     description: 'Suburbs held for a city, with their ids, so a rent question can be answered for the right part of town.',
-    schema: z.object({ city_id: z.string() }),
+    schema: z.object({ city_id: z.string().describe("City name or id — 'Harare' and 'harare-city' both work") }),
     run: async (a) => {
       const { city_id } = a as { city_id: string }
-      const rows = await suburbsOf(city_id)
-      if (!rows.length) return { ok: false, error: `No suburbs held for "${city_id}". Rent can still be given city-wide.` }
+      const city = await resolveCity(city_id)
+      if (!city) {
+        const known = (await allCities()).map((c) => c.name).join(', ')
+        return { ok: false, error: `"${city_id}" is not a city we hold. We hold: ${known}.` }
+      }
+      const rows = await suburbsOf(city.id)
+      if (!rows.length) return { ok: false, error: `No suburbs held for ${city.name}. Rent can still be given city-wide.` }
       return wrap({ suburbs: rows.map((r) => ({ id: r.id, name: r.name })) })
     },
   },
@@ -466,6 +487,56 @@ export const TOOLS: ToolDef[] = [
   },
 
   {
+    name: 'get_shop_price',
+    description:
+      'What a everyday grocery costs in the shops right now, pooled across every supermarket we track — the same figure the site shows. Use this FIRST for any question about a common grocery ("what does bread cost", "how much is cooking oil"), because a shopper means the item, not one shop\'s branded packet. Falls back to search_items + get_price only for a specific branded product.',
+    schema: z.object({
+      item: z.string().describe('Plain name of the grocery, e.g. "bread", "cooking oil", "mealie meal", "milk"'),
+      unit: z.enum(['kg', 'l', 'count']).optional().describe('Defaults to the unit that item is normally sold by'),
+    }),
+    run: async (a) => {
+      const { item, unit } = a as { item: string; unit?: 'kg' | 'l' | 'count' }
+
+      /* The shopper's word is mapped through the same classifier the shelf
+         uses, so "mealie meal", "maize meal" and "roller meal" all reach
+         the one pooled figure the site displays. */
+      const key = PRODUCT_KEYS.includes(item.trim().toLowerCase() as never)
+        ? (item.trim().toLowerCase() as (typeof PRODUCT_KEYS)[number])
+        : productKeyFor(item)
+
+      if (key === 'groceries') {
+        return { ok: false, error: `"${item}" is not a grocery we pool a price for. Try search_items for a specific product.` }
+      }
+
+      /* Try the unit asked for, then the other two: whether a loaf is held
+         by count and cooking oil by litre is our business, not the
+         caller's. */
+      const order: ('kg' | 'l' | 'count')[] = unit ? [unit, 'count', 'kg', 'l'] : ['count', 'kg', 'l']
+      for (const u of [...new Set(order)]) {
+        const p = await genericPrice(key, u)
+        if (p) {
+          return wrap({
+            item: key.replace(/-/g, ' '),
+            typical: Number(p.median.toFixed(2)),
+            usual_low: Number(p.low.toFixed(2)),
+            usual_high: Number(p.high.toFixed(2)),
+            cheapest_packet: Number(p.cheapest.toFixed(2)),
+            dearest_packet: Number(p.dearest.toFixed(2)),
+            products_pooled: p.n,
+            unit: u,
+            currency: p.currency,
+            basis:
+              'Shelf price pooled across every supermarket we track. "typical" is the median product; usual_low and usual_high are the middle half of the shelf. The cheapest and dearest packets differ mostly by pack size, so quote the typical figure unless asked for the spread.',
+            as_of: new Date().toISOString().slice(0, 10),
+          })
+        }
+      }
+
+      return { ok: false, error: `No current shop price held for "${item}". Say so; do not estimate one.` }
+    },
+  },
+
+  {
     name: 'get_tariff',
     description: 'The structure of a published utility tariff, band by band.',
     schema: z.object({ service: z.enum(['electricity']) }),
@@ -496,16 +567,45 @@ export const TOOLS: ToolDef[] = [
         official_statistics: c.officialStatistics,
         exchange_rate_observations: c.exchangeRates,
         sources: (await sourceCatalogue()).filter((s) => s.isActive).map((s) => ({ name: s.name, kind: s.kind, rows: s.observations + s.statistics })),
-        known_gaps: [
-          'No current supermarket staple prices (mealie meal, bread, cooking oil, sugar). Historical ones exist but only from the pre-2024 ZWL era.',
-          'No rent data: property portals either disallow crawling residential listings or block automated access.',
-          'No public transport (kombi) fares.',
-          'Price observations are overwhelmingly from Harare, so city comparison is limited.',
-        ],
+        known_gaps: await knownGaps(),
       })
     },
   },
 ]
+
+/**
+ * What we do not hold — worked out, not remembered.
+ *
+ * This list used to be four sentences typed by hand, and by the time
+ * anyone read them two were false: the assistant was telling people we
+ * had no staple prices while the shelf showed a hundred and four loaves
+ * of bread. A gap list that is asserted rather than measured decays into
+ * a list of things that used to be true, which is worse than no list,
+ * because it is stated with confidence.
+ *
+ * So the staples are checked against the same pooled prices the site
+ * shows. The remaining entries are standing limits of the collection
+ * itself rather than facts about today's rows.
+ */
+async function knownGaps(): Promise<string[]> {
+  const staples: [string, 'kg' | 'l' | 'count'][] = [
+    ['maize-meal', 'count'], ['bread', 'count'], ['cooking-oil', 'count'], ['sugar', 'count'],
+  ]
+
+  const missing: string[] = []
+  for (const [key, unit] of staples) {
+    if (!(await genericPrice(key, unit))) missing.push(key.replace(/-/g, ' '))
+  }
+
+  return [
+    ...(missing.length
+      ? [`No current shop price for: ${missing.join(', ')}.`]
+      : []),
+    'Rent is an editorial reference band by city and density, not observed listings — property portals disallow or block automated collection.',
+    'No public transport (kombi) fares: no source publishes them and they are not collectable.',
+    'Price observations are overwhelmingly from Harare, so city comparison is limited.',
+  ]
+}
 
 export const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]))
 

@@ -162,3 +162,45 @@ export async function suburbsOf(cityId: string) {
       .all(),
   )
 }
+
+/**
+ * A city name as someone would write it, turned into the id we store it
+ * under.
+ *
+ * Our city ids are not consistent — Harare is `harare-city` while Mutare is
+ * plain `mutare` — and nothing outside this module could reasonably know
+ * which is which. Rather than make every caller guess, the guessing lives
+ * here once: exact id, exact name, then the id with or without the `-city`
+ * suffix, then a unique prefix match. Returns null when the name is
+ * genuinely not a city we hold, which is a different thing from a name we
+ * failed to spell the way the database does.
+ */
+export async function resolveCity(input: string): Promise<{ id: string; name: string } | null> {
+  const q = input.trim().toLowerCase().replace(/\s+/g, '-')
+  if (!q) return null
+
+  const cities = await memo('cities:all', async () =>
+    db.select().from(schema.locations).where(eq(schema.locations.kind, 'city')).all(),
+  )
+
+  const candidates = cities.map((c) => ({ id: c.id, name: c.name }))
+  const bare = (s: string) => s.toLowerCase().replace(/-city$/, '')
+
+  return (
+    candidates.find((c) => c.id.toLowerCase() === q) ??
+    candidates.find((c) => c.name.toLowerCase() === input.trim().toLowerCase()) ??
+    candidates.find((c) => bare(c.id) === bare(q)) ??
+    (candidates.filter((c) => bare(c.id).startsWith(bare(q))).length === 1
+      ? candidates.find((c) => bare(c.id).startsWith(bare(q)))!
+      : null) ??
+    null
+  )
+}
+
+/** Every city we hold, for a tool that needs to say what is available. */
+export async function allCities(): Promise<{ id: string; name: string }[]> {
+  const cities = await memo('cities:all', async () =>
+    db.select().from(schema.locations).where(eq(schema.locations.kind, 'city')).all(),
+  )
+  return cities.map((c) => ({ id: c.id, name: c.name }))
+}

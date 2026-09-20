@@ -43,11 +43,11 @@ export function foodEquivalence(adults: number, children: number): number {
  * the first that has a CURRENT price; if none does, the entry is reported as
  * a gap rather than filled with a historical or invented figure.
  *
- * Staples (mealie meal, bread, cooking oil, sugar) are currently unpriced:
- * we hold thousands of observations for them, but all from the ZWL era
- * (2019-21), and a 2021 ZWL price converted forward says nothing about what
- * a loaf costs today. They stay in the basket so the gap is visible and
- * quantified instead of silently dropped.
+ * Where no candidate id is priced, the entry falls back to the pooled
+ * shelf price for that kind of thing — any brand of cooking oil answers
+ * "what does cooking oil cost". Only when that is empty too is the entry
+ * reported as a gap, so a hole in the basket is visible and quantified
+ * rather than silently dropped or filled with a guess.
  */
 export type BasketEntry = {
   key: string

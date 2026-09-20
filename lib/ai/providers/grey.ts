@@ -1,0 +1,226 @@
+/**
+ * Grey API — one endpoint, many models, no key.
+ *
+ * Two things about it shape this client.
+ *
+ * First, the upstreams are free and unreliable by design; the service says
+ * so itself. A model that answered a minute ago returns 502 now, and —
+ * worse — a model that is failing often returns HTTP 200 with an empty
+ * message rather than an error. So "did it work" cannot mean "did it
+ * return 200". It means "did it return usable content", and anything else
+ * moves to the next model in the list.
+ *
+ * Second, it is OpenAI-shaped but does not implement tool calling. Passing
+ * a `tools` array is accepted and silently ignored: the model replies that
+ * it has no such tool. Since the whole guarantee of this assistant is that
+ * every number comes from the engine, losing tools would lose the product.
+ *
+ * So tools are carried in the prompt instead. The model is told to reply
+ * with one JSON object — either a tool call or a final answer — and this
+ * client parses that back into the same `toolCalls` shape a native
+ * tool-calling provider returns. Everything above this file, including the
+ * loop that runs the tools and the check that every numeral in the answer
+ * came from one, is unchanged and unaware.
+ */
+import type { ChatMessage, LLMProvider, ProviderResponse, ToolSpec } from './index'
+
+const ENDPOINT = process.env.GREY_API_URL?.trim() || 'https://grey-api.vercel.app/v1/chat/completions'
+
+/**
+ * Every model Grey offers, in the order we would rather have them.
+ *
+ * Gemini 3.1 leads because it is the one asked for and because it is the
+ * one that reliably keeps to the JSON protocol. The rest follow roughly by
+ * capability, and every one of them is a genuine fallback rather than
+ * decoration: on any given day most of this list is returning 502, and
+ * which ones varies hour to hour.
+ */
+export const GREY_MODELS = [
+  'gemini-3.1',
+  'gemini-3.7-flash',
+  'gemini-2.5-flash',
+  'gpt-5.2',
+  'gpt-5',
+  'gpt-4.1',
+  'gpt-4o',
+  'gpt-4o-pax',
+  'claude-3-haiku-20240307',
+  'deepseek-chat',
+  'deepseek-v4-flash',
+  'kimi-k2',
+  'glm-4.7-flash',
+  'glm-4.6v-flash',
+  'step-3.7-flash',
+  'gpt-4.1-nano',
+  'grok',
+  'nova-ai',
+  'pi-ai',
+] as const
+
+/** One model's own timeout. The whole attempt has its own budget below. */
+const PER_MODEL_TIMEOUT_MS = 30_000
+
+/**
+ * How long the whole rotation may take before giving up.
+ *
+ * Nineteen models at thirty seconds each is nine minutes, which is not an
+ * answer, it is an abandonment. A request that cannot be served in well
+ * under a minute should fall through to the deterministic engine, which
+ * always works.
+ */
+const TOTAL_BUDGET_MS = Number(process.env.GREY_BUDGET_MS ?? 45_000)
+
+type Choice = { message?: { content?: string | null }; finish_reason?: string }
+type Completion = { choices?: Choice[]; error?: { message?: string } }
+
+/**
+ * The protocol, explained to the model.
+ *
+ * Deliberately blunt and repetitive. These are small, cheap, sometimes
+ * scraped models; a subtle instruction is an ignored instruction. The two
+ * rules that matter most — reply with only JSON, and never state a figure
+ * that did not come back from a tool — are each said twice.
+ */
+function toolProtocol(tools: ToolSpec[]): string {
+  const list = tools
+    .map((t) => `- ${t.name}(${Object.keys((t.parameters as { properties?: object }).properties ?? {}).join(', ')})\n    ${t.description}`)
+    .join('\n')
+
+  return [
+    'HOW TO USE TOOLS',
+    '',
+    'You have no knowledge of Zimbabwean prices, costs or rates. Every figure you state must have come back to you from a tool in this conversation. You may not recall, estimate, average or infer a number. If you have not been given it, you do not have it.',
+    '',
+    'Tools available to you:',
+    list,
+    '',
+    'Reply with exactly ONE JSON object and nothing else — no prose before it, no explanation after it, no markdown fence.',
+    '',
+    'To call a tool:',
+    '{"tool": "<tool name>", "args": {"<argument>": <value>}}',
+    '',
+    'To give your final answer:',
+    '{"answer": "<your answer, in plain words a reader would use>"}',
+    '',
+    'Rules:',
+    '1. One JSON object per reply. Never both a tool call and an answer.',
+    '2. Call tools one at a time. You will be given each result before your next turn.',
+    '3. If a tool returns not_found, or an error, or nothing useful, say so plainly in your answer. Do not substitute a number of your own.',
+    '4. Never state a figure that did not come from a tool result in this conversation.',
+    '5. Round nothing and invent nothing. Quote the figures as the tools gave them.',
+  ].join('\n')
+}
+
+/** Pull one JSON object out of a reply that may be fenced or padded. */
+export function parseProtocol(raw: string): { text: string; toolCalls: ProviderResponse['toolCalls'] } {
+  let t = raw.trim()
+
+  const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/)
+  if (fenced) t = fenced[1].trim()
+
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try {
+      const o = JSON.parse(t.slice(start, end + 1)) as Record<string, unknown>
+
+      if (typeof o.tool === 'string' && o.tool) {
+        return {
+          text: '',
+          toolCalls: [{
+            id: `grey-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            name: o.tool,
+            args: (o.args && typeof o.args === 'object' ? o.args : {}) as Record<string, unknown>,
+          }],
+        }
+      }
+      if (typeof o.answer === 'string') return { text: o.answer, toolCalls: [] }
+    } catch {
+      /* Not JSON after all. Fall through and treat it as prose. */
+    }
+  }
+
+  /* A model that ignored the protocol still said something. Hand it back
+     as plain text — the layer above validates every numeral in it against
+     the tool results anyway, so a stray sentence cannot smuggle a price
+     through. */
+  return { text: raw.trim(), toolCalls: [] }
+}
+
+export class GreyProvider implements LLMProvider {
+  id = 'grey'
+
+  private models: string[] =
+    process.env.GREY_MODELS?.split(',').map((s) => s.trim()).filter(Boolean) ?? [...GREY_MODELS]
+
+  /** No key, no setup — so it is always available. */
+  available() {
+    return true
+  }
+
+  async chat(
+    messages: ChatMessage[],
+    tools: ToolSpec[],
+    opts: { maxTokens?: number } = {},
+  ): Promise<ProviderResponse> {
+    const deadline = Date.now() + TOTAL_BUDGET_MS
+
+    /* Tools ride in the system message, because the tools field is
+       accepted and ignored. */
+    const body = messages.map((m) => ({
+      role: m.role === 'tool' ? 'user' : m.role,
+      content: m.role === 'tool' ? `TOOL RESULT ${m.name ?? ''}: ${m.content}` : m.content,
+    }))
+
+    if (tools.length) {
+      const preamble = toolProtocol(tools)
+      const first = body[0]
+      if (first?.role === 'system') first.content = `${first.content}\n\n${preamble}`
+      else body.unshift({ role: 'system', content: preamble })
+    }
+
+    const failures: string[] = []
+
+    for (const model of this.models) {
+      if (Date.now() >= deadline) break
+
+      try {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), Math.min(PER_MODEL_TIMEOUT_MS, deadline - Date.now()))
+
+        const res = await fetch(ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages: body, max_tokens: opts.maxTokens ?? 1024 }),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer))
+
+        if (!res.ok) { failures.push(`${model}:${res.status}`); continue }
+
+        const data = (await res.json()) as Completion
+        const content = data.choices?.[0]?.message?.content ?? ''
+
+        /* The failure mode that matters: 200 OK, well-formed JSON, and an
+           empty message. Treating that as success would hand the caller a
+           blank answer and never try a model that works. */
+        if (!content.trim()) { failures.push(`${model}:empty`); continue }
+
+        const parsed = parseProtocol(content)
+
+        /* A reply with tools on offer that is neither a tool call nor an
+           answer is a model that cannot follow the protocol. Another one
+           can. */
+        if (tools.length && !parsed.toolCalls.length && !parsed.text) {
+          failures.push(`${model}:unparseable`)
+          continue
+        }
+
+        return { ...parsed, tokens: undefined }
+      } catch (e) {
+        failures.push(`${model}:${e instanceof Error ? e.name : 'error'}`)
+      }
+    }
+
+    throw new Error(`Grey: no model answered (${failures.slice(0, 6).join(', ')}${failures.length > 6 ? ', …' : ''})`)
+  }
+}

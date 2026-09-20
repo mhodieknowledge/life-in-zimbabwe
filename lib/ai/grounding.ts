@@ -16,6 +16,9 @@ export type GroundingReport = {
   matched: number[]
 }
 
+const MONTH =
+  '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*'
+
 function extractNumbers(text: string): number[] {
   const out: number[] = []
   const cleaned = text
@@ -26,6 +29,16 @@ function extractNumbers(text: string): number[] {
     // produced spurious negatives: "2026-09-18" became -9 and -18.
     .replace(/\b\d{4}-\d{2}(-\d{2})?\b/g, ' ')
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' ')
+    /* A date written the way a person writes it. The system prompt requires
+       every figure to carry the date it is from, so the model writes "as of
+       20 September 2026" — and the day of the month then reads as an
+       ungrounded claim of twenty. Rejecting an answer for obeying the
+       instruction to date it is the validator's own bug, not the model's. */
+    .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}\\.?(?:,?\\s+\\d{4})?`, 'gi'), ' ')
+    .replace(new RegExp(`\\b${MONTH}\\.?\\s+\\d{4}\\b`, 'gi'), ' ')
+    /* The (?!\\d) matters: without it the day pattern eats the first two
+       digits of a bare "September 2026" and leaves a stray 26 behind. */
+    .replace(new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?!\\d)(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?`, 'gi'), ' ')
     // A hyphen between digits is a range or a date separator, not a minus.
     .replace(/(\d)\s*[-\u2013\u2014]\s*(\d)/g, '$1 $2')
 

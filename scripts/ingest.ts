@@ -9,8 +9,6 @@ import { eq } from 'drizzle-orm'
 import { collectExchangeRates, probeRbz } from '../lib/ingest/collectors/exchange-rates'
 import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
 import { collectZpcPrices } from '../lib/ingest/collectors/zpc-prices'
-import { collectRentResearch } from '../lib/ingest/collectors/rent-research'
-import { collectFareResearch } from '../lib/ingest/collectors/fare-research'
 import { collectGovBills } from '../lib/ingest/collectors/gov-bills'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
@@ -33,12 +31,12 @@ const COLLECTORS: Collector[] = [
   { name: 'tm-picknpay', run: collectTmPickNPay },
   { name: 'greens', run: collectGreens },
   { name: 'spar', run: collectSpar },
-  /* Opt-in: needs GEMINI_API_KEY and costs API calls, so it is not part
-     of the default run. Invoke it by name. */
-  { name: 'rent-research', run: collectRentResearch, optIn: true },
-  /* Same reason as rent: needs GEMINI_API_KEY and spends grounded
-     searches, so it is invoked by name rather than on every run. */
-  { name: 'fare-research', run: collectFareResearch, optIn: true },
+  /* Rent and fare research used to live here. They read live listings and
+     news through a search-grounded model; without grounding a model asked
+     "what is rent in Kumalo" answers confidently from training data, which
+     is the one thing this platform must never put in the database. There
+     is no grounded provider configured, so the collectors are gone rather
+     than quietly guessing. */
   { name: 'fuel-history', run: collectFuelHistory },
   { name: 'gov-bills', run: collectGovBills },
   { name: 'zimstat', run: collectZimstat },

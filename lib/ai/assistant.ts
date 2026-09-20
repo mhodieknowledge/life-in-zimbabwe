@@ -19,6 +19,19 @@ import { createHash } from 'node:crypto'
 
 const MAX_TOOL_ROUNDS = 5
 
+/**
+ * A look inside the loop, for when an answer comes back wrong or empty.
+ *
+ * Off unless AI_TRACE is set. Worth having permanently: the provider
+ * rotates through free models of varying obedience, so "why did that
+ * question fail" is a question we ask often, and the answer is nearly
+ * always visible in which tools were called and what the grounding check
+ * made of the result.
+ */
+function trace(line: string) {
+  if (process.env.AI_TRACE) console.error(`[ai:trace] ${line}`)
+}
+
 const SYSTEM_PROMPT = `You are the Life in Zim assistant. Life in Zim is a cost-of-living intelligence platform for Zimbabwe.
 
 ABSOLUTE RULES — these are not style preferences:
@@ -159,12 +172,35 @@ async function runWithProvider(
     let tokens = 0
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const res = await provider.chat(messages, await toolSpecs())
+      /* On the last round the tools are taken away and the model is asked
+         to answer from what it already has. Without this, a question whose
+         lookups all come back empty — a real and common case, since we
+         would rather hold nothing than hold a guess — burns every round on
+         tool calls and then falls out of the loop having never written a
+         sentence. The user saw an empty answer; the model had simply never
+         been given a turn to say "we do not hold that". */
+      const last = round === MAX_TOOL_ROUNDS - 1
+      if (last) {
+        messages.push({
+          role: 'user',
+          content:
+            'Answer now, in words, using only what the tool results above actually returned. No more tool calls are available. Where a lookup returned an error or nothing, say plainly that we do not hold that figure — do not estimate it.',
+        })
+      }
+
+      const res = await provider.chat(messages, last ? [] : await toolSpecs())
       tokens += res.tokens ?? 0
+      trace(`round ${round}${last ? ' (final)' : ''}: ${res.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.args)})`).join(' ') || `text ${JSON.stringify(res.text.slice(0, 200))}`}`)
 
       if (!res.toolCalls.length) {
+        /* An empty reply is not an answer. Returning one would show the
+           user a blank bubble and record it as grounded, since a string
+           with no numerals in it trivially passes the numeral check. */
+        if (!res.text.trim()) break
+
         const values = calls.flatMap((c) => c.result.values ?? collectNumbers(c.result.data))
         const grounding = checkGrounding(res.text, values)
+        if (!grounding.grounded) trace(`rejected: ${JSON.stringify(grounding).slice(0, 300)}`)
 
         if (grounding.grounded) {
           return {
@@ -179,7 +215,18 @@ async function runWithProvider(
         break // regenerate under the stricter prompt
       }
 
-      messages.push({ role: 'assistant', content: res.text || '(calling tools)' })
+      /* Replay the model's own turn as the tool call it actually made.
+         A placeholder here is worse than it looks: the model reads its
+         own prior turns to work out what a turn should look like, and a
+         transcript full of "(calling tools)" teaches it to answer with
+         exactly that — which is how our own placeholder once reached a
+         user as the answer. */
+      messages.push({
+        role: 'assistant',
+        content:
+          res.text.trim() ||
+          res.toolCalls.map((c) => JSON.stringify({ tool: c.name, args: c.args })).join('\n'),
+      })
       for (const call of res.toolCalls) {
         const result = await runTool(call.name, call.args)
         calls.push({ name: call.name, args: call.args, result })
