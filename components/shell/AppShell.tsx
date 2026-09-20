@@ -16,30 +16,38 @@ import { Logo } from './Logo'
  * here is what I paid. Everything else — trends, tariffs, sources, the
  * calculators — lives under Explore, where someone goes deliberately.
  */
+/**
+ * Four destinations, in the order the product works.
+ *
+ * Plan is the product: tell us how you live, get what it costs. Compare
+ * and Ask are the two ways of interrogating that answer. Explore is the
+ * evidence underneath — shops, market data, categories, trends — and it
+ * comes last because the database is what makes the answer credible, not
+ * what the visitor came for.
+ */
 const PRIMARY_NAV = [
   { href: '/plan', label: 'Plan', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
-  { href: '/stores', label: 'Shops', icon: 'storefront' },
   { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
 ]
 
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'Plan my budget', icon: 'tune' },
-  { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
+  { href: '/plan', label: 'Plan my cost', icon: 'tune' },
+  { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
-  { href: '/stores', label: 'Shop prices', icon: 'storefront' },
-  { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
-  { href: '/contribute', label: 'Contribute', icon: 'add_circle' },
 ]
 
-/** Secondary destinations, kept out of the way of the five that matter. */
+/** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
+  { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
+  { href: '/stores', label: 'Shop prices', icon: 'storefront' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: 'Trends', icon: 'trending_up' },
   { href: '/cities', label: 'Cities', icon: 'location_on' },
   { href: '/calculators', label: 'Calculators', icon: 'calculate' },
+  { href: '/contribute', label: 'Contribute a price', icon: 'add_circle' },
   { href: '/about', label: 'About', icon: 'info' },
 ]
 

@@ -464,12 +464,6 @@ function buildInsights(b: Budget): string[] {
   const present = b.categories.filter((c) => !c.missing && c.range.typical > 0)
   if (!present.length) return out
 
-  const biggest = present.reduce((a, c) => (c.range.typical > a.range.typical ? c : a))
-  const share = b.total.typical > 0 ? biggest.range.typical / b.total.typical : 0
-  out.push(
-    `${biggest.label} is your largest cost, about ${Math.round(share * 100)}% of the total.`,
-  )
-
   const majorMissing = b.completeness.missing.filter((m) => m.major)
   const minorMissing = b.completeness.missing.filter((m) => !m.major)
   if (majorMissing.length) {

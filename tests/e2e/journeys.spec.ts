@@ -52,15 +52,45 @@ test('browsing requires no account anywhere', async ({ page }) => {
   }
 })
 
-test('the homepage leads with the question, not the data', async ({ page }) => {
+test('the homepage leads with the question, not the catalogue', async ({ page }) => {
   await open(page, '/')
 
-  // It used to open on the exchange-rate spread. Someone arriving wants to
-  // know what their life will cost, not to read a dashboard.
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/cost you/i)
+  /* The product is "tell me what my life will cost", not "browse a price
+     database". The homepage had drifted into the second: category tiles
+     with counts, a movers grid, and the number of observations as the
+     headline fact. */
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/what would your life/i)
   await expect(page.locator('form[action="/ask"] input[name=q]')).toBeVisible()
   // Scoped to the hero: the drawer also links to /plan but is closed.
   await expect(page.locator('.liz-hero a[href="/plan"]')).toBeVisible()
+
+  // The category catalogue belongs on Explore, not here.
+  await expect(page.locator('.liz-grid-movers')).toHaveCount(0)
+  await expect(page.getByText(/browse what things cost/i)).toHaveCount(0)
+
+  /* The price count may appear as proof at the foot of the page, but not
+     as the thing the page is about. */
+  const body = await page.evaluate(() => document.body.innerText)
+  const headline = body.slice(0, body.indexOf('Or start from') >= 0 ? body.indexOf('Or start from') : 600)
+  expect(headline).not.toMatch(/\d{3,} (prices|observations)/i)
+})
+
+test('a plan says what is driving the cost and what would change it', async ({ page }) => {
+  await open(page, '/plan?cityId=harare-city&suburbId=hre-borrowdale&adults=2&children=2'
+    + '&lifestyle=balanced&transportMode=car&tripDistance=medium&tripFrequency=daily-return'
+    + '&bedrooms=3&propertyType=house&step=result')
+
+  // The category that owns the month, named.
+  await expect(page.getByText(/is your biggest variable/i)).toBeVisible()
+
+  // And priced alternatives, each stating the month it produces.
+  await expect(page.getByText('Want to bring this down?')).toBeVisible()
+  const levers = page.locator('.liz-lever')
+  expect(await levers.count()).toBeGreaterThan(0)
+  await expect(levers.first().locator('.liz-lever__after')).toContainText(/Your month becomes/i)
+
+  // A lever is a link into a real plan, not a dead card.
+  await expect(levers.first()).toHaveAttribute('href', /\/plan\?/)
 })
 
 test('the planner answers in three steps, as a range with a grade', async ({ page }) => {

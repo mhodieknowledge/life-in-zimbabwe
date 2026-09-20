@@ -4,6 +4,7 @@
  * says it does not know.
  */
 import { describe, it, expect } from 'vitest'
+import { computeLevers, biggestVariable } from '../lib/calc/levers'
 import {
   gradeConfidence, weakest, bandAround, roundSensibly, roundRange,
   formatRange, sumRanges,
@@ -156,7 +157,68 @@ describe('the budget', () => {
   it('explains what the numbers mean in plain language', async () => {
     const b = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
     expect(b.insights.length).toBeGreaterThan(0)
-    expect(b.insights[0]).toMatch(/largest cost/i)
+    // Every insight is a sentence, not a label or a bare figure.
+    for (const i of b.insights) expect(i).toMatch(/\w+\s\w+.*\./)
+  })
+
+  it('names the category that owns the month', async () => {
+    /* This used to be the first line of `insights`. It now leads the
+       result as "what's driving your cost", so it is asserted where it
+       actually lives — and not duplicated four lines further down. */
+    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
+    const driving = biggestVariable(b)
+    expect(driving).not.toBeNull()
+    expect(driving!.share).toBeGreaterThan(0)
+    expect(driving!.share).toBeLessThanOrEqual(1)
+
+    // It must actually be the biggest, not merely the first.
+    const present = b.categories.filter((c) => !c.missing && c.range.typical > 0)
+    const max = Math.max(...present.map((c) => c.range.typical))
+    expect(driving!.range.typical).toBe(max)
+
+    // And insights must no longer repeat it.
+    expect(b.insights.some((i) => /largest cost/i.test(i))).toBe(false)
+  })
+
+  it('prices levers against the household, and never offers one that saves nothing', async () => {
+    const profile = {
+      cityId: 'harare-city',
+      suburbId: 'hre-borrowdale',
+      adults: 2,
+      children: 2,
+      lifestyle: 'balanced' as const,
+      transportMode: 'car' as const,
+      bedrooms: 3,
+      propertyType: 'house' as const,
+    }
+    const b = await computeBudget(profile)
+    const levers = await computeLevers(profile, b)
+
+    expect(levers.length).toBeGreaterThan(0)
+    for (const l of levers) {
+      // A lever that moves nothing is noise.
+      expect(Math.abs(l.saving)).toBeGreaterThanOrEqual(8)
+      // The resulting month must agree with the saving it claims.
+      expect(l.range.typical).toBeCloseTo(b.total.typical - l.saving, 0)
+      expect(l.href).toContain('/plan?')
+    }
+    // Biggest saving first, so the page leads with the real decision.
+    for (let i = 1; i < levers.length; i++) {
+      expect(levers[i - 1].saving).toBeGreaterThanOrEqual(levers[i].saving)
+    }
+  })
+
+  it('does not offer to give up a car the household never had', async () => {
+    const profile = {
+      cityId: 'harare-city',
+      adults: 1,
+      children: 0,
+      lifestyle: 'balanced' as const,
+      transportMode: 'public' as const,
+    }
+    const b = await computeBudget(profile)
+    const levers = await computeLevers(profile, b)
+    expect(levers.some((l) => l.id === 'no-car')).toBe(false)
   })
 
   it('names missing categories rather than silently zeroing them', async () => {

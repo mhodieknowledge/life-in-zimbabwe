@@ -12,6 +12,7 @@
  */
 import type { Budget, BudgetCategory } from '@/lib/calc/budget'
 import { formatRange, CONFIDENCE_LABEL, type Confidence } from '@/lib/calc/range'
+import type { Lever } from '@/lib/calc/levers'
 import { fmtMoney } from '@/lib/format'
 import { Card, Chip, Disclosure, Icon, SectionHeader, Button, type ChipTone } from '@/components/ui'
 
@@ -39,9 +40,15 @@ const PRESSURE_TONE: Record<string, ChipTone> = {
 export function BudgetResult({
   budget,
   adjustHref,
+  levers = [],
+  driving,
 }: {
   budget: Budget
   adjustHref?: (categoryId: string) => string
+  /** What would change this number, priced. */
+  levers?: Lever[]
+  /** Which category owns the month. */
+  driving?: { label: string; share: number } | null
 }) {
   const money = (v: number) => fmtMoney(v, budget.currency, { decimals: 0 })
   const bare = (v: number) => Math.round(v).toLocaleString('en-US')
@@ -130,6 +137,46 @@ export function BudgetResult({
                 </div>
                 <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>{m.why}</p>
               </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* What's driving this ------------------------------------------ */}
+      {driving && (
+        <section style={{ marginTop: 32 }}>
+          <SectionHeader title="What's driving your cost" />
+          <Card variant="outlined" padding={18}>
+            <p className="t-body">
+              <strong>{driving.label}</strong> is your biggest variable — about{' '}
+              <strong>{Math.round(driving.share * 100)}%</strong> of the month.
+            </p>
+            {levers.length > 0 && (
+              <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 8 }}>
+                The changes below are priced against your own answers, not against an average.
+              </p>
+            )}
+          </Card>
+        </section>
+      )}
+
+      {/* Levers -------------------------------------------------------- */}
+      {levers.length > 0 && (
+        <section style={{ marginTop: 24 }}>
+          <SectionHeader title="Want to bring this down?" />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {levers.map((l) => (
+              <a key={l.id} href={l.href} className="liz-lever">
+                <span className="liz-lever__body">
+                  <span className="liz-lever__label">{l.label}</span>
+                  <span className="liz-lever__after num">
+                    Your month becomes {formatRange(l.range, money, bare)}
+                  </span>
+                </span>
+                <span className={`liz-lever__delta num${l.saving < 0 ? ' liz-lever__delta--up' : ''}`}>
+                  {l.saving > 0 ? '−' : '+'}{money(Math.abs(l.saving))}
+                </span>
+              </a>
             ))}
           </div>
         </section>

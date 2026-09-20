@@ -1,12 +1,6 @@
 import Link from 'next/link'
-import { priceMovers, countForCategories, dataCoverage } from '@/lib/db/queries'
-import { computeElectricity } from '@/lib/calc/electricity'
-import { getPrice } from '@/lib/calc/prices'
-import { fmtMoney, relativeAge, unitName } from '@/lib/format'
-import { EXPLORE_GROUPS } from '@/lib/taxonomy'
-import { Button, Card, Icon, SectionHeader, Chip } from '@/components/ui'
-import { CategoryTile, Trend, StatusChip } from '@/components/data'
-import { Sparkline } from '@/components/charts'
+import { dataCoverage } from '@/lib/db/queries'
+import { Button, Card, Icon, SectionHeader } from '@/components/ui'
 import { HeroArt } from '@/components/shell/HeroArt'
 import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { formatRange } from '@/lib/calc/range'
@@ -32,16 +26,8 @@ const SCENARIOS = [
 ]
 
 export default async function Home() {
-  const movers = await priceMovers(6)
   const coverage = await dataCoverage()
   const cityRanking = await rankCitiesByCost()
-
-  const petrol = await getPrice('petrol', { currency: 'USD', currentEraOnly: true })
-  const electricity = await computeElectricity(150)
-  const produce = await countForCategories(['food-produce', 'food'])
-  const groupCounts = await Promise.all(
-    EXPLORE_GROUPS.map(async (group) => ({ group, count: (await countForCategories(group.categories)).count })),
-  )
 
   return (
     <>
@@ -49,36 +35,32 @@ export default async function Home() {
       <section className="liz-hero">
         <div className="page liz-hero__inner liz-hero__inner--single">
           <div className="liz-hero__copy anim-rise">
-            <Chip tone="primary" icon="bolt">Updated {relativeAge(coverage.latest)}</Chip>
-
-            <h1 className="t-display" style={{ marginTop: 18 }}>
-              Know what life in Zimbabwe<br />will really cost you.
+            <h1 className="t-display">
+              What would your life<br />in Zimbabwe cost?
             </h1>
 
-            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '46ch' }}>
-              Rent, food, transport, electricity and everyday costs, worked out for your city,
-              your household and the way you actually live.
+            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '44ch' }}>
+              Tell us where you are going and how you live. We work out the month from real
+              Zimbabwean prices.
             </p>
 
-            {/* Say it in your own words. This goes to the assistant, which
-                answers from the same engine the planner uses. */}
+            {/* The primary action. Not a search box beside the real buttons —
+                this IS the way in, and it goes to the assistant, which runs
+                the same engine the planner does. */}
             <form method="get" action="/ask" className="liz-askbox">
               <input
                 className="liz-input liz-askbox__input"
                 type="search"
                 name="q"
                 placeholder="I'm moving to Bulawayo with my wife and two children…"
-                aria-label="Ask about the cost of living in Zimbabwe"
+                aria-label="Describe your move"
               />
               <Button type="submit" variant="filled" icon="auto_awesome">Ask</Button>
             </form>
 
             <div className="liz-hero__cta">
               <Button href="/plan" variant="filled" size="lg" icon="tune">
-                Build my budget
-              </Button>
-              <Button href="/compare" variant="outlined" size="lg">
-                Compare cities
+                Work out my cost
               </Button>
             </div>
           </div>
@@ -91,7 +73,7 @@ export default async function Home() {
 
       {/* ========================= SCENARIOS ========================= */}
       <section className="page" style={{ paddingTop: 44 }}>
-        <SectionHeader title="Start from a situation like yours" />
+        <SectionHeader title="Or start from a situation like yours" subtitle="Each one opens the planner with that household already filled in." />
         <div className="liz-grid-tiles stagger">
           {SCENARIOS.map((s) => (
             <Card key={s.label} href={s.href} variant="outlined" padding={18}>
@@ -123,7 +105,7 @@ export default async function Home() {
                 <span className="liz-cityrow__cost num">
                   {formatRange(c.range, (v) => `US$${v.toLocaleString()}`, (v) => v.toLocaleString())}
                 </span>
-                <Icon name="chevron_right" size={18} className="liz-cityrow__go" />
+                <span className="liz-cityrow__go"><Icon name="chevron_right" size={18} /></span>
               </Link>
             ))}
           </div>
@@ -134,66 +116,6 @@ export default async function Home() {
               so they are left out rather than ranked on an incomplete total.
             </p>
           )}
-        </section>
-      )}
-
-      {/* ========================= EXPLORE ========================= */}
-      <section className="page" style={{ paddingTop: 56 }}>
-        <SectionHeader title="Explore" subtitle="Browse what things cost, by area of spending." />
-
-        <div className="liz-grid-tiles stagger">
-          {groupCounts.map(({ group: g, count }) => {
-            // Utilities are billed on a tariff rather than sold as items, so
-            // the rate is more useful than a count of one.
-            const metric =
-              g.id === 'utilities' && electricity.confidence > 0
-                ? `${fmtMoney(electricity.value / 150, 'USD', { decimals: 2 })}/kWh`
-                : undefined
-            return (
-              <CategoryTile
-                key={g.id}
-                name={g.name}
-                hint={g.hint}
-                icon={g.icon}
-                href={g.href}
-                metric={metric}
-                count={count || undefined}
-                disabled={count === 0 && !metric}
-              />
-            )
-          })}
-        </div>
-      </section>
-
-      {/* ====================== PRICE MOVEMENT ===================== */}
-      {movers.length > 0 && (
-        <section className="page" style={{ paddingTop: 56 }}>
-          <SectionHeader
-            title="What's moving"
-            subtitle="Items with a measured change between two observed periods."
-            action="All trends"
-            actionHref="/trends"
-          />
-
-          <div className="liz-grid-movers stagger">
-            {movers.map((m) => (
-              <Card key={m.itemId} variant="outlined" padding={16} href={`/trends?item=${m.itemId}`}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-                  <p className="t-sm clamp-2" style={{ fontWeight: 600, minWidth: 0 }} title={m.name}>
-                    {m.name}
-                  </p>
-                  <Trend pct={m.changePct} />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
-                  <div>
-                    <span className="t-metric-sm num">{fmtMoney(m.current, m.currency)}</span>
-                    {m.unit && <span className="t-xs" style={{ color: 'var(--text-3)', marginLeft: 4 }}>/{unitName(m.unit)}</span>}
-                  </div>
-                  {m.series.length > 2 && <Sparkline values={m.series} width={64} height={22} label={`${m.name} trend`} />}
-                </div>
-              </Card>
-            ))}
-          </div>
         </section>
       )}
 
@@ -228,9 +150,12 @@ export default async function Home() {
       <section className="page" style={{ paddingTop: 56 }}>
         <div className="liz-trust">
           <span className="t-sm" style={{ color: 'var(--text-2)' }}>
-            <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong>{' '}
-            real prices collected, updated as they change. Where we do not have a price, we say so
-            rather than guess.
+            Powered by <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong>{' '}
+            real Zimbabwean prices. Where we do not have one, we say so rather than guess.
+            {' '}
+            <Link href="/cost-of-living" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+              See the prices
+            </Link>
           </span>
         </div>
       </section>

@@ -9,6 +9,7 @@ import { locations } from '@/lib/db/queries'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
 import { Field, FieldGrid, TextInput, Select, ChoiceCards, CheckCards, StepActions, CarryForward } from '@/components/form'
 import { BudgetResult } from '@/components/data/BudgetResult'
+import { computeLevers, biggestVariable } from '@/lib/calc/levers'
 
 export const dynamic = 'force-dynamic'
 
@@ -150,6 +151,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   /* ---------------------------------------------------------------- */
   if (rawStep === 'result') {
     const budget = await computeBudget(profile)
+    const levers = await computeLevers(profile, budget)
+    const driving = biggestVariable(budget)
     const suburbName = suburbs.find((s) => s.id === profile.suburbId)?.name
     const household =
       profile.children > 0
@@ -170,7 +173,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         />
 
         <div style={{ marginTop: 22 }}>
-          <BudgetResult budget={budget} adjustHref={(id) => hrefFor(ADJUST_STEP[id] ?? 'adjust')} />
+          <BudgetResult
+            budget={budget}
+            adjustHref={(id) => hrefFor(ADJUST_STEP[id] ?? 'adjust')}
+            levers={levers}
+            driving={driving}
+          />
         </div>
 
         <section style={{ marginTop: 40 }}>
