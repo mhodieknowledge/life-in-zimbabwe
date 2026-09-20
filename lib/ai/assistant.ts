@@ -32,6 +32,31 @@ function trace(line: string) {
   if (process.env.AI_TRACE) console.error(`[ai:trace] ${line}`)
 }
 
+/**
+ * The prompt is built per request, because it carries today's date.
+ *
+ * The models behind this are trained to a cutoff and several of them
+ * believe it is still 2024 — one will tell you so if asked. They cannot
+ * be allowed to frame a 2026 figure as though it were the latest thing
+ * they remember, and they must not reach for a remembered Zimbabwean
+ * price when a tool comes back empty. Saying the date plainly, and
+ * saying that their own recollection is out of date, costs a line each.
+ *
+ * It also lists the tools by name. Left to guess, the model invented a
+ * `web_search` tool and called it — which failed safely, but spent a
+ * round of the budget doing so.
+ */
+function systemPrompt(toolNames: string[]): string {
+  const today = new Date().toISOString().slice(0, 10)
+  return `${SYSTEM_PROMPT}
+
+TODAY IS ${today}.
+
+Your training data is old and you may believe the current year is earlier than it is. It is not. Anything you remember about Zimbabwean prices, rates, officials or policy is out of date and must never be stated. The tools are the only current source you have; when they return nothing, say we do not hold it.
+
+The only tools that exist are: ${toolNames.join(', ')}. There is no web search. Do not call anything not on that list.`
+}
+
 const SYSTEM_PROMPT = `You are the Life in Zim assistant. Life in Zim is a cost-of-living intelligence platform for Zimbabwe.
 
 ABSOLUTE RULES — these are not style preferences:
@@ -162,8 +187,9 @@ async function runWithProvider(
   if (!provider) return null
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    const base = systemPrompt(TOOLS.map((t) => t.name))
     const messages: ChatMessage[] = [
-      { role: 'system', content: attempt === 0 ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\nYour previous answer contained a number that no tool produced. Rewrite it using ONLY values returned by tools. If a figure is not available from a tool, omit it or say we do not hold it.` },
+      { role: 'system', content: attempt === 0 ? base : `${base}\n\nYour previous answer contained a number that no tool produced. Rewrite it using ONLY values returned by tools. If a figure is not available from a tool, omit it or say we do not hold it.` },
       ...history.map((t) => ({ role: t.role, content: t.content }) as ChatMessage),
       { role: 'user', content: question },
     ]

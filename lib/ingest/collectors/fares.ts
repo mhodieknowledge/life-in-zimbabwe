@@ -89,15 +89,17 @@ export async function collectFares(log: (s: string) => void): Promise<number> {
     const cells = row.map((c) => c.trim()).filter(Boolean)
     if (cells.length < 2) continue
 
-    /* The distance-band table: "1-20km | 13.32 ZIG | US$0.50". Both
-       currencies are published, and both are written — a fare quoted only
-       in USD tells a ZiG-paying commuter nothing. */
+    /* The distance-band table: "1-20km | 13.32 ZIG | US$0.50".
+       Both currencies are published and only the USD one is kept. An item
+       holds one price, and writing both put 13.32 ZiG and US$0.50 into the
+       same range — which the page then rendered as "US$13.32", a ZiG fare
+       wearing a dollar sign. The ZiG equivalent is a conversion away at a
+       rate we hold; a mixed range is just wrong. */
     const band = cells[0].match(/^(\d+)\s*[-–]\s*(\d+)\s*km$/i)
     if (band) {
-      for (const cell of cells.slice(1)) {
-        const fare = parseFare(cell)
-        if (fare) await put(`ZUPCO bus fare, ${band[1]}–${band[2]} km`, fare)
-      }
+      const fares = cells.slice(1).map(parseFare).filter((f): f is NonNullable<typeof f> => f != null)
+      const fare = fares.find((f) => f.currency === 'USD') ?? fares[0]
+      if (fare) await put(`ZUPCO bus fare, ${band[1]}–${band[2]} km`, fare)
       continue
     }
 
