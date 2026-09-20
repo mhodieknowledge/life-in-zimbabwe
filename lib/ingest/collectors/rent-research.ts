@@ -271,11 +271,17 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
           break
         } catch (e) {
           if (isQuotaError(e) && attempt < QUOTA_RETRIES) {
-            log(`  quota reached; waiting ${Math.round(QUOTA_BACKOFF_MS / 1000)}s for it to refill`)
+            /* Say what the provider actually said. A bare "quota reached"
+               hides the difference between an allowance refilling and a
+               key that cannot ground searches at all, and the retry then
+               makes the second look like the first. */
+            log(`  quota-shaped error from the model: ${e instanceof Error ? e.message : e}`)
+            log(`  waiting ${Math.round(QUOTA_BACKOFF_MS / 1000)}s in case it is an allowance refilling`)
             await sleep(QUOTA_BACKOFF_MS)
             continue
           }
           if (isQuotaError(e)) {
+            log(`  last error: ${e instanceof Error ? e.message : e}`)
             /* The allowance did not come back across two waits, so this is
                the daily cap rather than the per-minute one. Stopping keeps
                what has already been written and reports honestly; grinding
