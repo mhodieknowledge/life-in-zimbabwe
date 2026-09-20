@@ -18,6 +18,11 @@ on:
         description: 'Collectors to run (space separated, blank for all)'
         required: false
         default: ''
+      maintenance:
+        description: 'Also clean the catalogue: drop junk items, merge duplicate fuels'
+        required: false
+        type: boolean
+        default: false
 
 # Two scheduled runs must never overlap: writeObservation checks for a
 # duplicate and then inserts, and concurrent runs would race that gap.
@@ -70,7 +75,7 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "10 3 * * *" ]; then
             npx tsx scripts/ingest.ts tm-picknpay greens spar
           elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
-            npx tsx scripts/ingest.ts zimstat fuel-history zpc-prices zpc-tables gov-bills
+            npx tsx scripts/ingest.ts zimstat fuel-history zpc-prices zpc-tables gov-bills fares
           else
             npx tsx scripts/ingest.ts exchange-rates zesa-tariff
           fi
@@ -78,3 +83,18 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+
+      # Catalogue cleaning. Deliberately opt-in and never on a schedule:
+      # these delete and rewrite rows, and a scheduled job that quietly
+      # deletes observations is how real data goes missing. resolveItem
+      # refuses the junk at the source now, so this only has to clear what
+      # got in before that.
+      - name: Clean the catalogue
+        if: ${{ github.event.inputs.maintenance == 'true' }}
+        run: |
+          npx tsx scripts/prune-junk.ts --apply
+          npx tsx scripts/merge-items.ts --apply
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
