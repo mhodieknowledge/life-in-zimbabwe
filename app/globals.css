@@ -2814,7 +2814,8 @@ table { border-collapse: collapse; width: 100%; }
 .liz-ugroup {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -2829,12 +2830,14 @@ table { border-collapse: collapse; width: 100%; }
   text-transform: none;
 }
 
+/* A grid of labelled selects. The Simulator's appliance step uses this:
+   there each appliance is one dropdown of usage patterns, not a tile that
+   opens, because that flow asks about every appliance in turn. */
 .liz-grid-usage {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 8px;
 }
-
 .liz-urow {
   display: flex;
   flex-direction: column;
@@ -2843,9 +2846,284 @@ table { border-collapse: collapse; width: 100%; }
   border-radius: 14px;
   background: var(--surface);
 }
-/* Something switched on should look switched on. */
 .liz-urow.is-on { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
 .liz-urow__name { font-size: 14.5px; font-weight: 620; }
+
+/* Appliance picker: a grid of tiles, adjusted in a dialog --------------
+   Thirteen appliances used to be thirteen full-height slider rows, about
+   fourteen hundred pixels of controls before the button. A tile is now an
+   icon, a name and a tick; the adjusting happens over the page. */
+.liz-apgroup { margin-top: 22px; }
+
+.liz-apgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 560px) { .liz-apgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .liz-apgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.liz-ap {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: background 120ms ease;
+}
+.liz-ap.is-on { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+
+.liz-ap__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 13px 13px 12px;
+  cursor: pointer;
+  position: relative;
+  flex: 1;
+}
+.liz-ap__box {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* The drawing gets its own plate, so a wall of tiles reads as a set of
+   objects rather than a list with decoration. */
+.liz-ap__art {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.liz-ap__art.is-sm { width: 38px; height: 38px; border-radius: 11px; }
+.liz-ap.is-on .liz-ap__art {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+}
+.liz-ap__name {
+  font-size: 13.5px;
+  font-weight: 620;
+  line-height: 1.25;
+  padding-right: 22px;
+}
+
+.liz-ap__adjust {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.liz-ap__adjust:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.liz-ap__adjust:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.liz-ap__when {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-ap__adjust-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* The adjust dialog ---------------------------------------------------- */
+.liz-dlg {
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(86vh, 720px);
+  padding: 0;
+  border: none;
+  border-radius: 22px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--elev-3, 0 18px 50px rgba(0, 0, 0, 0.28));
+  overflow: hidden;
+  /* A dialog defaults to the top of the top layer; centre it, or it opens
+     half off the top of a phone screen. */
+  margin: auto;
+}
+/* On a phone it is a sheet: thumbs are at the bottom of the screen, not
+   the middle of it. */
+@media (max-width: 560px) {
+  .liz-dlg {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto auto 0;
+    border-radius: 24px 24px 0 0;
+    max-height: 88vh;
+  }
+}
+.liz-dlg::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); }
+.liz-dlg[open] { display: flex; flex-direction: column; }
+
+.liz-dlg__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px;
+}
+.liz-dlg__title { font-size: 17px; font-weight: 680; margin: 0; }
+.liz-dlg__sub { font-size: 13px; color: var(--text-3); margin: 2px 0 0; }
+.liz-dlg__x {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.liz-dlg__x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+.liz-dlg__body { padding: 4px 16px 16px; overflow-y: auto; }
+.liz-dlg__lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 14px 0 8px;
+}
+.liz-dlg__lbl:first-child { margin-top: 4px; }
+
+.liz-dlg__cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.liz-dlg__card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+  padding: 11px 13px;
+  border: none;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.liz-dlg__card.is-sm { flex: 0 0 auto; padding: 9px 14px; }
+.liz-dlg__card:hover { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+.liz-dlg__card.is-sel { background: var(--primary); color: var(--on-primary, #fff); }
+.liz-dlg__card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-dlg__card-t { font-size: 13.5px; font-weight: 640; }
+.liz-dlg__card-s { font-size: 11.5px; opacity: 0.72; }
+
+.liz-dlg__times { display: flex; align-items: flex-end; gap: 10px; }
+.liz-dlg__times label { flex: 1; min-width: 0; }
+.liz-dlg__times label span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 5px;
+}
+.liz-dlg__dash { padding-bottom: 11px; color: var(--text-3); }
+.liz-dlg__note { font-size: 12.5px; color: var(--text-3); margin: 10px 0 0; }
+
+.liz-dlg__foot {
+  padding: 12px 16px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.liz-dlg__done {
+  width: 100%;
+  min-height: 46px;
+  border: none;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.liz-dlg__done:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Numbered steps ------------------------------------------------------- */
+.liz-step { display: flex; gap: 12px; align-items: flex-start; }
+.liz-step__num {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--primary);
+  color: var(--on-primary, #fff);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+.liz-step__body { min-width: 0; }
+.liz-step__title { font-size: 17px; font-weight: 680; margin: 0; }
+.liz-step__hint { font-size: 13px; color: var(--text-3); margin: 3px 0 0; max-width: 56ch; }
+
+/* The bill: the figure and its context on one screen -------------------- */
+.liz-bill {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+}
+@media (min-width: 720px) { .liz-bill { grid-template-columns: 1.3fr 1fr; align-items: center; } }
+
+.liz-bill__figure {
+  font-size: clamp(38px, 9vw, 56px);
+  font-weight: 700;
+  line-height: 1.05;
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.liz-bill__alt { color: var(--text-2); margin-top: 4px; }
+.liz-bill__note { font-size: 13px; color: var(--text-3); margin-top: 10px; max-width: 46ch; }
+
+.liz-bill__side { display: grid; gap: 2px; align-content: center; }
+.liz-bill__stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+.liz-bill__stat + .liz-bill__stat { border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.liz-bill__stat-k { font-size: 12.5px; color: var(--text-3); }
+.liz-bill__stat-v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.liz-bill__cols { display: grid; gap: 24px; margin-top: 28px; }
+@media (min-width: 860px) { .liz-bill__cols { grid-template-columns: 1fr 1fr; align-items: start; } }
+
 
 .liz-usel {
   width: 100%;
@@ -2882,46 +3160,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-uline__bar span { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
 .liz-uline__sub { font-size: 12px; color: var(--text-3); }
 
-/* Appliance picker: tick, then drag ----------------------------------- */
-.liz-uhead {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-.liz-uhead__box {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  accent-color: var(--primary);
-  cursor: pointer;
-}
-
-.liz-uhours {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-.liz-uhours span { font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-
-/* A range input is the one control that says "this is yours to move". */
-.liz-urange {
-  width: 100%;
-  height: 26px;
-  margin: 0;
-  accent-color: var(--primary);
-  cursor: pointer;
-  background: transparent;
-}
-.liz-urange:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
-
-/* An untick greys the slider without hiding it, so the row does not jump
-   and the hours are still there when it comes back on. */
-.liz-urow:not(.is-on) .liz-uhours,
-.liz-urow:not(.is-on) .liz-urange { opacity: 0.4; }
 
 .liz-usubmit {
   position: sticky;

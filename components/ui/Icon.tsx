@@ -101,6 +101,21 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   shield: () => <path d="M12 3.2 19.5 6v6c0 4.2-3 7.3-7.5 8.8C7.5 19.3 4.5 16.2 4.5 12V6Z" />,
   savings: () => <><circle cx="12" cy="12.5" r="6.5" /><line x1="8" y1="18.5" x2="8" y2="20.5" /><line x1="16" y1="18.5" x2="16" y2="20.5" /><circle cx="14.5" cy="10.5" r="0.9" fill="currentColor" stroke="none" /></>,
 
+  /* ---- appliances: the ZESA picker ----
+     Drawn on the same 24 grid as everything else, so a wall of them reads
+     as one set rather than thirteen borrowed pictures. */
+  kitchen: () => <><rect x="4.5" y="3" width="15" height="18" rx="2.2" /><line x1="4.5" y1="11" x2="19.5" y2="11" /><line x1="8" y1="6.5" x2="8" y2="8" /><line x1="8" y1="14" x2="8" y2="16" /></>,
+  lightbulb: () => <><path d="M12 3a5.5 5.5 0 0 0-3.3 9.9c.6.5.9 1.1.9 1.8v.8h4.8v-.8c0-.7.3-1.3.9-1.8A5.5 5.5 0 0 0 12 3Z" /><line x1="10" y1="18.5" x2="14" y2="18.5" /><line x1="10.8" y1="21" x2="13.2" y2="21" /></>,
+  tv: () => <><rect x="3" y="4.5" width="18" height="12.5" rx="2" /><line x1="8.5" y1="20.5" x2="15.5" y2="20.5" /></>,
+  microwave: () => <><rect x="2.5" y="5.5" width="19" height="13" rx="2" /><line x1="15.5" y1="5.5" x2="15.5" y2="18.5" /><rect x="5" y="8.5" width="8" height="7" rx="1" /><line x1="18.5" y1="9" x2="18.5" y2="11" /><circle cx="18.5" cy="15" r="1.2" /></>,
+  coffee: () => <><path d="M4.5 8.5h12v6a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5Z" /><path d="M16.5 10.5h1.8a2.4 2.4 0 0 1 0 4.8h-1.8" /><line x1="8" y1="3" x2="8" y2="5.5" /><line x1="12" y1="3" x2="12" y2="5.5" /></>,
+  /* A clothes iron: flat sole, sloped nose, handle over the top. Without
+     the handle it reads as a computer mouse. */
+  iron: () => <><path d="M3 16.5h13.5a4 4 0 0 0 4-4v-2a3 3 0 0 0-3-3h-6.8a5.5 5.5 0 0 0-5 3.2L3 16.5Z" /><path d="M8 7.5V6.8A2.8 2.8 0 0 1 10.8 4h4.4" /><line x1="3" y1="19.5" x2="16.5" y2="19.5" /></>,
+  mode_fan: () => <><circle cx="12" cy="12" r="2" /><path d="M12 10c0-3.5-1-6-3.2-6C6.9 4 6 5.8 6.6 7.6 7.4 9.9 9.4 10.9 12 10Z" /><path d="M14 12c3.5 0 6-1 6-3.2 0-1.9-1.8-2.8-3.6-2.2-2.3.8-3.3 2.8-2.4 5.4Z" /><path d="M12 14c0 3.5 1 6 3.2 6 1.9 0 2.8-1.8 2.2-3.6-.8-2.3-2.8-3.3-5.4-2.4Z" /><path d="M10 12c-3.5 0-6 1-6 3.2 0 1.9 1.8 2.8 3.6 2.2 2.3-.8 3.3-2.8 2.4-5.4Z" /></>,
+  ac_unit: () => <><rect x="2.5" y="5" width="19" height="9" rx="2.2" /><line x1="2.5" y1="11" x2="21.5" y2="11" /><path d="M7 17c0 1.4 1 2.4 2.4 2.4" /><path d="M12 17c0 1.4 1 2.4 2.4 2.4" /><path d="M17 17c0 1.4-1 2.4-2.4 2.4" /></>,
+  water_pump: () => <><rect x="6.5" y="9.5" width="11" height="11" rx="2" /><path d="M9.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5" /><line x1="17.5" y1="13" x2="21" y2="13" /><line x1="3" y1="13" x2="6.5" y2="13" /><circle cx="12" cy="15" r="2.2" /></>,
+
   /* ---- data & status ---- */
   currency_exchange: () => <><path d="M4.5 9a8 8 0 0 1 13-3.5" /><polyline points="18 2.5 18 6 14.5 6" /><path d="M19.5 15a8 8 0 0 1-13 3.5" /><polyline points="6 21.5 6 18 9.5 18" /><path d="M13.5 9.5h-3a1.5 1.5 0 0 0 0 3h1.5a1.5 1.5 0 0 1 0 3h-3" /><line x1="12" y1="8" x2="12" y2="17" /></>,
   balance: () => <><line x1="12" y1="4" x2="12" y2="20" /><line x1="7" y1="20" x2="17" y2="20" /><line x1="4" y1="7.5" x2="20" y2="7.5" /><path d="M4 7.5 1.8 13.5a2.6 2.6 0 0 0 4.4 0Z" /><path d="M20 7.5 17.8 13.5a2.6 2.6 0 0 0 4.4 0Z" /></>,

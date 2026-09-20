@@ -669,3 +669,102 @@ test.describe('the builder adapts to the answers', () => {
     await expect(page.getByText(/opens official source in a new tab/)).toHaveCount(0)
   })
 })
+
+test.describe('the ZESA calculator', () => {
+  /** Start from a known home: nothing ticked. */
+  async function clearAll(page: Page) {
+    for (const box of await page.locator('.liz-ap__box').all()) {
+      if (await box.isChecked()) await box.uncheck()
+    }
+    await page.waitForTimeout(150)
+  }
+
+  function tile(page: Page, name: string) {
+    return page.locator('.liz-ap').filter({ hasText: name })
+  }
+
+  test('never asks for units, and every appliance is a tile', async ({ page }) => {
+    await open(page, '/calculators/electricity')
+
+    /* The whole point of the page: if you knew your kWh you would not
+       need it. */
+    await expect(page.locator('input[name=kwh]')).toHaveCount(0)
+    await expect(page.getByText(/kilowatt|kWh/i)).toHaveCount(0)
+
+    await expect(page.locator('.liz-ap')).toHaveCount(13)
+  })
+
+  test('an appliance is adjusted in a dialog, not inline', async ({ page }) => {
+    await open(page, '/calculators/electricity')
+    const geyser = tile(page, 'Geyser')
+
+    // Unticked: no controls at all, just the tile.
+    await expect(geyser.locator('.liz-ap__adjust')).toHaveCount(0)
+
+    await geyser.locator('.liz-ap__box').check()
+    await expect(geyser.locator('.liz-ap__adjust')).toBeVisible()
+
+    const dialog = geyser.locator('dialog')
+    await expect(dialog).not.toBeVisible()
+    await geyser.locator('.liz-ap__adjust').click()
+    await expect(dialog).toBeVisible()
+  })
+
+  test('a window that crosses midnight becomes the right number of hours', async ({ page }) => {
+    await open(page, '/calculators/electricity')
+    await clearAll(page)
+
+    const geyser = tile(page, 'Geyser')
+    await geyser.locator('.liz-ap__box').check()
+    await geyser.locator('.liz-ap__adjust').click()
+
+    const dialog = geyser.locator('dialog')
+    await dialog.locator('select').first().selectOption('20')
+    await dialog.locator('select').nth(1).selectOption('6')
+
+    // Eight at night to six in the morning is ten hours, not minus fourteen.
+    await expect(dialog.locator('.liz-dlg__note')).toContainText('10 hours')
+    await dialog.locator('.liz-dlg__done').click()
+    await expect(geyser.locator('.liz-ap__when')).toHaveText('8pm – 6am')
+
+    // And it survives the round trip through the query string.
+    await page.locator('button[type=submit]').click()
+    await page.waitForURL('**go=1**')
+    expect(new URL(page.url()).searchParams.get('h_geyser')).toBe('10')
+  })
+
+  test('a suggestion card sets the hours in one tap', async ({ page }) => {
+    await open(page, '/calculators/electricity')
+    const lights = tile(page, 'Lights')
+    await lights.locator('.liz-ap__box').check()
+    await lights.locator('.liz-ap__adjust').click()
+
+    const dialog = lights.locator('dialog')
+    await dialog.getByRole('button', { name: /All night/ }).click()
+    await dialog.locator('.liz-dlg__done').click()
+    await expect(lights.locator('.liz-ap__when')).toHaveText('8pm – 6am')
+  })
+
+  test('no bill is shown until one is asked for', async ({ page }) => {
+    await open(page, '/calculators/electricity')
+    await expect(page.locator('.liz-bill')).toHaveCount(0)
+
+    await page.locator('button[type=submit]').click()
+    await page.waitForURL('**go=1**')
+    await expect(page.locator('.liz-bill')).toBeVisible()
+  })
+
+  test('the household size does not inflate hours the reader chose', async ({ page }) => {
+    /* The regression that made the numbers look "weirdly off": a stated
+       two-hour geyser was multiplied by household size and billed as
+       four, while the page went on showing two. */
+    const q = 'on_geyser=1&h_geyser=2&go=1&people='
+    await open(page, `/calculators/electricity?${q}1`)
+    const alone = await page.locator('.liz-bill__stat-v').first().innerText()
+
+    await open(page, `/calculators/electricity?${q}6`)
+    const crowded = await page.locator('.liz-bill__stat-v').first().innerText()
+
+    expect(crowded).toBe(alone)
+  })
+})

@@ -1,44 +1,60 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { adviseElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
-import { APPLIANCES, DEFAULT_PATTERN, USAGE_PATTERN_MAP } from '@/lib/calc/appliances'
+import {
+  APPLIANCES, APPLIANCE_ICON, DEFAULT_PATTERN, DEFAULT_WINDOW, USAGE_PATTERN_MAP,
+  suggestionsFor, windowHours, type ClockWindow,
+} from '@/lib/calc/appliances'
 import { fmtMoney, fmtDate } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState, Icon } from '@/components/ui'
 import { KeyValue, StatusChip } from '@/components/data'
+import { ApplianceCard } from '@/components/appliance-card'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
   title: 'Work out my ZESA bill',
-  description: 'Tick what you run, set the hours, and see what a month costs in US dollars and ZiG.',
+  description: 'Tick what you run, say roughly when, and see what a month costs in US dollars and ZiG.',
 }
 
 const GROUPS: { key: string; label: string; hint: string; icon: string }[] = [
   { key: 'essential', label: 'Around the house', hint: 'Most homes run these', icon: 'home' },
   { key: 'kitchen', label: 'Kitchen and laundry', hint: 'Cooking, boiling, washing', icon: 'restaurant' },
-  { key: 'comfort', label: 'Heating and water', hint: 'Usually the expensive ones', icon: 'water_drop' },
+  { key: 'comfort', label: 'Heating, water and air', hint: 'Usually the expensive ones', icon: 'water_drop' },
 ]
 
-/** Half-hour steps read naturally and are precise enough for a bill. */
-const STEP = 0.5
+/** "20-6" back into a window, ignoring anything that is not two hours. */
+function parseWindow(raw: string | undefined): ClockWindow | null {
+  if (!raw) return null
+  const m = raw.match(/^(\d{1,2})-(\d{1,2})$/)
+  if (!m) return null
+  const from = Number(m[1])
+  const to = Number(m[2])
+  if (from > 23 || to > 23) return null
+  return { from, to }
+}
 
 /**
  * A ZESA bill from what you run, not from a number you had to work out.
  *
- * Three things this page refuses to do.
+ * The appliances are a grid of tiles you tick, grouped by where they live
+ * in a house. Adjusting one happens in a dialog over the page rather than
+ * inline: every appliance used to carry its own slider whether or not you
+ * owned it, which put about fourteen hundred pixels of controls between
+ * the reader and the button.
+ *
+ * What it refuses to do:
  *
  * It does not ask for kilowatt-hours. To answer that you must already know
  * your consumption, and if you knew it you would not need the page.
  *
- * It does not offer a list of fixed usage phrases. "Evenings, 6pm to 10pm"
- * is a fine guess and a bad cage: a geyser that runs from five to seven
- * fits none of the options, so the reader picks the nearest lie. Hours are
- * dragged, freely, to whatever is true.
+ * It does not make the clock arithmetic your problem. The geyser goes on at
+ * five and off at seven, and that is what you tell it — the hours are ours
+ * to work out, including across midnight.
  *
  * And it does not show an answer before one is asked for. Numbers sitting
  * on screen while somebody is still ticking boxes are answering a question
- * nobody put. The bill waits behind Simulate, and the appliance-by-
- * appliance detail behind one more tap after that.
+ * nobody put.
  */
 export default async function ElectricityCalc({
   searchParams,
@@ -62,12 +78,17 @@ export default async function ElectricityCalc({
   const simulated = one('go') === '1'
   const showDetail = one('detail') === '1'
 
-  /* Which appliances are ticked, and for how long each is on. Hours are
-     free: the slider sets them, the query string carries them. */
   const chosen = APPLIANCES.map((a) => {
+    const win = parseWindow(one(`w_${a.id}`)) ?? DEFAULT_WINDOW[a.id] ?? null
+
+    /* A clock appliance's hours are whatever its window says, so the two
+       can never drift apart — the window is the answer, the hours are the
+       arithmetic we do on it. */
     const raw = one(`h_${a.id}`)
     const fromUrl = raw != null ? Number(raw) : null
     const preset = USAGE_PATTERN_MAP.get(DEFAULT_PATTERN[a.id])?.hoursPerDay ?? 2
+    const stated = Number.isFinite(fromUrl) && fromUrl != null ? Math.max(0, Math.min(24, fromUrl)) : null
+
     return {
       appliance: a,
       /* Before the first run, open on a plausible home rather than an
@@ -76,7 +97,8 @@ export default async function ElectricityCalc({
       on: simulated || one(`on_${a.id}`) != null
         ? one(`on_${a.id}`) === '1'
         : ['fridge', 'lights', 'tv', 'kettle', 'stove'].includes(a.id),
-      hours: Number.isFinite(fromUrl) && fromUrl != null ? Math.max(0, Math.min(24, fromUrl)) : preset,
+      hours: stated ?? (a.usageStyle === 'clock' && win ? windowHours(win) : preset),
+      window: win,
     }
   })
 
@@ -86,19 +108,20 @@ export default async function ElectricityCalc({
     ? await adviseElectricity(picked.map((c) => ({ id: c.appliance.id, hoursPerDay: c.hours })), people, 0)
     : null
 
-  /* Carrying the described home through the URL means the detail view and
-     the "change something" link do not lose it. */
   const carry = new URLSearchParams()
   carry.set('people', String(people))
   for (const c of chosen) {
     if (c.on) carry.set(`on_${c.appliance.id}`, '1')
     carry.set(`h_${c.appliance.id}`, String(c.hours))
+    if (c.window) carry.set(`w_${c.appliance.id}`, `${c.window.from}-${c.window.to}`)
   }
 
   /* ------------------------- Results ------------------------- */
   if (advice) {
     const detailHref = `/calculators/electricity?${carry.toString()}&go=1&detail=1`
     const editHref = `/calculators/electricity?${carry.toString()}`
+    const biggest = advice.lines[0]
+    const perUnit = advice.kwh > 0 ? advice.usd / advice.kwh : 0
 
     return (
       <div className="page" style={{ paddingBottom: 44 }}>
@@ -108,27 +131,49 @@ export default async function ElectricityCalc({
           chips={<><StatusChip status="official" size="md" /><Chip icon="calendar_month">Tariff from {fmtDate(tariff.validFrom)}</Chip></>}
         />
 
-        <div className="liz-band" style={{ marginTop: 20 }}>
-          <span className="liz-band__eyebrow">About a month</span>
-          <p className="liz-band__figure num">{fmtMoney(advice.usd, 'USD', { decimals: 2 })}</p>
-          {advice.zwg != null && (
-            <p className="t-body num" style={{ color: 'var(--text-2)' }}>
-              {fmtMoney(advice.zwg, 'ZWG', { decimals: 2 })} at the government rate
-            </p>
-          )}
-          <p className="liz-band__note">
-            Roughly {advice.kwh} units, for {picked.length}{' '}
-            {picked.length === 1 ? 'appliance' : 'appliances'} in a home of {people}. You do not
-            have to buy them all at once — this is a full month.
-          </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            {!showDetail && (
-              <Button href={detailHref} variant="filled" trailingIcon="arrow_forward">
-                Show what each appliance uses
-              </Button>
+        {/* The answer and the facts behind it, side by side on anything
+            wider than a phone — the figure should not need a scroll to
+            reach its own context. */}
+        <div className="liz-bill">
+          <div className="liz-bill__main">
+            <span className="liz-band__eyebrow">About a month</span>
+            <p className="liz-bill__figure num">{fmtMoney(advice.usd, 'USD', { decimals: 2 })}</p>
+            {advice.zwg != null && (
+              <p className="t-body num liz-bill__alt">
+                {fmtMoney(advice.zwg, 'ZWG', { decimals: 2 })} at the government rate
+              </p>
             )}
-            <Button href={editHref} variant="text" icon="tune">Change something</Button>
+            <p className="liz-bill__note">
+              {picked.length} {picked.length === 1 ? 'appliance' : 'appliances'} in a home of {people}.
+              You do not have to buy it all at once — this is a full month.
+            </p>
           </div>
+
+          <div className="liz-bill__side">
+            <div className="liz-bill__stat">
+              <span className="liz-bill__stat-k">Units a month</span>
+              <span className="liz-bill__stat-v num">{advice.kwh}</span>
+            </div>
+            <div className="liz-bill__stat">
+              <span className="liz-bill__stat-k">Average per unit</span>
+              <span className="liz-bill__stat-v num">{fmtMoney(perUnit, 'USD', { decimals: 3 })}</span>
+            </div>
+            {biggest && (
+              <div className="liz-bill__stat">
+                <span className="liz-bill__stat-k">Biggest user</span>
+                <span className="liz-bill__stat-v">{biggest.label}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
+          {!showDetail && (
+            <Button href={detailHref} variant="filled" trailingIcon="arrow_forward">
+              Show what each appliance uses
+            </Button>
+          )}
+          <Button href={editHref} variant="text" icon="tune">Change something</Button>
         </div>
 
         {showDetail && (
@@ -154,38 +199,47 @@ export default async function ElectricityCalc({
                   </div>
                 ))}
               </Card>
+              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 10 }}>
+                The shares add up to your whole bill. The savings do not — because the tariff is
+                stepped, every appliance can fairly claim to be the one pushing you into the dearest
+                band. Each saving is true on its own.
+              </p>
             </section>
 
-            {advice.tips.length > 0 && (
-              <section style={{ marginTop: 28 }}>
-                <SectionHeader title="Worth knowing" />
+            {/* Tips and bands share a row on a wide screen rather than
+                stacking into another two screens of scrolling. */}
+            <div className="liz-bill__cols">
+              {advice.tips.length > 0 && (
+                <section>
+                  <SectionHeader title="Worth knowing" />
+                  <Card variant="filled" padding={18}>
+                    <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {advice.tips.map((t, i) => (
+                        <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                          <Icon name="info" size={18} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: 1 }} />
+                          <span className="t-sm" style={{ color: 'var(--text-2)' }}>{t}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                </section>
+              )}
+
+              <section>
+                <SectionHeader title="How ZESA charged it" subtitle="Each band at its own rate, not the whole bill at the top rate." />
                 <Card variant="filled" padding={18}>
-                  <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {advice.tips.map((t, i) => (
-                      <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                        <Icon name="info" size={18} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: 1 }} />
-                        <span className="t-sm" style={{ color: 'var(--text-2)' }}>{t}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {advice.bandSteps.map((s, i) => (
+                    <KeyValue
+                      key={i}
+                      label={s.label}
+                      sub={s.detail}
+                      value={s.value != null ? fmtMoney(s.value, 'USD', { decimals: 2 }) : ''}
+                      emphasis={s.label === 'Total'}
+                    />
+                  ))}
                 </Card>
               </section>
-            )}
-
-            <section style={{ marginTop: 28 }}>
-              <SectionHeader title="How ZESA charged it" subtitle="Each band at its own rate, not the whole bill at the top rate." />
-              <Card variant="filled" padding={18}>
-                {advice.bandSteps.map((s, i) => (
-                  <KeyValue
-                    key={i}
-                    label={s.label}
-                    sub={s.detail}
-                    value={s.value != null ? fmtMoney(s.value, 'USD', { decimals: 2 }) : ''}
-                    emphasis={s.label === 'Total'}
-                  />
-                ))}
-              </Card>
-            </section>
+            </div>
           </>
         )}
 
@@ -201,83 +255,64 @@ export default async function ElectricityCalc({
 
   /* ------------------------- Picker ------------------------- */
   return (
-    <div className="page" style={{ paddingBottom: 96 }}>
+    <div className="page" style={{ paddingBottom: 110 }}>
       <PageHeader
         breadcrumb={[{ label: 'Calculators', href: '/calculators' }, { label: 'Electricity', href: '/calculators/electricity' }]}
         title="Work out my ZESA bill"
         chips={<><StatusChip status="official" size="md" /><Chip icon="calendar_month">Tariff from {fmtDate(tariff.validFrom)}</Chip></>}
       />
 
-      <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 14, maxWidth: '58ch' }}>
-        Tick what you run, then drag each one to however many hours a day it is really on. Nothing
-        here needs a meter reading.
-      </p>
-
-      <form method="get" style={{ marginTop: 20 }}>
+      <form method="get" style={{ marginTop: 18 }}>
         <input type="hidden" name="go" value="1" />
 
-        {/* Jump bar, so three groups are not one long scroll. */}
-        <nav className="liz-aislebar" aria-label="Sections">
-          <a href="#household" className="liz-aisletab"><Icon name="group" size={17} />Household</a>
-          {GROUPS.map((g) => (
-            <a key={g.key} href={`#${g.key}`} className="liz-aisletab">
-              <Icon name={g.icon} size={17} />
-              {g.label}
-            </a>
-          ))}
-        </nav>
-
-        <Card variant="filled" padding={16} style={{ marginTop: 16 }}>
-          <div id="household" style={{ scrollMarginTop: 90 }}>
-            <label className="t-label" htmlFor="people">How many people live there?</label>
-            <select id="people" name="people" defaultValue={String(people)} className="liz-usel" style={{ marginTop: 8, maxWidth: 200 }}>
+        {/* Step one, kept to a single line so it never looks like a form of
+            its own. */}
+        <section className="liz-step">
+          <div className="liz-step__num" aria-hidden>1</div>
+          <div className="liz-step__body">
+            <h2 className="liz-step__title">Who lives there?</h2>
+            <p className="liz-step__hint">Only cooking, boiling and washing scale with people. The fridge does not.</p>
+            <select id="people" name="people" defaultValue={String(people)} className="liz-usel" style={{ marginTop: 10, maxWidth: 220 }}>
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <option key={n} value={n}>{n === 8 ? '8 or more' : n}</option>
+                <option key={n} value={n}>{n === 8 ? '8 or more people' : n === 1 ? 'Just me' : `${n} people`}</option>
               ))}
             </select>
-            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 8 }}>
-              Cooking, boiling and washing scale with the household. The fridge does not.
+          </div>
+        </section>
+
+        <section className="liz-step" style={{ marginTop: 14 }}>
+          <div className="liz-step__num" aria-hidden>2</div>
+          <div className="liz-step__body">
+            <h2 className="liz-step__title">What do you run?</h2>
+            <p className="liz-step__hint">
+              Tap what you have. Each one opens so you can say roughly when it is on — no meter
+              reading, no units.
             </p>
           </div>
-        </Card>
+        </section>
 
         {GROUPS.map((g) => (
-          <section key={g.key} id={g.key} style={{ marginTop: 26, scrollMarginTop: 90 }}>
+          <section key={g.key} id={g.key} className="liz-apgroup">
             <h3 className="liz-ugroup">
+              <Icon name={g.icon} size={15} />
               {g.label}
               {g.hint && <span className="liz-ugroup__hint">{g.hint}</span>}
             </h3>
-            <div className="liz-grid-usage">
+            <div className="liz-apgrid">
               {chosen
                 .filter((c) => c.appliance.group === g.key)
-                .map(({ appliance, on, hours }) => (
-                  <div key={appliance.id} className={`liz-urow${on ? ' is-on' : ''}`}>
-                    <label className="liz-uhead">
-                      <input
-                        type="checkbox"
-                        name={`on_${appliance.id}`}
-                        value="1"
-                        defaultChecked={on}
-                        className="liz-uhead__box"
-                      />
-                      <span className="liz-urow__name">{appliance.label}</span>
-                    </label>
-
-                    <div className="liz-uhours">
-                      <label htmlFor={`h_${appliance.id}`}>Hours a day</label>
-                      <span className="num">{hours}</span>
-                    </div>
-                    <input
-                      id={`h_${appliance.id}`}
-                      type="range"
-                      name={`h_${appliance.id}`}
-                      min={0}
-                      max={24}
-                      step={STEP}
-                      defaultValue={hours}
-                      className="liz-urange"
-                    />
-                  </div>
+                .map(({ appliance, on, hours, window }) => (
+                  <ApplianceCard
+                    key={appliance.id}
+                    id={appliance.id}
+                    label={appliance.label}
+                    icon={APPLIANCE_ICON[appliance.id]}
+                    style={appliance.usageStyle}
+                    suggestions={suggestionsFor(appliance.id)}
+                    defaultOn={on}
+                    defaultHours={hours}
+                    defaultWindow={appliance.usageStyle === 'clock' ? window : null}
+                  />
                 ))}
             </div>
           </section>
@@ -288,7 +323,7 @@ export default async function ElectricityCalc({
             Simulate my bill
           </Button>
           <span className="t-xs" style={{ color: 'var(--text-3)' }}>
-            {picked.length === 0 ? 'Tick at least one appliance' : `${picked.length} ticked`}
+            {picked.length === 0 ? 'Tap at least one appliance' : `${picked.length} selected`}
           </span>
         </div>
       </form>
