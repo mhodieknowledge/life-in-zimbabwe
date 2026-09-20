@@ -58,8 +58,15 @@ export const GREY_MODELS = [
   'pi-ai',
 ] as const
 
-/** One model's own timeout. The whole attempt has its own budget below. */
-const PER_MODEL_TIMEOUT_MS = 30_000
+/**
+ * One model's own timeout. The whole attempt has its own budget below.
+ *
+ * Thirty seconds was most of the request budget spent on a single model
+ * that was not going to answer. The ones that do answer take ten to
+ * fifteen, so anything past twenty is a model to give up on while there
+ * is still time to try another.
+ */
+const PER_MODEL_TIMEOUT_MS = 20_000
 
 /**
  * How long the whole rotation may take before giving up.
@@ -69,7 +76,7 @@ const PER_MODEL_TIMEOUT_MS = 30_000
  * under a minute should fall through to the deterministic engine, which
  * always works.
  */
-const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 45_000)
+const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 38_000)
 
 type Choice = { message?: { content?: string | null }; finish_reason?: string }
 type Completion = { choices?: Choice[]; error?: { message?: string } }

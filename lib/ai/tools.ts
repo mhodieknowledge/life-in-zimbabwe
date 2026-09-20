@@ -21,6 +21,7 @@ import { archetypeProfile, profileSchema } from '../calc/profile'
 import { estimateHousing, suggestHome, suburbsOf, resolveCity, allCities, type PropertyType } from '../calc/housing'
 import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice } from '../db/queries'
 import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
+import { searchWeb, searchProviders } from './search'
 import { convert, RATE_BASES, BASIS_LABELS, type RateBasis } from '../currency'
 import type { HouseholdProfile } from '../calc/types'
 
@@ -549,6 +550,50 @@ export const TOOLS: ToolDef[] = [
         bands: t.bands.map((b) => ({ from_units: b.fromUnits, to_units: b.toUnits, price_per_unit: b.unitPrice })),
         notes: t.notes,
       })
+    },
+  },
+
+  {
+    name: 'search_web',
+    description:
+      'Search the live web for something this platform does not hold — a kombi or taxi fare, an announcement, a fee that changed this week. Use it ONLY after the other tools have come back empty, and never for a figure one of them can give you. Everything it returns is somebody else\'s webpage, not our data: say where each figure came from and when.',
+    schema: z.object({
+      query: z.string().describe('What to search for. Include "Zimbabwe" and the year for anything time-sensitive.'),
+      limit: z.number().int().min(1).max(8).optional(),
+    }),
+    run: async (a) => {
+      const { query, limit = 5 } = a as { query: string; limit?: number }
+      const r = await searchWeb(query, limit)
+
+      if ('error' in r) {
+        return {
+          ok: false,
+          error: `No live search is available (${r.error}). Say we cannot look this up right now; do not answer from memory.`,
+        }
+      }
+
+      /* Deliberately NOT wrapped in wrap(): that helper is for our own
+         measured figures, and everything below is a stranger's sentence.
+         The values are not offered to the grounding check as though we
+         had collected them, and each result carries its URL so the
+         answer can attribute it. */
+      return {
+        ok: true,
+        values: [],
+        data: {
+          searched_for: query,
+          searched_via: r.provider,
+          searched_at: new Date().toISOString().slice(0, 10),
+          warning:
+            'These are third-party web pages, NOT Life in Zim data. Any figure you take from them must be attributed to the page it came from, with its date, and described as something reported elsewhere rather than something we hold. If the pages disagree or look out of date, say so.',
+          results: r.results.map((x) => ({
+            title: x.title,
+            url: x.url,
+            published: x.age ?? null,
+            snippet: x.snippet.slice(0, 400),
+          })),
+        },
+      }
     },
   },
 

@@ -32,15 +32,23 @@ export type CityCost = {
 /**
  * The household the ranking is built on.
  *
- * Two adults and two children, living in the middle of the range. Any
- * comparison has to hold the household constant or it is comparing
- * families rather than cities; this one is stated on the page so the
- * reader knows whose life is being priced.
+ * Two adults and two children on the essentials. Any comparison has to
+ * hold the household constant or it is comparing families rather than
+ * cities, and this one is stated on the page so the reader knows whose
+ * life is being priced.
+ *
+ * It used to be the "balanced" tier, which quietly put a geyser in every
+ * house — the single largest thing on a Zimbabwean electricity bill —
+ * along with 5GB of data and twice the spending money. That is a real
+ * life, but it is not the ordinary one, and a front page that opens with
+ * a figure most families do not recognise is answering somebody else's
+ * question. Anyone whose life is more than the basics can say so in the
+ * Simulator, where the tiers still exist.
  */
 export const REFERENCE_HOUSEHOLD: Omit<BudgetProfile, 'cityId'> = {
   adults: 2,
   children: 2,
-  lifestyle: 'balanced',
+  lifestyle: 'essential',
 }
 
 export type CityRanking = {

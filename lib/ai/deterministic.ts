@@ -47,10 +47,28 @@ const ARCHETYPE_WORDS: Record<string, string> = {
   student: 'student', couple: 'couple', 'two of us': 'couple',
 }
 
+/** "a family of four", "household of 5" — in words or digits. */
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+}
+
+export function detectHouseholdSize(q: string): number | null {
+  const m = q.match(/\b(?:family|household|home)\s+of\s+(\d+|one|two|three|four|five|six|seven|eight)\b/i)
+  if (!m) return null
+  const raw = m[1].toLowerCase()
+  const n = NUMBER_WORDS[raw] ?? Number(raw)
+  return Number.isFinite(n) && n >= 1 && n <= 12 ? n : null
+}
+
 function detectArchetype(q: string): string {
   for (const [word, arch] of Object.entries(ARCHETYPE_WORDS)) {
     if (q.includes(word)) return arch
   }
+  /* "a family of four" names a household without using any of the
+     archetype words, and answering it as a single person is not a near
+     miss — it is a different question. */
+  const size = detectHouseholdSize(q)
+  if (size != null) return size >= 3 ? 'family' : size === 2 ? 'couple' : 'single'
   return 'single'
 }
 
@@ -249,13 +267,29 @@ const INTENTS: Intent[] = [
     },
   },
 
-  // "what does it cost to live alone in Bulawayo"
+  /**
+   * "what does it cost to live alone in Bulawayo", and — the question
+   * people actually type — "can a family of four live on US$1,500 a
+   * month?"
+   *
+   * That second one used to fall through to "I could not match that",
+   * directly under a list that offered "whether an income covers it".
+   * The pattern had "live alone" and not "live on". Whether an income
+   * covers a household is the question this whole platform exists to
+   * answer, and it has to work when no model is reachable, so the
+   * phrasings are written out rather than assumed.
+   */
   {
     id: 'household_cost',
-    test: /\b(cost to live|live alone|living cost|cost of living|afford|month(ly)? cost|budget|salary|income)\b/i,
+    test: /\b(cost to live|live alone|live on|living cost|cost of living|afford|month(ly)? cost|budget|salary|income|get by|survive on|manage on|enough to live|family of|household of)\b/i,
     handle: async (_m, q) => {
       const archetype = detectArchetype(q)
-      const incomeMatch = q.match(/(?:earn|income|salary|on)\s*(?:us\$|usd|\$)?\s*([\d,]+)/i)
+
+      /* "on US$1,500 a month", "earns 800", "a salary of 1200". The
+         amount has to be a real one: "family of four" must not be read
+         as an income of four dollars. */
+      const incomeMatch = q.match(/(?:earn(?:s|ing)?|income|salary|budget|on|with)\s*(?:of\s*)?(?:us\$|usd|\$)\s*([\d,]+(?:\.\d+)?)/i)
+        ?? q.match(/(?:us\$|usd|\$)\s*([\d,]+(?:\.\d+)?)/i)
       const income = incomeMatch ? Number(incomeMatch[1].replace(/,/g, '')) : 0
 
       const args: Record<string, unknown> = { archetype, income_monthly: income }

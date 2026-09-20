@@ -606,38 +606,44 @@ table { border-collapse: collapse; width: 100%; }
 
 /* Navigation feedback ---------------------------------------------------
    Pages that query the database on every request can take a second to
-   arrive, and a tap that changes nothing on screen reads as a dead link. */
-.liz-progress {
+   arrive, and a tap that changes nothing on screen reads as a dead link.
+   A floating pill, not a hairline at the very top: the point is to be
+   noticed by somebody who is not looking for it. */
+.liz-spin {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
+  top: 12px;
+  left: 50%;
   z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px 8px 12px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--elev-3, 0 8px 28px rgba(0, 0, 0, 0.22));
   pointer-events: none;
   opacity: 0;
-  transition: opacity 140ms var(--ease);
+  transform: translate(-50%, -14px);
+  transition: opacity 160ms var(--ease), transform 200ms var(--ease-emphasised, ease);
 }
-.liz-progress.is-on { opacity: 1; }
-.liz-progress__bar {
-  display: block;
-  height: 100%;
-  width: 100%;
-  transform-origin: 0 50%;
-  background: var(--primary);
-}
-.liz-progress.is-on .liz-progress__bar { animation: liz-progress 2.2s var(--ease) forwards; }
+.liz-spin.is-on { opacity: 1; transform: translate(-50%, 0); }
 
-/* Creeps towards the end without reaching it — the page arriving is what
-   finishes it, so the bar must never claim to be done before it is. */
-@keyframes liz-progress {
-  0%   { transform: scaleX(0.02); }
-  40%  { transform: scaleX(0.55); }
-  75%  { transform: scaleX(0.82); }
-  100% { transform: scaleX(0.94); }
+.liz-spin svg { animation: liz-spin-rotate 720ms linear infinite; }
+.liz-spin__track { stroke: color-mix(in srgb, var(--text) 14%, transparent); }
+.liz-spin__arc {
+  stroke: var(--primary);
+  stroke-dasharray: 44;
+  stroke-dashoffset: 33;
 }
+
+@keyframes liz-spin-rotate { to { transform: rotate(360deg); } }
+.liz-spin svg { transform-origin: 50% 50%; }
+
 @media (prefers-reduced-motion: reduce) {
-  .liz-progress.is-on .liz-progress__bar { animation: none; transform: scaleX(0.6); }
+  .liz-spin svg { animation-duration: 2.4s; }
 }
 
 .liz-drawer-toggle:checked ~ .liz-scrim { opacity: 1; visibility: visible; }
@@ -3269,6 +3275,15 @@ table { border-collapse: collapse; width: 100%; }
    Sat on a surface so the bars have something to be measured against,
    and capped in width because a bar chart that runs the full width of a
    desktop makes every city look equally far from every other. */
+.liz-citychart__note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
 .liz-citychart {
   margin-top: 6px;
   padding: 18px 18px 16px;

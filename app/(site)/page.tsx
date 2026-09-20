@@ -69,6 +69,8 @@ const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
 export default async function Home() {
   const coverage = await dataCoverage()
   const { ranked } = await rankCitiesByCost()
+  const cheapest = ranked[0]
+  const dearest = ranked[ranked.length - 1]
   /* A catalogue of ten thousand lines throws up movers nobody budgets
      around — a gin, a bag of crisps, a novelty cup. The row only carries
      things the picture rules recognise as household goods. */
@@ -172,22 +174,27 @@ export default async function Home() {
       {ranked.length > 1 && (
         <section className="page" style={{ paddingTop: 52 }}>
           <SectionHeader
-            title="Where a month costs least"
-            subtitle={`The same household — ${people} people, rent included — priced in every city we hold. Cheapest first.`}
+            title="What a month costs, town by town"
+            subtitle="Two adults and two children on the basics — rent, food, power and kombi fares. No car, no geyser, nothing spare."
             action="Compare cities"
             actionHref="/compare"
           />
           <div className="liz-citychart">
             <BarList
-              title="Typical monthly cost of the same household, by city"
+              title="Monthly cost of the same household, by town"
               items={ranked.map((c) => ({ label: c.name, value: Math.round(c.range.typical) }))}
               format={money}
             />
-            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 14 }}>
-              {`${ranked[0].name} is the cheapest at about ${money(ranked[0].range.typical)} a month; `}
-              {`${ranked[ranked.length - 1].name} the dearest at about ${money(ranked[ranked.length - 1].range.typical)}. `}
-              Rent drives most of the gap.
-            </p>
+            {/* Rent is most of the figure, so a reader who only sees the
+                total is reading a rent map without being told. */}
+            {cheapest.rent && dearest.rent && (
+              <p className="liz-citychart__note">
+                Rent is most of it: {money(cheapest.rent.typical)} of {cheapest.name}&rsquo;s{' '}
+                {money(cheapest.range.typical)}, {money(dearest.rent.typical)} of {dearest.name}&rsquo;s{' '}
+                {money(dearest.range.typical)}. Everything else — food, electricity, getting to work —
+                costs roughly the same wherever you are.
+              </p>
+            )}
           </div>
         </section>
       )}

@@ -18,6 +18,7 @@ import { computeElectricity } from './electricity'
 import { computeVehicleFuel, type VehicleType } from './vehicle'
 import { applianceKwh, defaultAppliances } from './appliances'
 import { computeMobile, NETWORKS } from './mobile'
+import { genericPrice } from '../db/queries'
 import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
@@ -152,7 +153,26 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
       if (r && r.n > 0) { price = r; break }
     }
 
-    if (!price) {
+    /* Nothing under those slugs is priced — usually because the source
+       that carried that exact brand went quiet. Ask what the kind of
+       thing costs instead: any loaf answers "what does bread cost".
+       Only the same unit is accepted, because a per-packet price
+       multiplied by a quantity in kilograms is not a cheaper basket, it
+       is a wrong one.
+
+       Without this the food line for a family of four came to US$41.69 —
+       about a dollar forty a day to feed four people, which is under the
+       food poverty line. Bread, sugar, rice, milk and eggs were all
+       silently dropping out of the basket because no single branded slug
+       was priced, while the shelf held a hundred and four loaves. */
+    let median = price?.median ?? null
+    let pooled = false
+    if (median == null) {
+      const generic = await genericPrice(entry.key, entry.priceUnit)
+      if (generic) { median = generic.median; pooled = true }
+    }
+
+    if (median == null) {
       missing.push(entry.label)
       continue
     }
@@ -161,20 +181,22 @@ async function foodLine(p: HouseholdProfile, currency: string): Promise<CostLine
        the modelled one outright rather than being scaled again. */
     const override = p.basketQty?.[entry.key]
     const qty = override != null ? override : entry.perAdultMonth * eq * mult
-    const cost = qty * price.median
+    const cost = qty * median
     total += cost
     priced++
-    confSum += price.confidence
-    if (!newest || price.observedAt > newest) newest = price.observedAt
-    for (const s of price.sources) sources.set(s.id, s)
+    confSum += price ? price.confidence : 0.5
+    if (price && (!newest || price.observedAt > newest)) newest = price.observedAt
+    for (const s of price?.sources ?? []) sources.set(s.id, s)
 
     steps.push({
       label: entry.label,
-      detail: `${qty.toFixed(1)} ${entry.unit} × ${price.median.toFixed(2)} (median of ${price.n})`,
+      detail: pooled
+        ? `${qty.toFixed(1)} ${entry.unit} × ${median.toFixed(2)} (middle of the shelf)`
+        : `${qty.toFixed(1)} ${entry.unit} × ${median.toFixed(2)} (median of ${price!.n})`,
       value: Number(cost.toFixed(2)),
       unit: currency,
     })
-    if (price.thin) warnings.push(`${entry.label}: thin data (${price.n} observation${price.n === 1 ? '' : 's'}).`)
+    if (price?.thin) warnings.push(`${entry.label}: thin data (${price.n} observation${price.n === 1 ? '' : 's'}).`)
   }
 
   /* Items the user searched for and added. Same pricing path as the

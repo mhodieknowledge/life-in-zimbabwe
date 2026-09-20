@@ -13,8 +13,10 @@
  * And it does not say that anything is happening. Several pages are
  * rendered per request against the database, so a tap can sit for a
  * second or more with nothing on screen changing at all — long enough for
- * somebody to decide the link is broken and tap it again. A bar across
- * the top is the smallest honest answer to "did that work".
+ * somebody to decide the link is broken and tap it again. A spinner
+ * floating at the top of the page is the smallest honest answer to "did
+ * that work". It was a three-pixel line first, which is the sort of
+ * feedback you only notice once you know it is there.
  *
  * The bar starts on a click rather than on a router event, because the
  * app router exposes no navigation-start event; it ends when the path or
@@ -78,9 +80,12 @@ export function RouteFeedback() {
   }, [])
 
   return (
-    <div className={`liz-progress${busy ? ' is-on' : ''}`} role="status" aria-live="polite">
-      <span className="liz-progress__bar" />
-      <span className="sr-only">{busy ? 'Loading' : ''}</span>
+    <div className={`liz-spin${busy ? ' is-on' : ''}`} role="status" aria-live="polite">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+        <circle className="liz-spin__track" cx="12" cy="12" r="9" fill="none" strokeWidth="3" />
+        <circle className="liz-spin__arc" cx="12" cy="12" r="9" fill="none" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+      <span>Loading</span>
     </div>
   )
 }

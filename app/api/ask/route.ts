@@ -7,6 +7,20 @@ import { envPositiveInt } from '@/lib/env'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/**
+ * Long enough for a model to answer.
+ *
+ * Without this the platform default applies, which is ten seconds. A
+ * grounded answer is two or three round trips — look the item up, price
+ * it, write the sentence — and lands at ten to thirty. So on Vercel the
+ * provider was killed mid-flight every time, the error was caught, and
+ * the deterministic engine answered instead. Locally, with no such
+ * limit, the same question came back from the model in fourteen seconds.
+ * The feature looked broken only in production, which is the worst place
+ * to look broken.
+ */
+export const maxDuration = 60
+
 const bodySchema = z.object({
   question: z.string().min(2).max(500),
   /* Prior turns, so a follow-up like "and in Bulawayo?" means something.
