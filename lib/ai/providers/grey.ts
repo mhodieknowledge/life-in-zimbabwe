@@ -87,13 +87,14 @@ const PER_MODEL_TIMEOUT_MS = envPositiveInt('GREY_MODEL_TIMEOUT_MS', 18_000)
 /**
  * How long the whole rotation may take before giving up.
  *
- * It has to leave room inside the host's ten-second ceiling to run the
- * tools and render the answer, or the request is killed with nothing to
- * show and the reader gets the deterministic fallback anyway — slower,
- * and for no benefit. Seven and a half seconds is two attempts at the
- * fast model.
+ * Sized against the route's sixty seconds, leaving room for the tools
+ * and the render. A question that needs a web search costs an extra
+ * round — look in the catalogue, search, then write — and at
+ * twenty-five seconds those were running out of budget and falling to
+ * the deterministic engine after forty seconds of trying, which is the
+ * worst of both: the wait of a model and the answer of a fallback.
  */
-const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 25_000)
+const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 42_000)
 
 type Choice = { message?: { content?: string | null }; finish_reason?: string }
 type Completion = { choices?: Choice[]; error?: { message?: string } }
