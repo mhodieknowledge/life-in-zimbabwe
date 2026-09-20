@@ -4,12 +4,11 @@ import { dataCoverage, priceMovers } from '@/lib/db/queries'
 import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { essentialsCost } from '@/lib/calc/essentials'
 import { adviseElectricity } from '@/lib/calc/electricity'
-import { formatRange } from '@/lib/calc/range'
 import { fmtMoney, unitName } from '@/lib/format'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Trend } from '@/components/data'
 import { productKeyFor } from '@/lib/taxonomy/product-images'
-import { CityCard } from '@/components/home/ImageCard'
+import { BarList } from '@/components/charts'
 
 export const revalidate = 300
 
@@ -58,20 +57,6 @@ const DRIVERS = [
   { label: 'Power and water', sub: 'What it costs to keep the lights on', href: '/cost-of-living/electricity', icon: 'bolt' },
 ]
 
-/** One photograph per city, so the row is places rather than rows. */
-const CITY_IMAGE: Record<string, { src: string; alt: string }> = {
-  'harare-city': { src: '/images/home/cities/harare.webp', alt: 'Harare' },
-  'bulawayo-city': { src: '/images/home/cities/bulawayo.webp', alt: 'Bulawayo' },
-  'mutare': { src: '/images/home/cities/mutare.webp', alt: 'Mutare' },
-  'gweru': { src: '/images/home/cities/gweru.webp', alt: 'Gweru' },
-  'masvingo-city': { src: '/images/home/cities/masvingo.webp', alt: 'Masvingo' },
-  'victoria-falls': { src: '/images/home/cities/victoria-falls.webp', alt: 'Victoria Falls' },
-  'kwekwe': { src: '/images/home/cities/kwekwe.webp', alt: 'Kwekwe' },
-  'chinhoyi': { src: '/images/home/cities/chinhoyi.webp', alt: 'Chinhoyi' },
-  'kadoma': { src: '/images/home/cities/kadoma.webp', alt: 'Kadoma' },
-  'chitungwiza': { src: '/images/home/cities/chitungwiza.webp', alt: 'Chitungwiza' },
-}
-
 const ASK_PROMPTS = [
   'Can a family of four live on US$1,500 a month?',
   'How much should I budget for food?',
@@ -80,7 +65,6 @@ const ASK_PROMPTS = [
 ]
 
 const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
-const bare = (v: number) => Math.round(v).toLocaleString()
 
 export default async function Home() {
   const coverage = await dataCoverage()
@@ -178,30 +162,32 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* =================== 3. CITIES ARE DIFFERENT ================== */}
-      {ranked.length > 0 && (
+      {/* =================== 3. CITIES ARE DIFFERENT ==================
+          A ranking, not a photo rail. The rail asked a stock photograph of
+          each town to carry the comparison, and a roadside verge in
+          Chitungwiza beside a colonial facade in Kadoma says something
+          about the photographers, not about what a month costs. The
+          figures are the point, and cheapest-first is the shape of the
+          answer. */}
+      {ranked.length > 1 && (
         <section className="page" style={{ paddingTop: 52 }}>
           <SectionHeader
-            title="Life looks different from city to city"
-            subtitle={`What the same household — ${people} people, rent included — could spend in each.`}
+            title="Where a month costs least"
+            subtitle={`The same household — ${people} people, rent included — priced in every city we hold. Cheapest first.`}
             action="Compare cities"
             actionHref="/compare"
           />
-          <div className="liz-rail">
-            {ranked.map((c) => {
-              const img = CITY_IMAGE[c.cityId]
-              if (!img) return null
-              return (
-                <CityCard
-                  key={c.cityId}
-                  href={`/plan?cityId=${c.cityId}&household=2:2&step=area`}
-                  src={img.src}
-                  alt={img.alt}
-                  name={c.name}
-                  cost={`${formatRange(c.range, money, bare)} a month`}
-                />
-              )
-            })}
+          <div className="liz-citychart">
+            <BarList
+              title="Typical monthly cost of the same household, by city"
+              items={ranked.map((c) => ({ label: c.name, value: Math.round(c.range.typical) }))}
+              format={money}
+            />
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 14 }}>
+              {`${ranked[0].name} is the cheapest at about ${money(ranked[0].range.typical)} a month; `}
+              {`${ranked[ranked.length - 1].name} the dearest at about ${money(ranked[ranked.length - 1].range.typical)}. `}
+              Rent drives most of the gap.
+            </p>
           </div>
         </section>
       )}

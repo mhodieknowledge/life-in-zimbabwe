@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { ThemeToggle } from './ThemeToggle'
 import { Logo } from './Logo'
+import { Suspense } from 'react'
+import { RouteFeedback } from './RouteFeedback'
 
 /**
  * Five destinations, each answering a different question: what will this
@@ -32,11 +34,15 @@ const PRIMARY_NAV = [
   { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
 ]
 
+/* Short labels. A menu tile is half a phone wide, so "Life in Zimbabwe
+   Simulator" wraps to three lines and makes its row twice the height of
+   its neighbours. The pages keep their full names in their own headings,
+   where there is room for them. */
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'Life in Zimbabwe Simulator', icon: 'tune' },
+  { href: '/plan', label: 'Simulator', icon: 'tune' },
   { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
-  { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+  { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
 
 /**
@@ -105,8 +111,11 @@ function Wordmark() {
 export async function TopAppBar() {
   return (
     <>
-      {/* Drawer state lives in a checkbox so navigation works without JS */}
+      {/* Drawer state lives in a checkbox so navigation works without JS.
+          RouteFeedback unchecks it on arrival, because a checkbox cannot
+          know that the route changed underneath it. */}
       <input type="checkbox" id="liz-drawer" className="sr-only liz-drawer-toggle" aria-hidden="true" />
+      <Suspense fallback={null}><RouteFeedback /></Suspense>
 
       <header className="liz-appbar">
         <div className="page liz-appbar__inner">

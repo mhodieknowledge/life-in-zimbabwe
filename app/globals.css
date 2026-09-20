@@ -604,6 +604,42 @@ table { border-collapse: collapse; width: 100%; }
   overscroll-behavior: contain;
 }
 
+/* Navigation feedback ---------------------------------------------------
+   Pages that query the database on every request can take a second to
+   arrive, and a tap that changes nothing on screen reads as a dead link. */
+.liz-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms var(--ease);
+}
+.liz-progress.is-on { opacity: 1; }
+.liz-progress__bar {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: 0 50%;
+  background: var(--primary);
+}
+.liz-progress.is-on .liz-progress__bar { animation: liz-progress 2.2s var(--ease) forwards; }
+
+/* Creeps towards the end without reaching it — the page arriving is what
+   finishes it, so the bar must never claim to be done before it is. */
+@keyframes liz-progress {
+  0%   { transform: scaleX(0.02); }
+  40%  { transform: scaleX(0.55); }
+  75%  { transform: scaleX(0.82); }
+  100% { transform: scaleX(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liz-progress.is-on .liz-progress__bar { animation: none; transform: scaleX(0.6); }
+}
+
 .liz-drawer-toggle:checked ~ .liz-scrim { opacity: 1; visibility: visible; }
 .liz-drawer-toggle:checked ~ .liz-menu {
   transform: translate(-50%, -50%) scale(1);
@@ -616,7 +652,7 @@ table { border-collapse: collapse; width: 100%; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 6px;
+  padding: 15px 18px 4px;
 }
 .liz-menu__close {
   display: inline-flex;
@@ -629,26 +665,33 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-menu__close:hover { background: var(--surface-2); }
 
-.liz-menu__body { padding: 10px 16px 4px; }
+.liz-menu__body { padding: 6px 14px 4px; }
 .liz-menu__title {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-3);
-  margin: 14px 4px 8px;
+  margin: 11px 4px 6px;
 }
 .liz-menu__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
+@media (min-width: 560px) { .liz-menu__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* A row rather than a stack. Twelve stacked tiles overflowed the card and
+   the menu scrolled, which on a phone means the last four destinations
+   are ones you have to know are there. Laid on their side they all fit. */
 .liz-menu__tile {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 13px 15px;
-  border-radius: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 14px;
   background: var(--surface);
   transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
@@ -658,8 +701,9 @@ table { border-collapse: collapse; width: 100%; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px; height: 38px;
-  border-radius: 11px;
+  flex-shrink: 0;
+  width: 32px; height: 32px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--primary);
 }
@@ -673,9 +717,24 @@ table { border-collapse: collapse; width: 100%; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 6px;
-  padding: 14px 20px 18px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 4px;
+  padding: 11px 18px 14px;
+}
+/* The theme control was running off the right edge, so "Dark" was a
+   sliver. It wraps under its own label on a narrow card instead. */
+.liz-menu__foot > * { min-width: 0; }
+
+/* Two lines at most, and a tidy ellipsis beyond — a wrapped label must
+   not make one tile taller than the rest of its row. */
+.liz-menu__label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.25;
 }
 .liz-drawer-toggle:focus-visible ~ .liz-appbar .liz-menu-btn { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -3204,3 +3263,16 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-sidetab.is-on strong { color: var(--primary); }
 .liz-doccard__note { font-size: 11px; color: var(--text-3); line-height: 1.3; margin-top: 2px; }
+
+
+/* The city ranking on the home page -----------------------------------
+   Sat on a surface so the bars have something to be measured against,
+   and capped in width because a bar chart that runs the full width of a
+   desktop makes every city look equally far from every other. */
+.liz-citychart {
+  margin-top: 6px;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  max-width: 720px;
+}
