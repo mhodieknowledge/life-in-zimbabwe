@@ -17,10 +17,10 @@ export type ProviderId = 'econet' | 'netone' | 'telecel' | 'other'
 export type Provider = { id: ProviderId; label: string; icon: string }
 
 export const BUNDLE_PROVIDERS: Provider[] = [
-  { id: 'econet', label: 'Econet', icon: 'signal_cellular_alt' },
-  { id: 'netone', label: 'NetOne', icon: 'signal_cellular_alt' },
-  { id: 'telecel', label: 'Telecel', icon: 'signal_cellular_alt' },
-  { id: 'other', label: 'Other networks', icon: 'sim_card' },
+  { id: 'econet', label: 'Econet', icon: 'smartphone' },
+  { id: 'netone', label: 'NetOne', icon: 'smartphone' },
+  { id: 'telecel', label: 'Telecel', icon: 'smartphone' },
+  { id: 'other', label: 'Other networks', icon: 'wifi' },
 ]
 
 export function providerFor(name: string): ProviderId {

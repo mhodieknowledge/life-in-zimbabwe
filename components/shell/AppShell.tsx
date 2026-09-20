@@ -59,7 +59,7 @@ const FOOTER_COLUMNS = [
   {
     title: 'Prices',
     links: [
-      { href: '/stores', label: 'Products & prices' },
+      { href: '/products', label: 'Products & prices' },
       { href: '/cost-of-living', label: 'Explore' },
       { href: '/data', label: 'Market data' },
       { href: '/trends', label: 'Trends' },
@@ -78,7 +78,7 @@ const FOOTER_COLUMNS = [
 /** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
   { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
-  { href: '/stores', label: 'Products & prices', icon: 'storefront' },
+  { href: '/products', label: 'Products & prices', icon: 'storefront' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: 'Trends', icon: 'trending_up' },
   { href: '/cities', label: 'Cities', icon: 'location_on' },

@@ -10,12 +10,17 @@
  * prices for; padding the list with plausible-sounding extras we cannot
  * price would make the total look more complete than the evidence is.
  */
+import { genericPrice } from '../db/queries'
 import { getPrice, warmPrices } from './prices'
 import type { SourceRef } from './types'
 
 export type EssentialEntry = {
   key: string
   label: string
+  /**
+   * Particular items to try first, by slug. Where a source goes quiet
+   * these stop pricing, and the kind of product is asked for instead.
+   */
   candidates: string[]
   /** Unit the price is quoted in. */
   priceUnit: 'kg' | 'l' | 'count'
@@ -102,16 +107,26 @@ export async function essentialsCost(
       })
       if (r && r.n > 0) { hit = r; break }
     }
-    if (!hit) { missing.push(entry.label); continue }
+
+    /* Nothing under those slugs is currently priced — the source that
+       carried them has gone quiet. Ask what the kind of thing costs
+       instead: any brand of washing powder answers "what does washing
+       powder cost". */
+    let median: number | null = hit?.median ?? null
+    if (median == null) {
+      const generic = await genericPrice(entry.key, entry.priceUnit)
+      if (generic) median = generic.median
+    }
+    if (median == null) { missing.push(entry.label); continue }
 
     const qty = entry.perHouseholdMonth + entry.perPersonMonth * people
-    const monthly = qty * hit.median
+    const monthly = qty * median
     typical += monthly
     priced++
-    observations += hit.n
+    observations += hit?.n ?? 0
     lines.push({ label: entry.label, monthly: Number(monthly.toFixed(2)) })
-    if (!asOf || hit.observedAt > asOf) asOf = hit.observedAt
-    for (const s of hit.sources) sources.set(s.id, s)
+    if (hit && (!asOf || hit.observedAt > asOf)) asOf = hit.observedAt
+    for (const s of hit?.sources ?? []) sources.set(s.id, s)
   }
 
   if (priced === 0) return null

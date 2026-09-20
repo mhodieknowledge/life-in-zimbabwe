@@ -2,11 +2,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { dataCoverage, priceMovers } from '@/lib/db/queries'
 import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
+import { essentialsCost } from '@/lib/calc/essentials'
+import { computeElectricity } from '@/lib/calc/electricity'
 import { formatRange } from '@/lib/calc/range'
 import { fmtMoney, unitName } from '@/lib/format'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Trend } from '@/components/data'
-import { ImageCard, CityCard } from '@/components/home/ImageCard'
+import { productKeyFor } from '@/lib/taxonomy/product-images'
+import { CityCard } from '@/components/home/ImageCard'
 
 export const revalidate = 300
 
@@ -29,57 +32,30 @@ export const revalidate = 300
  * credited at /credits.
  */
 
+/*
+ * Scenarios and drivers wear icons, not photographs.
+ *
+ * A stock photograph of a family is a photograph of somebody else's
+ * family, and the ones we could license freely kept saying the wrong
+ * thing — a field school standing in for "student", a dam wall for "power
+ * and water". An icon claims nothing it cannot deliver. Photographs stay
+ * where they are actually true: the cities, which are those cities.
+ */
 const SCENARIOS = [
-  {
-    label: 'Moving back to Zimbabwe',
-    sub: 'Work out the month before you land',
-    href: '/plan?household=2:0&lifestyle=balanced&step=city',
-    src: '/images/home/scenarios/arrival.webp',
-    alt: 'Travellers arriving with their luggage at Beitbridge',
-  },
-  {
-    label: 'Young professional',
-    sub: 'One adult, renting',
-    href: '/plan?household=1:0&lifestyle=balanced&step=city',
-    src: '/images/home/scenarios/professional.webp',
-    alt: 'First Street in central Harare',
-  },
-  {
-    label: 'Family with children',
-    sub: 'Two adults, two children',
-    href: '/plan?household=2:2&lifestyle=balanced&step=city',
-    src: '/images/home/scenarios/family.webp',
-    alt: 'A Zimbabwean family at home',
-  },
-  {
-    label: 'Student',
-    sub: 'Shared, minimal',
-    href: '/plan?household=1:0&lifestyle=essential&step=city',
-    src: '/images/home/scenarios/student.webp',
-    alt: 'University of Zimbabwe students on a field school',
-  },
-  {
-    label: 'Retiring here',
-    sub: 'Quieter, comfortable',
-    href: '/plan?household=2:0&lifestyle=premium&step=city',
-    src: '/images/home/scenarios/retire.webp',
-    alt: 'A garden in suburban Bulawayo',
-  },
-  {
-    label: 'Harare or Bulawayo?',
-    sub: 'Same life, different city',
-    href: '/compare',
-    src: '/images/home/scenarios/two-cities.webp',
-    alt: 'The City of Bulawayo',
-  },
+  { label: 'Moving back to Zimbabwe', sub: 'Work out the month before you land', href: '/plan?household=2:0&lifestyle=balanced&step=city', icon: 'public' },
+  { label: 'Young professional', sub: 'One adult, renting', href: '/plan?household=1:0&lifestyle=balanced&step=city', icon: 'apparel' },
+  { label: 'Family with children', sub: 'Two adults, two children', href: '/plan?household=2:2&lifestyle=balanced&step=city', icon: 'group' },
+  { label: 'Student', sub: 'Shared, minimal', href: '/plan?household=1:0&lifestyle=essential&step=city', icon: 'school' },
+  { label: 'Retiring here', sub: 'Quieter, comfortable', href: '/plan?household=2:0&lifestyle=premium&step=city', icon: 'chair' },
+  { label: 'Harare or Bulawayo?', sub: 'Same life, different city', href: '/compare', icon: 'compare_arrows' },
 ]
 
 /** What a month is actually made of, as parts of a life. */
 const DRIVERS = [
-  { label: 'Housing', sub: 'Rent, and where you choose to live', href: '/cost-of-living/housing', src: '/images/home/lifestyle/housing.webp', alt: 'A home in Zimbabwe' },
-  { label: 'Food', sub: 'What your household eats in a month', href: '/cost-of-living/food-produce', src: '/images/home/lifestyle/market.webp', alt: 'Grains for sale at a market' },
-  { label: 'Getting around', sub: 'Fares, fuel and running a car', href: '/cost-of-living/fuel', src: '/images/home/lifestyle/transport.webp', alt: 'A bus in Zimbabwe' },
-  { label: 'Power and water', sub: 'What it costs to keep the lights on', href: '/cost-of-living/electricity', src: '/images/home/lifestyle/power.webp', alt: 'Kariba Dam' },
+  { label: 'Housing', sub: 'Rent, and where you choose to live', href: '/cost-of-living/housing', icon: 'home_work' },
+  { label: 'Food', sub: 'What your household eats in a month', href: '/cost-of-living/food-produce', icon: 'shopping_basket' },
+  { label: 'Getting around', sub: 'Fares, fuel and running a car', href: '/cost-of-living/fuel', icon: 'directions_bus' },
+  { label: 'Power and water', sub: 'What it costs to keep the lights on', href: '/cost-of-living/electricity', icon: 'bolt' },
 ]
 
 /** One photograph per city, so the row is places rather than rows. */
@@ -109,8 +85,26 @@ const bare = (v: number) => Math.round(v).toLocaleString()
 export default async function Home() {
   const coverage = await dataCoverage()
   const { ranked } = await rankCitiesByCost()
-  const movers = (await priceMovers(8)).filter((m) => Math.abs(m.changePct) >= 1).slice(0, 6)
+  /* A catalogue of ten thousand lines throws up movers nobody budgets
+     around — a gin, a bag of crisps, a novelty cup. The row only carries
+     things the picture rules recognise as household goods. */
+  const movers = (await priceMovers(40))
+    .filter((m) => Math.abs(m.changePct) >= 1 && productKeyFor(m.name) !== 'groceries')
+    .slice(0, 6)
   const people = REFERENCE_HOUSEHOLD.adults + REFERENCE_HOUSEHOLD.children
+
+  /* Two figures the page leads with, both computed from current prices
+     rather than written into the copy. If either cannot be priced today
+     its band simply does not render — better a shorter page than a
+     confident number with nothing behind it. */
+  const essentials = await essentialsCost(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
+  const basket =
+    essentials && essentials.total > 0
+      ? { low: essentials.total * 0.85, high: essentials.total * 1.2 }
+      : null
+
+  const elec = await computeElectricity(300)
+  const power = elec.value > 0 ? elec.value : null
 
   return (
     <>
@@ -163,17 +157,13 @@ export default async function Home() {
           title="Start with a situation like yours"
           subtitle="Each one opens the planner with that household already filled in."
         />
-        <div className="liz-rail">
+        <div className="liz-grid-tiles">
           {SCENARIOS.map((s) => (
-            <ImageCard
-              key={s.label}
-              href={s.href}
-              src={s.src}
-              alt={s.alt}
-              title={s.label}
-              sub={s.sub}
-              cta={s.href === '/compare' ? 'Compare' : 'Explore'}
-            />
+            <Link key={s.label} href={s.href} className="liz-tile">
+              <span className="liz-tile__icon" aria-hidden><Icon name={s.icon} size={22} /></span>
+              <span className="liz-tile__title">{s.label}</span>
+              <span className="liz-tile__sub">{s.sub}</span>
+            </Link>
           ))}
         </div>
       </section>
@@ -206,23 +196,42 @@ export default async function Home() {
         </section>
       )}
 
+      {/* ============ 3b. THE BASIC NEEDS BASKET, FEATURED ============ */}
+      {basket && (
+        <section className="page" style={{ paddingTop: 52 }}>
+          <div className="liz-band">
+            <span className="liz-band__eyebrow">The basic needs basket</span>
+            <h2 className="liz-band__title">What a household has to buy before anything else</h2>
+            <p className="liz-band__figure num">
+              {fmtMoney(basket.low, 'USD')} – {fmtMoney(basket.high, 'USD')}
+              <span className="t-sm" style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 8 }}>a month</span>
+            </p>
+            <p className="liz-band__note">
+              Mealie-meal, bread, cooking oil, soap and washing powder for two adults and two
+              children — priced from what the shops are charging now, not a survey average.
+            </p>
+            <div>
+              <Button href="/products" variant="filled" trailingIcon="arrow_forward">
+                See what things cost
+              </Button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* ============= 4. LIFE HAS DIFFERENT COST DRIVERS ============= */}
       <section className="page" style={{ paddingTop: 52 }}>
         <SectionHeader
           title="What will shape your monthly budget?"
           subtitle="The parts of a month that move the total most."
         />
-        <div className="liz-rail">
+        <div className="liz-grid-tiles">
           {DRIVERS.map((d) => (
-            <ImageCard
-              key={d.label}
-              href={d.href}
-              src={d.src}
-              alt={d.alt}
-              title={d.label}
-              sub={d.sub}
-              cta="See prices"
-            />
+            <Link key={d.label} href={d.href} className="liz-tile">
+              <span className="liz-tile__icon" aria-hidden><Icon name={d.icon} size={22} /></span>
+              <span className="liz-tile__title">{d.label}</span>
+              <span className="liz-tile__sub">{d.sub}</span>
+            </Link>
           ))}
         </div>
       </section>
@@ -236,7 +245,7 @@ export default async function Home() {
             action="All trends"
             actionHref="/trends"
           />
-          <div className="liz-rail">
+          <div className="liz-grid-tiles">
             {movers.map((m) => (
               <Link key={m.itemId} href={`/plan?step=city`} className="liz-icard">
                 <span className="liz-icard__body" style={{ padding: '16px 16px 18px' }}>
@@ -307,6 +316,30 @@ export default async function Home() {
       </section>
 
       {/* ================= 8. WHAT IT IS BUILT FROM =================== */}
+      {power && (
+        <section className="page" style={{ paddingTop: 52 }}>
+          <div className="liz-band">
+            <span className="liz-band__eyebrow">Plan my monthly electricity</span>
+            <h2 className="liz-band__title">Work out your ZESA bill before it arrives</h2>
+            <p className="liz-band__figure num">
+              {fmtMoney(power, 'USD')}
+              <span className="t-sm" style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 8 }}>
+                for 300 units
+              </span>
+            </p>
+            <p className="liz-band__note">
+              Tell us what you actually run — a fridge, a geyser, a stove — and the calculator
+              works the month out on the current tariff, band by band.
+            </p>
+            <div>
+              <Button href="/calculators/electricity" variant="filled" trailingIcon="arrow_forward">
+                Plan my electricity budget
+              </Button>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="page" style={{ paddingTop: 52 }}>
         <SectionHeader title="Built from real Zimbabwe data" />
         <p className="t-body" style={{ color: 'var(--text-2)', maxWidth: '58ch' }}>

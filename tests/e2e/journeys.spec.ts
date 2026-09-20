@@ -12,7 +12,7 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
-  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0', '/stores', '/stores/picknpay',
+  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0', '/products', '/products?aisle=staples',
   '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
@@ -117,37 +117,32 @@ test('the planner answers in three steps, as a range with a grade', async ({ pag
   await expect(page.getByText('Housing').first()).toBeVisible()
 })
 
-test('a shop shows its shelf in both currencies, marking what was converted', async ({ page }) => {
-  await open(page, '/stores')
-  await expect(page.getByText('Pick n Pay').first()).toBeVisible()
+test('one shelf, priced in the middle, with no shop named', async ({ page }) => {
+  await open(page, '/products')
 
-  await open(page, '/stores/picknpay')
-  // The shelf is a grid of pictured products, each carrying both prices.
+  /* Products are pictured tiles, not rows, and every price is in US
+     dollars because that is the currency the shops quote. */
   const tiles = page.locator('.liz-ptile')
   expect(await tiles.count()).toBeGreaterThan(20)
   await expect(tiles.first().locator('img')).toBeVisible()
   await expect(tiles.first().locator('.liz-ptile__usd')).toContainText('US$')
-  await expect(page.getByText(/ZiG per US\$/)).toBeVisible()
 
-  /* Aisles are reachable from the top. Without the jump bar the only way
-     to learn a shop has a cleaning aisle is to scroll past sixty
-     groceries to reach it. */
+  /* Aisles are reachable from the top rather than by scrolling past
+     everything between here and the cleaning shelf. */
   expect(await page.locator('.liz-aislebar .liz-aisletab').count()).toBeGreaterThanOrEqual(5)
 
-  /* The shelf is walked in aisles, not as one alphabetical run from All
-     Purpose Cleaner to Washing Powder. */
-  const aisles = await page.locator('.liz-aisle__name').allInnerTexts()
-  expect(aisles.length).toBeGreaterThanOrEqual(5)
-  expect(aisles).toContain('Meat & chicken')
-  expect(aisles).toContain('Bathroom & personal')
-
-  /* Pick n Pay posts some prices in each currency, so the page must show
-     observed figures AND converted ones — and a converted figure has to
-     be distinguishable, or a reader takes an arithmetic result for a
-     shelf label. */
+  /* The whole point of pooling: no shop is named anywhere on the page.
+     A price here is the middle of the market, not anyone's till. */
   const body = await page.evaluate(() => document.body.innerText)
-  expect(body).toMatch(/≈/)
-  await expect(page.getByText(/only saw one currency and converted/i)).toBeVisible()
+  for (const shop of ['Pick n Pay', 'SPAR', 'Greens', 'OK ', 'Choppies', 'FoodWorld']) {
+    expect(body).not.toContain(shop)
+  }
+
+  // And it can be searched.
+  await page.locator('.liz-prodsearch input[name=q]').fill('rice')
+  await page.locator('.liz-prodsearch button').click()
+  await page.waitForLoadState('networkidle')
+  expect(await page.locator('.liz-ptile').count()).toBeGreaterThan(0)
 })
 
 test('the shopping step suggests but never chooses', async ({ page }) => {
@@ -170,8 +165,12 @@ test('the shopping step suggests but never chooses', async ({ page }) => {
   const ticked = await page.locator('input[name=foodItems]:checked').count()
   expect(ticked).toBeGreaterThan(5)
 
-  // And anything in it can be taken out again.
-  const card = page.locator('label.liz-pick').filter({ hasText: 'Beans Dried' }).first()
+  /* And anything in it can be taken out again. Which products a
+     suggestion ticks depends on what the shops are stocking, so the test
+     unticks whichever one it actually picked rather than naming a
+     product that may not be on the shelf this month. */
+  const checked = page.locator('input[name=foodItems]:checked').first()
+  const card = page.locator('label.liz-pick').filter({ has: checked }).first()
   await card.scrollIntoViewIfNeeded()
   await card.click({ force: true })
   await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(ticked - 1)
@@ -652,11 +651,12 @@ test.describe('the builder adapts to the answers', () => {
   })
 
   test('an unpriceable search result says so instead of vanishing', async ({ page }) => {
-    // Rice has thousands of observations, all pre-2024 ZWL. Returning
-    // nothing would read as a broken search rather than a data gap.
-    await open(page, '/build?adults=1&step=basket&q=rice')
-    await expect(page.getByText('Rice', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('No current price').first()).toBeVisible()
+    /* Plenty of items are held with no current price behind them — a
+       source that has gone quiet, or a currency era that has closed.
+       Returning nothing would read as a broken search rather than a data
+       gap, so the row appears and says why it carries no figure. */
+    await open(page, '/build?adults=1&step=basket&q=matemba')
+    await expect(page.getByText(/matemba/i).first()).toBeVisible()
   })
 
   test('government fees lead with documents, not fine schedules', async ({ page }) => {

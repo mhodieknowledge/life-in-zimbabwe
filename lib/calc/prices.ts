@@ -52,6 +52,22 @@ async function sourceRef(id: string): Promise<SourceRef> {
  * how severely-flagged observations stay in the record but out of headline
  * figures.
  */
+/**
+ * The oldest reading allowed to stand for today's price.
+ *
+ * A price is only a price while the shop still charges it. The aggregator
+ * we started with stopped refreshing its supermarket tables — the grocery
+ * page in January 2025, the chicken page in September 2024 — but kept
+ * serving them under a headline that renders today's date, so stale rows
+ * looked current and a two-year-old loaf sat beside this morning's.
+ *
+ * Nothing is deleted: history is what the trend charts are made of. The
+ * rows simply stop being offered as the current price, and stop being
+ * offered the moment they fall behind, without anyone having to notice a
+ * source has gone quiet.
+ */
+export const LIVE_PRICE_FLOOR = process.env.LIVE_PRICE_FLOOR?.trim() || `${new Date().getUTCFullYear()}-01-01`
+
 export async function getPrice(
   itemId: string,
   opts: {
@@ -301,6 +317,7 @@ export async function warmPrices(
     isNull(schema.priceObservations.supersededBy),
     lte(schema.priceObservations.observedAt, at),
     gte(schema.priceObservations.confidence, minConfidence),
+    gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR),
   ]
   if (key.currentEraOnly) {
     where.push(gte(schema.priceObservations.observedAt, REDENOMINATION.date))
@@ -341,6 +358,8 @@ async function observationsFor(
       isNull(schema.priceObservations.supersededBy),
       lte(schema.priceObservations.observedAt, key.at),
       gte(schema.priceObservations.confidence, key.minConfidence),
+      /* Today's price, not whatever was last published. */
+      gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR),
     ]
 
     if (key.currentEraOnly) {

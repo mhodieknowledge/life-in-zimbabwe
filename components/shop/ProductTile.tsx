@@ -14,18 +14,15 @@ import { productImage } from '@/lib/taxonomy/product-images'
 export function ProductTile({
   name,
   unit,
-  usd,
-  zwg,
-  usdConverted,
-  zwgConverted,
+  price,
+  range,
 }: {
   name: string
   unit?: string | null
-  usd: number | null
-  zwg: number | null
-  /** Marked so an arithmetic result is never taken for a shelf label. */
-  usdConverted?: boolean
-  zwgConverted?: boolean
+  /** Already formatted: the tile does no arithmetic and no rounding. */
+  price: string | null
+  /** The spread, where the shops disagree about what this costs. */
+  range?: string | null
 }) {
   return (
     <div className="liz-ptile">
@@ -36,12 +33,8 @@ export function ProductTile({
         <span className="liz-ptile__name">{name}</span>
         {unit && <span className="liz-ptile__unit">per {unit}</span>}
         <div className="liz-ptile__prices">
-          <span className="liz-ptile__usd num">
-            {usd == null ? '—' : `${usdConverted ? '≈' : ''}US$${usd.toFixed(2)}`}
-          </span>
-          <span className="liz-ptile__zwg num">
-            {zwg == null ? '' : `${zwgConverted ? '≈' : ''}${zwg.toFixed(2)} ZiG`}
-          </span>
+          <span className="liz-ptile__usd num">{price ?? '—'}</span>
+          {range && <span className="liz-ptile__zwg num">{range}</span>}
         </div>
       </div>
     </div>

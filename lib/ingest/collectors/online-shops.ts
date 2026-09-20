@@ -115,8 +115,16 @@ async function writeShop(
         rawUnit: split.unit,
         rawQuantity: split.quantity,
         canonicalUnit: item.canonicalUnit,
-        quantityIsCanonical: split.unit !== 'each',
-        observedUnit: split.unit === 'each' ? 'count' : split.unit === 'l' ? 'l' : 'kg',
+        /* The quantity is in the till's own unit — 105 grams, 750
+           millilitres — not in the canonical one. Claiming otherwise made
+           the normaliser read 105 g as 105 kg, so a two-dollar packet of
+           crisps came out at two cents a kilo. */
+        quantityIsCanonical: false,
+        /* Millilitres are a volume and grams are a mass. Folding "ml"
+           into the mass branch priced a 750 ml bottle as 750 kilograms,
+           so an eight-dollar wine came out at a cent per kilo. */
+        observedUnit:
+          split.unit === 'each' ? 'count' : split.unit === 'ml' || split.unit === 'l' ? 'l' : 'kg',
         observedAt: p.observedAt,
         sourceId,
         sourceKind: 'retailer',
@@ -294,7 +302,19 @@ export async function collectSpar(log: (s: string) => void): Promise<number> {
   let fetchId: number | null = null
 
   for (const { name } of items) {
-    const q = name.replace(/[^a-zA-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    /* Their search is an AND over every word given, so a full till name —
+       "REXONA DEO ROLL ON M INVISI GERM 50" — matches nothing even where
+       the shop stocks the very same roll-on. Drop the pack size, drop the
+       one and two letter fragments a till line is full of, and ask for the
+       first few words that actually name the thing. */
+    const q = splitTillName(name)
+      .name.replace(/[^a-zA-Z0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter((w) => w.length >= 3)
+      .slice(0, 3)
+      .join(' ')
     if (q.length < 3) continue
 
     const res = await fetchJson<SparPage>('spar', `${SPAR_API}?q=${encodeURIComponent(q)}&pageSize=8`, {

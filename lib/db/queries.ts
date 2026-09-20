@@ -9,6 +9,8 @@ import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { memo, refCategories, refLocations, refRates, refRetailerNames } from './reference'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
+import { aisleFor, type AisleId } from '../taxonomy/aisles'
+import { productKeyFor } from '../taxonomy/product-images'
 
 export type RateSnapshot = {
   basis: string
@@ -251,9 +253,19 @@ function summariseByItem(
   return out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit)
 }
 
+/**
+ * The oldest reading allowed to stand for today's price.
+ *
+ * Mirrors LIVE_PRICE_FLOOR in the pricing engine. It lives here as its own
+ * constant so the SQL views and the engine cannot drift apart, and so a
+ * source that quietly stops refreshing drops out of every price surface at
+ * once rather than one page at a time.
+ */
+export const LIVE_FLOOR = process.env.LIVE_PRICE_FLOOR?.trim() || `${new Date().getUTCFullYear()}-01-01`
+
 /** The current-era, usable-confidence predicate every price view shares. */
 const CURRENT_ERA = and(
-  gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+  gte(schema.priceObservations.observedAt, LIVE_FLOOR),
   isNull(schema.priceObservations.supersededBy),
   ne(schema.priceObservations.currency, 'ZWL'),
   gte(schema.priceObservations.confidence, 0.15),
@@ -660,7 +672,7 @@ export async function storesWithPrices(): Promise<StoreSummary[]> {
       .where(
         and(
           eq(schema.retailers.kind, 'supermarket'),
-          gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+          gte(schema.priceObservations.observedAt, LIVE_FLOOR),
         ),
       )
       .groupBy(schema.retailers.id)
@@ -711,7 +723,7 @@ export async function shelfFor(retailerId: string, limit = 200): Promise<ShelfIt
     .where(
       and(
         eq(schema.priceObservations.retailerId, retailerId),
-        gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+        gte(schema.priceObservations.observedAt, LIVE_FLOOR),
       ),
     )
     .groupBy(schema.items.id, schema.priceObservations.currency)
@@ -772,7 +784,7 @@ export async function shoppableItems(limit = 300): Promise<ShoppableItem[]> {
             'personal-care', 'household-goods',
           ]),
           eq(schema.priceObservations.currency, 'USD'),
-          gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+          gte(schema.priceObservations.observedAt, LIVE_FLOOR),
         ),
       )
       .groupBy(schema.items.id)
@@ -790,5 +802,177 @@ export async function shoppableItems(limit = 300): Promise<ShoppableItem[]> {
         price: Number(r.price),
         currency: r.currency,
       }))
+  })
+}
+
+/* ------------------------------------------------------------------ */
+/* The product explorer                                                */
+/* ------------------------------------------------------------------ */
+
+export type PooledProduct = {
+  id: string
+  name: string
+  categoryId: string
+  unit: string | null
+  /** The middle of every current reading, whoever took it. */
+  median: number
+  low: number
+  high: number
+  currency: string
+  /** How many shops priced it. Never shown; it decides the range only. */
+  sources: number
+}
+
+export type PooledPage = {
+  products: PooledProduct[]
+  total: number
+  page: number
+  pages: number
+}
+
+/**
+ * Every product we hold a current price for, with no shop attached.
+ *
+ * A price here is the middle of what several shops charge, not any one
+ * shop's shelf price. That is both the honest number — no reader cares
+ * what a single branch asked on a Tuesday — and the reason no shop name
+ * appears anywhere in the result.
+ *
+ * The median is taken over the most recent reading per shop, so a shop
+ * that lists a product four times in four sizes cannot outvote the rest.
+ */
+export async function pooledProducts(opts: {
+  aisle?: AisleId | 'all'
+  query?: string
+  page?: number
+  pageSize?: number
+} = {}): Promise<PooledPage> {
+  const pageSize = opts.pageSize ?? 60
+  const page = Math.max(1, opts.page ?? 1)
+  const query = (opts.query ?? '').trim().toLowerCase()
+
+  const key = `pooled:${opts.aisle ?? 'all'}:${query}:${page}:${pageSize}`
+  return memo(key, async () => {
+    const rows = await db
+      .select({
+        id: schema.items.id,
+        name: schema.items.canonicalName,
+        categoryId: schema.items.categoryId,
+        unit: schema.priceObservations.normUnit,
+        currency: schema.priceObservations.currency,
+        retailerId: schema.priceObservations.retailerId,
+        value: sql<number>`max(${schema.priceObservations.normValueMin})`,
+        observedAt: sql<string>`max(${schema.priceObservations.observedAt})`,
+      })
+      .from(schema.priceObservations)
+      .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+      .where(and(eq(schema.priceObservations.currency, 'USD'), CURRENT_ERA))
+      /* One row per shop per product: the shop's own latest reading. */
+      .groupBy(schema.items.id, schema.priceObservations.retailerId)
+      .all()
+
+    const byItem = new Map<string, typeof rows>()
+    for (const r of rows) {
+      if (!(Number(r.value) > 0)) continue
+      const list = byItem.get(r.id)
+      if (list) list.push(r)
+      else byItem.set(r.id, [r])
+    }
+
+    const all: PooledProduct[] = []
+    for (const [id, list] of byItem) {
+      const values = list.map((r) => Number(r.value)).sort((a, b) => a - b)
+      const mid = Math.floor(values.length / 2)
+      /* Median, not mean: one tuckshop reading well below the supermarkets
+         should not drag the number everybody sees. */
+      const median = values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
+      const first = list[0]
+      all.push({
+        id,
+        name: first.name,
+        categoryId: first.categoryId,
+        unit: first.unit,
+        median,
+        low: values[0],
+        high: values[values.length - 1],
+        currency: 'USD',
+        sources: values.length,
+      })
+    }
+
+    const filtered = all
+      /* A till line that lost its name to the pack-size split leaves a
+         stub like "-" behind. It is not a product. */
+      .filter((p) => (p.name.match(/[a-z]/gi)?.length ?? 0) >= 3)
+      .filter((p) => (opts.aisle && opts.aisle !== 'all' ? aisleFor(p.name) === opts.aisle : true))
+      .filter((p) => (query ? p.name.toLowerCase().includes(query) : true))
+      /* Alphabetical order opens a cost-of-living shelf on party
+         balloons and cut roses, because their names begin with digits.
+         Things we recognise as food, cleaning or toiletries — the things
+         a household budget is made of — come first, and the rest of the
+         shop's inventory follows behind them. */
+      .sort((a, b) => {
+        const ra = productKeyFor(a.name) === 'groceries' ? 1 : 0
+        const rb = productKeyFor(b.name) === 'groceries' ? 1 : 0
+        return ra - rb || a.name.localeCompare(b.name)
+      })
+
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+    const current = Math.min(page, pages)
+    return {
+      products: filtered.slice((current - 1) * pageSize, current * pageSize),
+      total: filtered.length,
+      page: current,
+      pages,
+    }
+  })
+}
+
+/** How many products sit in each aisle, for the tab counts. */
+export async function aisleCounts(): Promise<Record<string, number>> {
+  return memo('aisle-counts', async () => {
+    const { products } = await pooledProducts({ pageSize: 100000 })
+    const out: Record<string, number> = {}
+    for (const p of products) {
+      const a = aisleFor(p.name)
+      out[a] = (out[a] ?? 0) + 1
+    }
+    return out
+  })
+}
+
+/**
+ * What a kind of thing costs, whoever makes it.
+ *
+ * The curated baskets were written against particular item slugs from the
+ * aggregator's grocery table. That table has stopped moving, so those
+ * slugs price nothing today even though the shops are full of washing
+ * powder. Asking for the kind of product rather than one row survives a
+ * source going quiet: the question is "what does washing powder cost",
+ * and any brand of it answers.
+ *
+ * Returns the median across every currently-priced product of that kind,
+ * in the unit asked for, or null when nothing of the kind is priced.
+ */
+export async function genericPrice(
+  key: string,
+  unit: 'kg' | 'l' | 'count',
+): Promise<{ median: number; low: number; high: number; currency: string } | null> {
+  return memo(`generic:${key}:${unit}`, async () => {
+    const { products } = await pooledProducts({ pageSize: 100000 })
+    const values = products
+      .filter((p) => p.unit === unit && productKeyFor(p.name) === key)
+      .map((p) => p.median)
+      .filter((v) => v > 0)
+      .sort((a, b) => a - b)
+
+    if (!values.length) return null
+    const mid = Math.floor(values.length / 2)
+    return {
+      median: values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2,
+      low: values[0],
+      high: values[values.length - 1],
+      currency: 'USD',
+    }
   })
 }
