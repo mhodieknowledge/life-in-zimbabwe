@@ -2729,3 +2729,77 @@ table { border-collapse: collapse; width: 100%; }
   .liz-band__title { font-size: 28px; }
   .liz-band__figure { font-size: 42px; }
 }
+
+/* ==========================================================================
+   Appliance usage picker
+   ========================================================================== */
+.liz-ugroup {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 0 0 8px;
+}
+.liz-ugroup__hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.liz-grid-usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.liz-urow {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 14px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+/* Something switched on should look switched on. */
+.liz-urow.is-on { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.liz-urow__name { font-size: 14.5px; font-weight: 620; }
+
+.liz-usel {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 17px) 19px, calc(100% - 12px) 19px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.liz-usel:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Where the money goes ------------------------------------------------ */
+.liz-uline { padding: 13px 15px; }
+.liz-uline + .liz-uline { border-top: 1px solid var(--border); }
+.liz-uline__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.liz-uline__name { font-size: 14.5px; font-weight: 620; }
+.liz-uline__cost { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.liz-uline__bar {
+  display: block;
+  height: 6px;
+  margin: 8px 0 6px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.liz-uline__bar span { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.liz-uline__sub { font-size: 12px; color: var(--text-3); }

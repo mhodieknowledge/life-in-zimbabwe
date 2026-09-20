@@ -15,14 +15,20 @@ import { computeConfidence, validate, dedupeHash, outlierScores, type QualityFla
 import { resolveItem } from './ingest/items'
 import { writeObservation } from './ingest/write'
 import { tryConvert } from './currency'
+import { aisleFor, AISLE_MAP } from './taxonomy/aisles'
+import { splitTillName } from './ingest/collectors/online-shops'
 
 export const contributionSchema = z.object({
   itemName: z.string().min(2).max(120),
-  categoryId: z.string().min(1),
+  /* Worked out from the name where the sender did not say. Asking a
+     shopper to pick a COICOP-ish category and a canonical unit before
+     they can tell us what bread cost is the platform handing its own
+     filing back to the public. */
+  categoryId: z.string().min(1).optional(),
   value: z.coerce.number().positive().max(1_000_000),
   currency: z.enum(['USD', 'ZWG']),
-  unit: z.string().min(1).max(24),
-  quantity: z.coerce.number().positive().max(10_000).default(1),
+  unit: z.string().min(1).max(24).optional(),
+  quantity: z.coerce.number().positive().max(10_000).optional(),
   locationId: z.string().min(1),
   retailerName: z.string().max(80).optional(),
   observedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -65,7 +71,16 @@ export async function submitContribution(
     return { ok: false, error: 'We only accept prices observed within the last year.' }
   }
 
-  const category = await db.select().from(schema.categories).where(eq(schema.categories.id, input.categoryId)).get()
+  /* Read the shelf and the pack size off the name, exactly as the shop
+     collectors do, so "Mealie meal 10kg" files itself under staples at
+     ten kilos without anybody being asked. Anything the sender did say
+     wins over what we worked out. */
+  const read = splitTillName(input.itemName)
+  const categoryId = input.categoryId ?? AISLE_MAP.get(aisleFor(input.itemName))?.categoryId ?? 'food-staples'
+  const unit = input.unit ?? read.unit
+  const quantity = input.quantity ?? read.quantity
+
+  const category = await db.select().from(schema.categories).where(eq(schema.categories.id, categoryId)).get()
   if (!category) return { ok: false, error: 'Unknown category.' }
 
   const location = await db.select().from(schema.locations).where(eq(schema.locations.id, input.locationId)).get()
@@ -74,16 +89,16 @@ export async function submitContribution(
   // Validate exactly as a collected observation would be validated.
   const usdEquivalent =
     input.currency === 'USD'
-      ? input.value / input.quantity
-      : (await tryConvert(input.value / input.quantity, 'ZWG', 'USD', 'official', input.observedAt))?.value ?? null
+      ? input.value / quantity
+      : (await tryConvert(input.value / quantity, 'ZWG', 'USD', 'official', input.observedAt))?.value ?? null
 
   const flags: QualityFlag[] = validate({
     valueMin: input.value,
     valueMax: input.value,
     currency: input.currency,
-    normValueMin: input.value / input.quantity,
-    normValueMax: input.value / input.quantity,
-    normUnit: input.unit,
+    normValueMin: input.value / quantity,
+    normValueMax: input.value / quantity,
+    normUnit: unit,
     observedAt: input.observedAt,
     usdEquivalentMin: usdEquivalent,
     domain: category.domain,
@@ -93,7 +108,7 @@ export async function submitContribution(
     return { ok: false, error: 'That currency did not exist on that date.', flags }
   }
 
-  const item = await resolveItem(input.itemName, input.categoryId, input.unit)
+  const item = await resolveItem(input.itemName, categoryId, unit)
 
   // Exact duplicate: same item, place, day and value.
   const hash = dedupeHash({
@@ -125,7 +140,7 @@ export async function submitContribution(
     .filter((c) => c.currency === input.currency)
 
   if (recent.length >= 2) {
-    const values = [...recent.map((c) => c.value / (c.quantity || 1)), input.value / input.quantity]
+    const values = [...recent.map((c) => c.value / (c.quantity || 1)), input.value / quantity]
     const scores = outlierScores(values)
     const own = scores[scores.length - 1]
     if (Math.abs(own) > 3.5) {
@@ -173,13 +188,13 @@ export async function submitContribution(
       userId: meta.userId ?? null,
       itemId: item.id,
       itemNameRaw: sanitise(input.itemName),
-      categoryId: input.categoryId,
+      categoryId,
       locationId: input.locationId,
       retailerNameRaw: sanitise(input.retailerName),
       value: input.value,
       currency: input.currency,
-      unit: input.unit,
-      quantity: input.quantity,
+      unit,
+      quantity,
       observedAt: input.observedAt,
       note: sanitise(input.note),
       evidenceUrl: input.evidenceUrl || null,

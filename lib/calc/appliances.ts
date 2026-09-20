@@ -150,3 +150,75 @@ export function parseApplianceList(raw: string | undefined): ApplianceId[] | nul
   const valid = ids.filter((id): id is ApplianceId => APPLIANCE_MAP.has(id as ApplianceId))
   return valid
 }
+
+/* ------------------------------------------------------------------ */
+/* When things are switched on, in the words people use                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Nobody knows their kilowatt-hours. Everybody knows the geyser goes on
+ * before a bath and the lights come on at eight.
+ *
+ * Asking for units bought made the reader do the platform's job: work out
+ * their own consumption, then come back with a number. So usage is asked
+ * for the way it happens — a time of day, or a habit — and the arithmetic
+ * stays on this side.
+ *
+ * Hours are per day. A pattern that is really weekly is divided down to a
+ * daily average, because the bill is monthly and the reader does not need
+ * to know that is how it was done.
+ */
+export type UsagePatternId =
+  | 'off' | 'all-day' | 'overnight' | 'evening' | 'morning-evening'
+  | 'few-hours' | 'about-an-hour' | 'half-hour' | 'few-times-week' | 'weekly'
+
+export type UsagePattern = { id: UsagePatternId; label: string; hoursPerDay: number }
+
+export const USAGE_PATTERNS: UsagePattern[] = [
+  { id: 'off', label: 'Not used', hoursPerDay: 0 },
+  { id: 'all-day', label: 'All day and night', hoursPerDay: 24 },
+  { id: 'overnight', label: 'Overnight, 8pm to 5am', hoursPerDay: 9 },
+  { id: 'evening', label: 'Evenings, 6pm to 10pm', hoursPerDay: 4 },
+  { id: 'morning-evening', label: 'Morning and evening', hoursPerDay: 6 },
+  { id: 'few-hours', label: 'A few hours a day', hoursPerDay: 3 },
+  { id: 'about-an-hour', label: 'About an hour a day', hoursPerDay: 1 },
+  { id: 'half-hour', label: 'About half an hour a day', hoursPerDay: 0.5 },
+  { id: 'few-times-week', label: 'A few times a week', hoursPerDay: 0.3 },
+  { id: 'weekly', label: 'Once a week', hoursPerDay: 0.15 },
+]
+
+export const USAGE_PATTERN_MAP = new Map(USAGE_PATTERNS.map((p) => [p.id, p]))
+
+/**
+ * Where each appliance's picker should start.
+ *
+ * A fridge is never off, and a geyser is the single biggest thing on a
+ * Zimbabwean bill — so it starts at a modest two hours rather than a
+ * flattering half hour, and the reader turns it up if that is their life.
+ */
+export const DEFAULT_PATTERN: Record<ApplianceId, UsagePatternId> = {
+  fridge: 'all-day',
+  lights: 'overnight',
+  tv: 'evening',
+  router: 'all-day',
+  kettle: 'half-hour',
+  stove: 'about-an-hour',
+  microwave: 'half-hour',
+  iron: 'few-times-week',
+  washing: 'few-times-week',
+  geyser: 'few-hours',
+  fan: 'evening',
+  aircon: 'evening',
+  pump: 'half-hour',
+}
+
+/** Which patterns make sense for this appliance, most likely first. */
+export function patternsFor(id: ApplianceId): UsagePattern[] {
+  const always = ['fridge', 'router']
+  /* A fridge is not switched on for an hour in the evening. Offering that
+     choice invites a nonsense bill. */
+  if (always.includes(id)) {
+    return USAGE_PATTERNS.filter((p) => p.id === 'all-day' || p.id === 'off')
+  }
+  return USAGE_PATTERNS
+}

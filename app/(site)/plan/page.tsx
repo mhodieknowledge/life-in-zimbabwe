@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { computeBudget, LIFESTYLES, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
 import { suburbsOf, suggestHome } from '@/lib/calc/housing'
 import { PROPERTY_TYPES } from '@/data/housing'
-import { APPLIANCES, type ApplianceId } from '@/lib/calc/appliances'
+import { APPLIANCES, DEFAULT_PATTERN, USAGE_PATTERN_MAP, patternsFor, type ApplianceId } from '@/lib/calc/appliances'
 import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
 import { NETWORKS, bundlesForNetwork, hasOwnPrices, type Network } from '@/lib/calc/mobile'
 import { locations, shoppableItems } from '@/lib/db/queries'
@@ -517,28 +517,50 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       { key: 'kitchen', label: 'Kitchen and laundry' },
       { key: 'comfort', label: 'Heating and cooling' },
     ]
-    const chosen = profile.appliances ?? []
+    /* A cold start used to show every appliance switched off, so the
+       reader had to build their own house before the step would price
+       anything. It opens on a plausible home instead, and they correct
+       it — which is the whole difference between a tool and a form. */
+    const untouched = profile.appliances == null && profile.applianceHours == null
+    const chosen = untouched ? TYPICAL_APPLIANCES : (profile.appliances ?? [])
 
     return frame(
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-          Tick what you actually run. Your electricity bill is worked out from this, so an empty
-          list means an empty bill.
+          Set each one to when it is actually on in your home — the lights at eight, the geyser
+          before a bath. Your bill is worked out from this, so anything left off costs nothing.
         </p>
 
         {groups.map((g) => (
-          <Field key={g.key} label={g.label} group>
-            <CheckCards
-              name="appliances"
-              values={chosen}
-              columns={2}
-              options={APPLIANCES.filter((a) => a.group === g.key).map((a) => ({
-                value: a.id,
-                label: a.label,
-                sub: a.usageNote,
-              }))}
-            />
-          </Field>
+          <div key={g.key}>
+            <h3 className="liz-ugroup">{g.label}</h3>
+            <div className="liz-grid-usage">
+              {APPLIANCES.filter((a) => a.group === g.key).map((a) => {
+                const set = profile.applianceHours?.[a.id]
+                const current =
+                  set != null
+                    ? set
+                    : chosen.includes(a.id)
+                      ? (USAGE_PATTERN_MAP.get(DEFAULT_PATTERN[a.id])?.hoursPerDay ?? 0)
+                      : 0
+                return (
+                  <div key={a.id} className={`liz-urow${current > 0 ? ' is-on' : ''}`}>
+                    <label className="liz-urow__name" htmlFor={`ah_${a.id}`}>{a.label}</label>
+                    <select
+                      id={`ah_${a.id}`}
+                      name="applianceHours"
+                      defaultValue={`${a.id}:${current}`}
+                      className="liz-usel"
+                    >
+                      {patternsFor(a.id).map((pt) => (
+                        <option key={pt.id} value={`${a.id}:${pt.hoursPerDay}`}>{pt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         ))}
       </div>,
       { skip: hrefFor('power', { appliances: TYPICAL_APPLIANCES.join(',') }) },

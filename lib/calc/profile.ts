@@ -71,7 +71,13 @@ export function encodeNumberMap(map: Record<string, number> | undefined): string
 }
 
 /** Fields that legitimately arrive several times from one form. */
-const MULTI_FIELDS = new Set(['appliances', 'basketExclude', 'basketInclude', 'mobilePeople'])
+const MULTI_FIELDS = new Set([
+  'appliances', 'basketExclude', 'basketInclude', 'mobilePeople',
+  /* The power step renders one "when is it on" picker per appliance, each
+     submitting "id:hours". Taking the first would keep the fridge and
+     silently drop the rest of the house. */
+  'applianceHours',
+])
 
 export function parseProfile(params: Record<string, string | string[] | undefined>): HouseholdProfile {
   const flat: Record<string, string> = {}
@@ -107,7 +113,17 @@ export function parseProfile(params: Record<string, string | string[] | undefine
   const mobilePeople = indexed.length ? parseMobilePeople(encodeMobilePeople(indexed)) : parseMobilePeople(flat.mobilePeople)
   if (mobilePeople) decoded.mobilePeople = mobilePeople
   const hours = parseNumberMap(flat.applianceHours)
-  if (hours) decoded.applianceHours = hours
+  if (hours) {
+    decoded.applianceHours = hours
+    /* Saying when something is on is also saying that it is on. Without
+       this, a home described entirely through the usage pickers would
+       arrive with hours for everything and an empty appliance list, and
+       be priced at nothing. */
+    if (!appliances) {
+      const on = Object.entries(hours).filter(([, v]) => v > 0).map(([k]) => k)
+      if (on.length) decoded.appliances = on
+    }
+  }
   const qty = parseNumberMap(flat.basketQty)
   if (qty) decoded.basketQty = qty
   /* The basket step renders one quantity box per added item, named

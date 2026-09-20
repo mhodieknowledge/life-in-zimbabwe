@@ -10,6 +10,24 @@ import { KeyValue, StatusChip, Trend } from '@/components/data'
 import { DeltaBars } from '@/components/charts'
 import { Field, FieldGrid, TextInput, Select, SegmentedField } from '@/components/form'
 
+/**
+ * Electricity changes in the language of a household.
+ *
+ * The figures are monthly kilowatt-hours from the same appliance model the
+ * calculator uses, so "we put in a geyser" costs what a geyser costs
+ * rather than whatever number the reader guessed at.
+ */
+const ELECTRICITY_CHANGES: { label: string; kwh: number }[] = [
+  { label: 'No change', kwh: 0 },
+  { label: 'We put in a geyser', kwh: 180 },
+  { label: 'We heat water on the stove instead', kwh: -150 },
+  { label: 'We got an air conditioner', kwh: 180 },
+  { label: 'We cook on gas now, not electricity', kwh: -90 },
+  { label: 'We added a deep freezer', kwh: 55 },
+  { label: 'A bit more than now', kwh: 40 },
+  { label: 'A bit less than now', kwh: -40 },
+]
+
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
@@ -236,8 +254,14 @@ export default async function SimulatePage({ searchParams }: { searchParams: Pro
               <Field label="Fuel price changes by">
                 <TextInput type="number" name="fuelPriceChangePct" step="any" defaultValue={delta.fuelPriceChangePct ?? ''} placeholder="0" suffix="%" />
               </Field>
-              <Field label="Electricity use changes by">
-                <TextInput type="number" name="electricityKwhChange" step="any" defaultValue={delta.electricityKwhChange ?? ''} placeholder="0" suffix="kWh" />
+              {/* Nobody thinks in kilowatt-hours. They think "we put in a
+                  geyser" or "we stopped using the stove". */}
+              <Field label="Electricity use changes" span>
+                <Select
+                  name="electricityKwhChange"
+                  defaultValue={String(delta.electricityKwhChange ?? 0)}
+                  options={ELECTRICITY_CHANGES.map((c) => ({ value: String(c.kwh), label: c.label }))}
+                />
               </Field>
               <Field label="Income changes by">
                 <TextInput type="number" name="incomeChangePct" step="any" defaultValue={delta.incomeChangePct ?? ''} placeholder="0" suffix="%" />

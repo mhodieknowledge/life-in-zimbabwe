@@ -87,6 +87,12 @@ export type BudgetProfile = {
   bedrooms?: number
   housingMonthly?: number
   appliances?: ApplianceId[]
+  /**
+   * Hours a day each appliance is actually on, where the reader has said.
+   * A geyser on for six hours and one on for one are not the same bill,
+   * and the appliance list alone cannot tell them apart.
+   */
+  applianceHours?: Partial<Record<ApplianceId, number>>
   transportMode?: TransportMode
   tripDistance?: TripDistance
   tripFrequency?: TripFrequency
@@ -322,7 +328,7 @@ async function electricityCategory(p: BudgetProfile): Promise<BudgetCategory> {
     ...defaultAppliances(p.adults, p.children),
     ...PRESETS[p.lifestyle].appliances,
   ]
-  const usage = applianceKwh(appliances, p.adults, p.children)
+  const usage = applianceKwh(appliances, p.adults, p.children, p.applianceHours ?? {})
   const r = await computeElectricity(usage.kwhPerMonth)
   if (r.confidence === 0) return empty('electricity', 'No electricity tariff is held.')
 

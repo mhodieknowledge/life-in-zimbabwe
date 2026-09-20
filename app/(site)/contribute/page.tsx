@@ -25,7 +25,12 @@ async function submit(formData: FormData) {
   const limit = rateLimit(`contribute:${fingerprint}`, 30, 3_600_000, 5000)
   if (!limit.allowed) redirect('/contribute?error=' + encodeURIComponent('Too many submissions. Please try again later.'))
 
-  const raw = Object.fromEntries(formData.entries())
+  /* An untouched "work it out from the name" select submits an empty
+     string, which is not the same as not answering. Dropping the blanks
+     lets the optional fields stay optional. */
+  const raw = Object.fromEntries(
+    [...formData.entries()].filter(([, v]) => !(typeof v === 'string' && v.trim() === '')),
+  )
   const parsed = contributionSchema.safeParse(raw)
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
@@ -112,37 +117,57 @@ export default async function ContributePage({
           <form action={submit}>
             <p className="t-label" style={{ marginBottom: 16 }}>What you bought</p>
             <FieldGrid>
-              <Field label="Item" hint="Plain name — “Bread, Lobels 700g”, “Rent, 2-bed flat”." span>
+              <Field
+                label="What was it?"
+                hint="Write it the way it is on the shelf — “Mealie meal 10kg”, “Bread Lobels”, “Rent, 2-bed flat”. We work out the rest."
+                span
+              >
                 <TextInput name="itemName" required placeholder="Mealie meal 10kg" />
               </Field>
-              <Field label="Category" span>
-                <Select
-                  name="categoryId"
-                  defaultValue="food"
-                  options={cats.filter((c) => !c.parentId).map((c) => ({ value: c.id, label: c.name }))}
-                />
-              </Field>
-              <Field label="Price paid">
+              <Field label="What did you pay?">
                 <TextInput type="number" name="value" required min={0.01} step="any" placeholder="0.00" inputMode="decimal" />
               </Field>
-              <Field label="Currency" group>
+              <Field label="In which money?" group>
                 <SegmentedField
                   name="currency"
                   value="USD"
                   options={[{ value: 'USD', label: 'USD' }, { value: 'ZWG', label: 'ZiG' }]}
                 />
               </Field>
-              <Field label="Quantity" hint="10 for a 10 kg bag.">
-                <TextInput type="number" name="quantity" min={0.001} step="any" defaultValue={1} inputMode="decimal" />
-              </Field>
-              <Field label="Unit">
-                <Select
-                  name="unit"
-                  defaultValue="kg"
-                  options={['kg', 'l', 'each', 'month', 'kwh', 'gb', 'head', 'bundle', 'crate', 'pocket'].map((u) => ({ value: u, label: u }))}
-                />
-              </Field>
             </FieldGrid>
+
+            {/* The shelf, the pack size and the unit are read off the name,
+                the same way the shop collectors read a till line. They are
+                here only for the rare case where that reading is wrong. */}
+            <div style={{ marginTop: 16 }}>
+              <Disclosure label="We got something wrong?" icon="tune" tone="quiet">
+                <FieldGrid>
+                  <Field label="Put it under" span>
+                    <Select
+                      name="categoryId"
+                      defaultValue=""
+                      options={[
+                        { value: '', label: 'Work it out from the name' },
+                        ...cats.filter((c) => !c.parentId).map((c) => ({ value: c.id, label: c.name })),
+                      ]}
+                    />
+                  </Field>
+                  <Field label="Pack size" hint="10 for a 10 kg bag.">
+                    <TextInput type="number" name="quantity" min={0.001} step="any" placeholder="from the name" inputMode="decimal" />
+                  </Field>
+                  <Field label="Sold by">
+                    <Select
+                      name="unit"
+                      defaultValue=""
+                      options={[
+                        { value: '', label: 'From the name' },
+                        ...['kg', 'l', 'each', 'month', 'kwh', 'gb', 'head', 'bundle', 'crate', 'pocket'].map((u) => ({ value: u, label: u })),
+                      ]}
+                    />
+                  </Field>
+                </FieldGrid>
+              </Disclosure>
+            </div>
 
             <p className="t-label" style={{ margin: '28px 0 16px' }}>Where and when</p>
             <FieldGrid>
