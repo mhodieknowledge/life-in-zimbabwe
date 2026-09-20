@@ -1,0 +1,450 @@
+# Life in Zim — every feature, and how it works
+
+A reference. One entry per feature: what it does, what it takes in, what it
+does with it, what comes out. Written so someone can look up a single thing
+without reading the rest.
+
+For a reader's-eye account of using the platform, see `WALKTHROUGH.md`.
+For the rule that governs all of it: **no figure is ever invented.** Every
+number traces to a named source on a known date, and where nothing is held
+the feature says so rather than estimating.
+
+---
+
+# 1. Public pages
+
+| Path | Feature |
+|---|---|
+| `/` | Home |
+| `/plan` | Life in Zimbabwe Simulator |
+| `/build` | Build your cost of living |
+| `/simulate` | Simulate a change |
+| `/calculators` | Calculator index |
+| `/calculators/electricity` | ZESA bill calculator |
+| `/calculators/fuel` | Fuel and trip cost |
+| `/products` | Products & prices (the shelf) |
+| `/cost-of-living` | Explore prices by category |
+| `/cost-of-living/[slug]` | One category (incl. the transport split) |
+| `/cities` · `/cities/[slug]` | Cities and provinces |
+| `/compare` | Which city is cheaper |
+| `/trends` | Price history |
+| `/data` | Official statistics |
+| `/data/currency` | Exchange rates |
+| `/ask` | Grounded assistant (chat) |
+| `/contribute` | Report a price you paid |
+| `/about` · `/credits` | What this is · photo credits |
+| `/stores` | Permanent redirect to `/products` |
+
+---
+
+## 1.1 Home (`/`)
+
+Nine sections in a fixed order: hero → household situation cards → the
+month's shopping → budget drivers → what's changing → into the Simulator →
+Ask prompts → a typical ZESA bill → contribute.
+
+**The month's shopping** is the only figure on the page. It is
+`foodBasketCost + essentialsCost` for two adults and two children, priced
+from current shop data, and it prints how many basket items were actually
+priced (e.g. "15 of 19").
+
+**No cost-of-living-by-city figure appears here.** It was removed: rent is
+~63% of any such total and all 306 rent rows are editorial estimates with
+zero observations. City comparison lives on `/compare`, which has room to
+state what the number rests on.
+
+**What's changing** filters `priceMovers()` to ≥1% moves on items the
+product classifier recognises as household goods, so novelty items do not
+appear as news.
+
+---
+
+## 1.2 Simulator (`/plan`)
+
+One question per screen, state carried in the query string. Steps: `area`,
+`who`, `food`, `power`, `travel`, `phone`, `bundle`, then the result.
+
+Each step writes its answer to the URL, so any state is linkable and the
+back button works. Nothing is assumed for a step the user has not passed
+through.
+
+## 1.3 Build (`/build`)
+
+The same engine in a single adaptive flow, four steps. Asks only what a
+person knows from memory; never asks for kWh, data spend, or a transport
+budget.
+
+## 1.4 Simulate a change (`/simulate`)
+
+Takes a baseline household plus a delta (add a geyser, rent up $50, income
+change) and reports which categories move and by how much. Backed by
+`lib/calc/scenario.ts` and exposed to the assistant as `simulate_change`.
+
+---
+
+## 1.5 ZESA bill calculator (`/calculators/electricity`)
+
+**Input.** A grid of 13 appliances in three groups. Tick what you own. Each
+ticked appliance gets an **Adjust** button opening a dialog (a bottom sheet
+on phones) containing:
+
+- Suggestion cards with clock labels ("Mornings only", "All night", "8pm–6am").
+- For continuous appliances (`usageStyle: 'clock'` — fridge, lights, TV,
+  router, fan, aircon, geyser): **From** and **To** selects on a 24-hour
+  clock.
+- For burst appliances (`'spells'` — kettle, stove, microwave, iron, washing
+  machine, pump): a **total for the day** instead, because a kettle has no
+  meaningful start and end.
+
+**Processing.** `windowHours()` converts From/To to hours, crossing midnight
+correctly (20→6 is 10, never −14). `applianceKwh()` computes
+`watts ÷ 1000 × hours × duty × days`, where `duty` is the fraction of time
+the appliance actually draws power (a fridge compressor ≈ 0.3).
+`computeElectricity()` prices the kWh through ZESA's published stepped
+tariff and adds the 6% REA levy. `tryConvert()` gives the ZiG equivalent at
+the official rate.
+
+**Household scaling.** `peopleFactor()` = √(adults + 0.6 × children), applied
+**only to appliances whose hours the user has not stated**. A stated figure
+is never scaled. (This was a real defect: a stated 2-hour geyser was billed
+as 4 in a four-person home, turning a US$61.74 bill into US$141.06.)
+
+**Output.** Nothing is computed until **Simulate**. Then: the monthly bill in
+USD and ZiG, total units, average cost per unit, and the biggest single user.
+A further tap shows per-appliance detail with two distinct measures:
+
+- **Share** — that appliance's portion of total units. These sum to 100%.
+- **Saving if switched off** — the bill with it minus the bill without it.
+  These do **not** sum, because the tariff is stepped and every appliance can
+  claim to be the one pushing you into the dearest band.
+
+Works without JavaScript: the tiles and checkboxes submit as a GET form; only
+the Adjust dialog needs JS.
+
+## 1.6 Fuel and trip cost (`/calculators/fuel`)
+
+Distance × consumption × current ZERA pump price, by vehicle category.
+Exposed to the assistant as `compute_fuel_cost`.
+
+---
+
+## 1.7 Products & prices (`/products`)
+
+**One shelf, not a rack of shops.** `pooledProducts()` takes the most recent
+observation per retailer for each product and reports the median, with the
+spread shown where retailers disagree. No retailer is named against a price.
+
+Search, aisle filter and pagination are query-string state, so the page works
+without JavaScript and any view is linkable. `aisleCounts()` drives the tab
+counts.
+
+## 1.8 Explore prices (`/cost-of-living`, `/cost-of-living/[slug]`)
+
+Categories with facets, search and pagination (40 rows/page — government fees
+alone runs to several hundred).
+
+**Transport is split into two sides** via `?side=`:
+
+- `no-car` — intercity bus fares (30 routes), ZUPCO fares by distance band.
+- `car` — diesel and petrol, ZINARA tolls by vehicle class and road,
+  licensing and inspection fees.
+
+`transportSideFor(name)` decides which side an item belongs to. **Tolls are
+tested first**, because a toll schedule names the vehicle it applies to — and
+matching fare words first put ZINARA's bus toll under public transport, where
+"Buses US$8.00" read as the price of a ticket.
+
+## 1.9 Trends (`/trends`)
+
+Monthly median series per item. ZWL-era and ZiG-era values are never plotted
+on one continuous axis; `seriesEra()` tags each point and the chart breaks
+across the April 2024 redenomination.
+
+## 1.10 Cities, Compare (`/cities`, `/compare`)
+
+`rankCitiesByCost()` runs the full budget engine per city for a fixed
+reference household (2 adults, 2 children, `essential` tier) and ranks
+cheapest first. Cities where rent cannot be priced are listed as unpriced
+rather than silently dropped — ranking on a rentless total would put the
+cities we know least about at the top.
+
+## 1.11 Exchange rates (`/data/currency`)
+
+Eight rate bases: `official`, `official_bid`, `official_ask`,
+`interbank_max`, `informal_low`, `informal_high`, `cash`, `retailer`.
+Retailer till rates are shown per retailer. `rateSpread()` reports the
+official-to-cash gap, which is the difference between what a ZiG salary is
+worth on paper and what it buys.
+
+## 1.12 Official statistics (`/data`)
+
+ZIMSTAT inflation (three series: ZiG, USD, weighted), provincial price
+indices, poverty lines (FPL and TCPL). Stored in `official_statistics`,
+never in the price observations table, and never mixed with collected prices.
+
+## 1.13 Contribute (`/contribute`)
+
+A form writing to `contributions`, held separately from scraped observations
+and never presented as official. Exists because rent and some staples cannot
+be collected automatically.
+
+---
+
+# 2. The calculation engine
+
+`lib/calc/` — every figure on the site and every figure the assistant quotes
+comes through here, so the two cannot disagree.
+
+| Module | Responsibility |
+|---|---|
+| `prices.ts` | `getPrice()`, `getSeries()`, the live-price floor, unit normalisation |
+| `basket.ts` | The food basket (`foodBasketCost`) |
+| `essentials.ts` | Soap, washing powder, toothpaste |
+| `basket-pick.ts` | Cost of a user-chosen item list |
+| `household.ts` | Household affordability, `FOOD_BASKET` definition |
+| `budget.ts` | The full monthly budget by category, lifestyle presets |
+| `electricity.ts` | Stepped-tariff pricing, `adviseElectricity()` |
+| `appliances.ts` | Appliance model, clock windows, usage suggestions |
+| `vehicle.ts` | Fuel consumption and trip cost |
+| `mobile.ts` | Bundle selection by network and usage |
+| `housing.ts` | Rent estimation, `resolveCity()`, suburb lists |
+| `transport.ts` | Fare and commute modelling |
+| `cities.ts` | Per-city ranking |
+| `scenario.ts` | "Change one thing" deltas |
+| `affordability.ts` | Poverty lines, expense pressure |
+| `range.ts` | Ranges and confidence grading |
+| `levers.ts` | The biggest available savings for a household |
+| `profile.ts` | Household archetypes |
+
+**The live-price floor.** Only observations from the current year count
+toward a current price. Older readings are kept — they are real records and
+drive `/trends` — but never answer "what does this cost today". A category
+with nothing current shows *"No current prices"* rather than a five-year-old
+figure.
+
+**Pooling.** `genericPrice(key, unit)` answers "what does bread cost" by
+pooling every product the classifier maps to `bread` and returning the
+median, with the **middle half** as the range. Extremes are returned
+separately as `cheapest`/`dearest` — quoting min/max as a range would say
+bread costs between US$0.16 and US$30, which is true and useless.
+
+**Fallback order for a basket line.** Specific branded slug → pooled shelf
+price **in the same unit** → reported as missing. Same unit only: a
+per-packet price multiplied by a quantity in kilograms is not a cheaper
+basket, it is a wrong one.
+
+**Lifestyle presets** (`budget.ts`): `essential` (0.8× food, no extra
+appliances, 1GB, $15/adult discretionary), `balanced` (1.0×, geyser, 5GB,
+$30), `premium` (1.35×, geyser + aircon, 10GB, $60, car).
+
+---
+
+# 3. The assistant (`/ask`, `POST /api/ask`)
+
+## 3.1 The guarantee
+
+The model has no knowledge of Zimbabwean prices and may not recall, estimate
+or infer one. It can only call tools, and then **every numeral in its answer
+is checked against what those tools returned** (`lib/ai/grounding.ts`). An
+ungrounded figure means the answer is rejected and regenerated under a
+stricter prompt; failing twice, the deterministic engine answers.
+
+The validator ignores dates written any way a person writes them ("20
+September 2026", "Sept 20 2026", ISO), because the prompt *requires* every
+figure to be dated and it was rejecting correct answers for obeying that.
+
+## 3.2 Tools
+
+| Tool | Returns |
+|---|---|
+| `search_items` | Catalogue matches, each flagged whether it has a current price |
+| `get_price` | Median/min/max for one item, with sources and confidence |
+| `get_shop_price` | Pooled shelf price for an everyday grocery |
+| `get_price_history` | Monthly series |
+| `get_exchange_rates` | All bases plus the official-to-cash spread |
+| `convert_currency` | Conversion on a named basis |
+| `get_housing_estimate` | Rent range; resolves a city by name |
+| `list_suburbs` | Suburbs held for a city |
+| `compute_electricity` | Bill for a given usage |
+| `get_tariff` | The tariff structure, band by band |
+| `compute_fuel_cost` | Trip or monthly fuel cost |
+| `compute_household_cost` | Full household total and affordability |
+| `simulate_change` | Effect of one change |
+| `get_official_statistics` | Inflation, poverty lines |
+| `search_web` | Live web results — **not our data** (see below) |
+| `get_data_coverage` | What is held, and the gaps — computed, not asserted |
+
+## 3.3 Web search
+
+`lib/ai/search.ts`. **Brave** where `BRAVE_API_KEY` is set (country `zw`,
+freshness `py`); DuckDuckGo HTML as an opportunistic fallback — it is not a
+foundation, having answered about a dozen queries from one host before
+serving a bot challenge to everything.
+
+Results are returned **outside** the wrapper used for our own measured
+figures, each carrying its URL, with an explicit instruction that any figure
+must be attributed to the page and date and never folded into a Life in Zim
+total. Direct scraping of Brave's web UI was tested and returns HTTP 429 on
+the first request.
+
+## 3.4 Providers
+
+`availableProviders()` tries in `AI_PROVIDER_ORDER` (default
+`grey,anthropic,openai`).
+
+**Grey** needs no key and rotates ~19 models, led by `gemini-3.8-flash`.
+It is OpenAI-shaped but has **no tool calling**, so tools are described in
+the prompt and the model replies with one JSON object (`{"tool":…}` or
+`{"answer":…}`) which `parseProtocol()` converts back into the standard
+shape. Everything above the provider is unaware.
+
+Rotation treats **HTTP error, timeout, and `200 OK` with empty content** all
+as failure — the last is the most common way these models fail.
+
+**Timing.** A first call carrying the full prompt and tool list takes 5–15
+seconds; a grounded answer needs at least two. Budgets: 18s per model, 25s
+per rotation, 4 tool rounds — all overridable. **The host must allow the
+time**: on a deployment capping requests at 10 seconds, every model call is
+killed and the deterministic engine answers instead.
+
+## 3.5 Deterministic engine
+
+`lib/ai/deterministic.ts` — not a degraded fallback. Eight intents match by
+pattern, call the same tools, and render from templates: `rent`,
+`exchange_rate`, `electricity`, `fuel`, `household_cost`, `inflation`,
+`item_price`, `coverage`.
+
+Answers **lead with the answer**: "Yes — US$1,500 a month covers this
+comfortably", then the figures, then what is missing in plain words. No
+percentages of income, no poverty-line multiples, no internal category names.
+
+Runs when no provider is configured, when every provider fails, and whenever
+grounding rejects a generated answer twice.
+
+## 3.6 Rate limiting
+
+`lib/ratelimit.ts` — per-IP hourly (`AI_RATE_LIMIT_ANON`, default 40) and a
+global daily ceiling (`AI_DAILY_CEILING`, default 2000). Both read through
+`envPositiveInt()`, which treats a **blank** variable as absent: a
+present-but-empty `AI_DAILY_CEILING` once resolved to `0` and refused every
+request with "daily capacity reached" on a counter that had never counted.
+
+---
+
+# 4. Data collection
+
+`scripts/ingest.ts` runs collectors in GitHub Actions, never in the web
+process, so a slow government PDF cannot hold up a page render.
+
+| Collector | Source | What |
+|---|---|---|
+| `exchange-rates` | RBZ (via Cloudflare Worker), aggregators | All rate bases |
+| `zesa-tariff` | ZESA | Stepped tariff bands |
+| `tm-picknpay` | tmpnponline.co.zw | Full grocery catalogue (~10k rows) |
+| `greens` | Greens | Grocery catalogue |
+| `spar` | SPAR | Rotating slice of the catalogue |
+| `fuel-history` | ZERA | Pump prices |
+| `gov-bills` | ZINARA | Toll schedule, both currencies |
+| `fares` | ZimPriceCheck | Intercity bus fares, ZUPCO distance bands |
+| `zimstat` | ZIMSTAT | Inflation, poverty lines, provincial indices |
+| `zpc-prices` · `zpc-tables` | ZimPriceCheck | Statutory fees, historical tables |
+
+**Schedule.** Rates and tariff every 6 hours; shops daily in their own slot;
+statistics, fuel, fees, tolls and fares daily. Two runs never overlap, because
+writing an observation checks for a duplicate then inserts, and concurrent
+runs would race that gap.
+
+**Budget.** `COLLECTOR_BUDGET_MS` caps a single collector (45 min in CI).
+This matters: the 8-minute default was chosen against a local file database,
+and in production every row is a network write to Turso — TM Pick n Pay was
+abandoned mid-crawl on every production run, quietly keeping what it had.
+
+**Maintenance** (`workflow_dispatch` only, never scheduled):
+`prune-junk.ts` removes items that were never items (a product named `-`, a
+wrapped heading "and above", a tariff band "201-300") and the aggregator's
+unlabelled copy of the ZINARA toll table. `merge-items.ts` folds duplicate
+names into one item, preserving their observations.
+
+## 4.1 Ingestion machinery
+
+**`politeFetch()`** — cached fetches with a max-age, a real user agent, and
+a `fetches` row recording every retrieval.
+
+**`resolveItem(name, category, unit)`** — canonicalises a name to an item.
+Refuses a name with no letters or fewer than two alphanumerics, so scraping
+fragments never become catalogue entries. `ITEM_ALIASES` converges names that
+mean the same thing (Blend Petrol → Petrol, Diesel 50 → Diesel — Zimbabwe
+sells two road fuels; the sources used five names for them).
+
+**`writeObservation()`** — normalises units, computes a dedupe hash, applies
+quality flags, and records confidence. Carries `observedUnit`,
+`quantityIsCanonical` and the raw name so nothing is lost.
+
+---
+
+# 5. Data model
+
+`lib/db/schema.ts` (SQLite/libSQL via Drizzle; Turso in production).
+
+| Table | Holds |
+|---|---|
+| `items` | The catalogue: canonical name, slug, category, unit |
+| `price_observations` | Every price ever collected, with source and date |
+| `categories` · `retailers` · `sources` | Reference data |
+| `locations` | Country → city → suburb |
+| `fetches` | Every HTTP retrieval, for provenance |
+| `exchange_rates` | Every rate on every basis |
+| `official_statistics` | ZIMSTAT output, kept apart from prices |
+| `tariffs` · `tariff_bands` | Published utility tariffs |
+| `housing_ranges` | Rent bands — **all editorial, zero observations** |
+| `estimates` · `scenarios` | Derived and saved calculations |
+| `contributions` | User-reported prices, held separately |
+| `currency_eras` | ZWL / ZiG boundaries |
+| `ingestion_runs` | What ran, when, and what it wrote |
+| `ai_queries` | Question hash, tools used, provider, latency, grounded |
+| `users` · `sessions` | Admin auth |
+
+---
+
+# 6. Admin (`/admin`)
+
+Password-protected. `quality` (flagged observations), `moderation`
+(contribution review), `sources` (collector health and last-run status).
+
+---
+
+# 7. Platform behaviour
+
+**Rendering.** Next.js App Router. Most pages are server-rendered per request
+against the database; some are cached with a short revalidate. Interface
+state lives in the query string, so pages work without JavaScript and any
+view is linkable.
+
+**Navigation feedback.** A floating "Loading" spinner appears at the top
+during a route change, held back 120ms so an instant page does not flash it.
+The same component closes the menu on navigation — the menu is a CSS
+checkbox so it works without JavaScript, and a checkbox cannot know the route
+changed.
+
+**Icons** are inline SVG on a 24px grid, never an icon font — a font is a
+blocking remote dependency that renders the word `shopping_basket` while it
+loads.
+
+**Testing.** ~173 unit tests (`vitest`) plus Playwright end-to-end suites at
+desktop and mobile viewports, covering every public route for render errors
+and horizontal overflow.
+
+---
+
+# 8. Known gaps
+
+Computed from the data, not asserted — a hand-written list was once still
+claiming we had no staple prices while the shelf held 104 loaves of bread.
+
+- **Rent** is a compiled reference band. 306 rows, all editorial, zero
+  observed listings; property portals block automated collection. It is
+  labelled as an estimate everywhere it appears.
+- **Kombi, taxi and inDrive fares** are set trip by trip and nobody
+  publishes them. Intercity bus fares and ZUPCO distance bands *are*
+  published and are held.
+- **Coverage skews to Harare**, so city comparison is weaker than it looks.
