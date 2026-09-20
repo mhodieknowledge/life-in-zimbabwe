@@ -417,16 +417,18 @@ test('nothing overflows at the narrowest supported phone', async ({ page }) => {
   }
 })
 
-test('the mobile drawer opens and closes without JavaScript state', async ({ page }) => {
+test('the menu opens and closes without JavaScript state', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
 
-  const drawer = page.locator('.liz-drawer')
-  await expect(drawer).toBeHidden()
+  const menu = page.locator('.liz-menu')
+  await expect(menu).toBeHidden()
 
   await page.locator('.liz-menu-btn').click()
-  await expect(drawer).toBeVisible()
-  await expect(drawer.getByRole('link', { name: /explore/i }).first()).toBeVisible()
+  await expect(menu).toBeVisible()
+  /* Destinations are tiles in a grid, not rows in a column. */
+  expect(await menu.locator('.liz-menu__tile').count()).toBeGreaterThanOrEqual(8)
+  await expect(menu.getByRole('link', { name: /explore/i }).first()).toBeVisible()
 })
 
 test.describe('appearance', () => {
@@ -467,7 +469,7 @@ test.describe('appearance', () => {
     await ctx.close()
   })
 
-  test('the control is reachable on a phone, in the drawer', async ({ browser }) => {
+  test('the control is reachable on a phone, in the menu', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     const page = await ctx.newPage()
     await open(page, '/')
@@ -476,7 +478,7 @@ test.describe('appearance', () => {
     await expect(page.locator('.liz-theme--compact')).toBeHidden()
 
     await page.locator('.liz-menu-btn').click()
-    const drawerControl = page.locator('.liz-drawer__appearance .liz-theme')
+    const drawerControl = page.locator('.liz-menu__foot .liz-theme')
     await expect(drawerControl).toBeVisible()
     await expect(drawerControl).toHaveAttribute('data-ready', 'true')
     await drawerControl.locator('.liz-theme__opt', { hasText: 'Dark' }).click()

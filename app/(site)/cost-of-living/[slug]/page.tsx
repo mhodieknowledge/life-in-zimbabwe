@@ -8,6 +8,7 @@ import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
 import { categoryIcon, categorySubtitle, facetsFor, EVERYDAY_GOVERNMENT_FEES, isCollectionArtefact } from '@/lib/taxonomy'
 import { shelveBundles } from '@/lib/taxonomy/bundles'
+import { TRANSPORT_SIDES, transportSideFor, type TransportSide } from '@/lib/taxonomy'
 import { PageHeader, SectionHeader, Button, Chip, Card, Icon, Disclosure, EmptyState, FilterChip } from '@/components/ui'
 import { PriceRow, PriceList, StatusChip, KeyValue, Meta } from '@/components/data'
 import { TrendChart, StepChart, ChartCard } from '@/components/charts'
@@ -68,6 +69,13 @@ export default async function CategoryPage({
      long the bundle lasts. A flat list of ninety bundles is a dump. */
   const shelves =
     cat.id === 'mobile' && !query && facetId === 'all' ? shelveBundles(allItems) : []
+
+  /* Transport is two different pages wearing one URL: a driver wants the
+     diesel price and the tolls, a commuter wants the kombi and inDrive
+     fares, and neither wants the other's half. */
+  const isTransport = cat.id === 'transport' || cat.id === 'fuel'
+  const side = (one('side') ?? 'no-car') as TransportSide
+  const sideItems = isTransport && !query ? allItems.filter((i) => transportSideFor(i.name) === side) : []
 
   const activeFacet = facets.find((f) => f.id === facetId)
 
@@ -237,10 +245,60 @@ export default async function CategoryPage({
                 <span className="liz-doccard__icon" aria-hidden><Icon name={fee.icon} size={22} /></span>
                 <h3 className="liz-doccard__name">{fee.label}</h3>
                 <p className="liz-doccard__purpose">{fee.purpose}</p>
-                <p className="liz-doccard__price num">{fmtMoney(item.median, item.currency)}</p>
+                <p className="liz-doccard__price num">
+                  {fmtMoney(item.median + (fee.alsoPay?.amount ?? 0), item.currency)}
+                </p>
+                {fee.alsoPay && (
+                  <p className="liz-doccard__note">
+                    {fmtMoney(item.median, item.currency)} + {fmtMoney(fee.alsoPay.amount, item.currency)}{' '}
+                    {fee.alsoPay.label}
+                  </p>
+                )}
               </article>
             ))}
           </div>
+        </section>
+      )}
+
+      {isTransport && !query && (
+        <section style={{ marginTop: 24 }}>
+          <nav className="liz-sidebar" aria-label="Do you have a car?">
+            {TRANSPORT_SIDES.map((t) => (
+              <Link
+                key={t.id}
+                href={`${base}?side=${t.id}`}
+                className={`liz-sidetab${side === t.id ? ' is-on' : ''}`}
+              >
+                <Icon name={t.icon} size={20} />
+                <span>
+                  <strong>{t.label}</strong>
+                  <em>{t.hint}</em>
+                </span>
+              </Link>
+            ))}
+          </nav>
+
+          {sideItems.length > 0 ? (
+            <PriceList>
+              {sideItems.map((i) => (
+                <PriceRow
+                  key={i.id}
+                  name={i.name}
+                  unit={i.unit ? unitName(i.unit) : null}
+                  price={fmtMoney(i.median, i.currency)}
+                  range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
+                  meta={[]}
+                />
+              ))}
+            </PriceList>
+          ) : (
+            <EmptyState
+              icon="directions_bus"
+              title={side === 'no-car' ? 'No fares collected yet' : 'Nothing here yet'}
+              action="Tell us what you paid"
+              actionHref="/contribute"
+            />
+          )}
         </section>
       )}
 
@@ -288,7 +346,7 @@ export default async function CategoryPage({
         )}
         {/* On the documents page the full schedule is a wall of fines
             nobody scrolls. It appears once someone actually searches. */}
-        {everyday.length > 0 || shelves.length > 0 ? null : items.length > 0 ? (
+        {everyday.length > 0 || shelves.length > 0 || (isTransport && !query) ? null : items.length > 0 ? (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
               <p className="t-label">

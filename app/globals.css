@@ -2938,3 +2938,31 @@ table { border-collapse: collapse; width: 100%; }
   backdrop-filter: blur(10px);
   box-shadow: var(--elev-2);
 }
+
+/* Two-sided chooser: do you have a car? --------------------------------- */
+.liz-sidebar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.liz-sidetab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.liz-sidetab span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liz-sidetab strong { font-size: 15px; font-weight: 650; color: var(--text); }
+.liz-sidetab em { font-style: normal; font-size: 12.5px; color: var(--text-3); }
+.liz-sidetab:hover { background: var(--surface-2); }
+.liz-sidetab.is-on {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+.liz-sidetab.is-on strong { color: var(--primary); }
+.liz-doccard__note { font-size: 11px; color: var(--text-3); line-height: 1.3; margin-top: 2px; }

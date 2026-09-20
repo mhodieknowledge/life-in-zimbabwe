@@ -150,7 +150,30 @@ export function parseResearch(text: string): Researched | null {
  * coarser than a suburb one, which is exactly right for a place where we
  * do not yet hold suburbs.
  */
-type Target = { id: string; name: string; cityId: string; cityName: string; suburbId: string | null }
+type Target = {
+  id: string
+  name: string
+  cityId: string
+  cityName: string
+  suburbId: string | null
+  /** Set when the target is a density tier rather than a named suburb. */
+  tier?: { id: string; label: string; phrase: string }
+}
+
+/**
+ * Density tiers, asked about by name.
+ *
+ * Eight of the ten cities hold no suburbs of their own, so a city-level
+ * question used to return one blurred figure spanning a mansion in the
+ * north and a room in the townships. Asking per tier gets three honest
+ * bands instead of one useless one, and those are the bands the explore
+ * page and the city pages actually want.
+ */
+export const DENSITY_TIERS: { id: string; label: string; phrase: string }[] = [
+  { id: 'low-density', label: 'Low density', phrase: 'the low-density (northern or former-affluent) suburbs' },
+  { id: 'medium-density', label: 'Medium density', phrase: 'the medium-density suburbs' },
+  { id: 'high-density', label: 'High density', phrase: 'the high-density suburbs or townships' },
+]
 
 export function researchTargets(): Target[] {
   const cityName = (id: string) => CITIES.find((c) => c.id === id)?.name ?? id
@@ -163,17 +186,28 @@ export function researchTargets(): Target[] {
     suburbId: s.id,
   }))
 
-  const cityTargets: Target[] = CITIES.filter(
-    (c) => c.isMajor && !SUBURBS.some((s) => s.cityId === c.id),
-  ).map((c) => ({ id: c.id, name: c.name, cityId: c.id, cityName: c.name, suburbId: null }))
+  /* Every major city, at each density tier. A single city-level question
+     blurs a northern mansion into a township room and answers neither. */
+  const tierTargets: Target[] = CITIES.filter((c) => c.isMajor).flatMap((c) =>
+    DENSITY_TIERS.map((t) => ({
+      id: `${c.id}:${t.id}`,
+      name: `${t.label} ${c.name}`,
+      cityId: c.id,
+      cityName: c.name,
+      suburbId: null,
+      tier: t,
+    })),
+  )
 
-  return [...suburbTargets, ...cityTargets]
+  return [...suburbTargets, ...tierTargets]
 }
 
 function prompt(target: Target, shape: { propertyType: string; bedrooms: number }): string {
   const where = target.suburbId
     ? `${target.name}, ${target.cityName}, Zimbabwe`
-    : `${target.cityName}, Zimbabwe`
+    : target.tier
+      ? `${target.tier.phrase} of ${target.cityName}, Zimbabwe`
+      : `${target.cityName}, Zimbabwe`
   /* "A 1-bedroom room" is not how anyone advertises a room. */
   const what =
     shape.propertyType === 'room'

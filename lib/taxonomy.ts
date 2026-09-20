@@ -179,12 +179,21 @@ export type CuratedFee = {
   /** What you are actually queueing for, in the words people use. */
   purpose: string
   icon: string
+  /**
+   * What else you pay at the same counter, on top of the gazetted fee.
+   *
+   * The passport is the clearest case: the fee is $150 and everybody who
+   * has applied says $170, because a $20 application fee is collected
+   * with it. Showing only the gazetted figure is accurate and useless —
+   * it is not the number you need in your hand.
+   */
+  alsoPay?: { amount: number; label: string }
 }
 
 export const EVERYDAY_GOVERNMENT_FEES: CuratedFee[] = [
   { id: 'national-id-initial-registration-for-persons-above-18-years', label: 'National ID', purpose: 'Your first ID at eighteen', icon: 'label' },
-  { id: 'ordinary-passport', label: 'Passport', purpose: 'Ordinary application', icon: 'public' },
-  { id: 'emergency-passport', label: 'Emergency passport', purpose: 'When you cannot wait', icon: 'bolt' },
+  { id: 'ordinary-passport', label: 'Passport', purpose: 'Ordinary application', icon: 'public', alsoPay: { amount: 20, label: 'application fee' } },
+  { id: 'emergency-passport', label: 'Emergency passport', purpose: 'When you cannot wait', icon: 'bolt', alsoPay: { amount: 20, label: 'application fee' } },
   { id: 'initial-birth-certifcate-for-persons-above-six-years', label: 'Birth certificate', purpose: 'First copy, over six years old', icon: 'receipt_long' },
   { id: 'initial-death-certificate', label: 'Death certificate', purpose: 'First copy', icon: 'receipt_long' },
   { id: 'urgent-birthdeath-certicate', label: 'Urgent certificate', purpose: 'Birth or death, same day', icon: 'schedule' },
@@ -204,4 +213,31 @@ export const EVERYDAY_GOVERNMENT_FEES: CuratedFee[] = [
  */
 export function isCollectionArtefact(name: string): boolean {
   return /opens official source in a new tab/i.test(name)
+}
+
+/* ------------------------------------------------------------------ */
+/* Transport, split the way a household is split                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether you have a car is the only question that matters here.
+ *
+ * Someone who takes a kombi has no use for the diesel price, and someone
+ * who drives has no use for the inDrive rate. Showing both to everyone
+ * meant the page was half irrelevant whoever read it, and the irrelevant
+ * half was usually on top.
+ */
+export type TransportSide = 'car' | 'no-car'
+
+export const TRANSPORT_SIDES: { id: TransportSide; label: string; hint: string; icon: string }[] = [
+  { id: 'no-car', label: 'I use public transport', hint: 'Kombis, buses, inDrive, taxis', icon: 'directions_bus' },
+  { id: 'car', label: 'I drive', hint: 'Fuel, tolls, licensing', icon: 'directions_car' },
+]
+
+/** What belongs on each side, matched on the item name. */
+export function transportSideFor(name: string): TransportSide {
+  if (/kombi|bus|indrive|in drive|taxi|fare|commuter/i.test(name)) return 'no-car'
+  if (/petrol|diesel|fuel|litre|toll|licence|license|inspection|registration/i.test(name)) return 'car'
+  /* Anything unrecognised is a running cost of owning something. */
+  return 'car'
 }

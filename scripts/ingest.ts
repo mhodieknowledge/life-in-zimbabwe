@@ -11,6 +11,7 @@ import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
 import { collectZpcPrices } from '../lib/ingest/collectors/zpc-prices'
 import { collectRentResearch } from '../lib/ingest/collectors/rent-research'
 import { collectFareResearch } from '../lib/ingest/collectors/fare-research'
+import { collectGovBills } from '../lib/ingest/collectors/gov-bills'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
@@ -39,6 +40,7 @@ const COLLECTORS: Collector[] = [
      searches, so it is invoked by name rather than on every run. */
   { name: 'fare-research', run: collectFareResearch, optIn: true },
   { name: 'fuel-history', run: collectFuelHistory },
+  { name: 'gov-bills', run: collectGovBills },
   { name: 'zimstat', run: collectZimstat },
   { name: 'zpc-tables', run: collectZpcTables },
 ]
