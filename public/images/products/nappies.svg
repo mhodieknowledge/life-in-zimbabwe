@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img"><title>nappies</title><rect width="160" height="160" fill="#8fc4ea" opacity="0.14"/>
+    <path d="M44 42h72v82a6 6 0 0 1-6 6H50a6 6 0 0 1-6-6Z" fill="#8fc4ea" stroke="#5590c0" stroke-width="2.5"/>
+    <path d="M44 42l16-14h72l-16 14Z" fill="#5590c0" opacity="0.6"/>
+    <path d="M116 42l16-14v82a6 6 0 0 1-4 6l-12 4Z" fill="#5590c0" opacity="0.4"/>
+    <rect x="56" y="66" width="48" height="24" rx="3" fill="#fff" opacity="0.72"/></svg>

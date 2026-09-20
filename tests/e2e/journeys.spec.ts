@@ -122,11 +122,17 @@ test('a shop shows its shelf in both currencies, marking what was converted', as
   await expect(page.getByText('Pick n Pay').first()).toBeVisible()
 
   await open(page, '/stores/picknpay')
-  // Both columns are present, and the shop's own till rate is stated.
-  // The header repeats once per aisle now, hence .first().
-  await expect(page.getByText('US$', { exact: true }).first()).toBeVisible()
-  await expect(page.getByText('ZiG', { exact: true }).first()).toBeVisible()
+  // The shelf is a grid of pictured products, each carrying both prices.
+  const tiles = page.locator('.liz-ptile')
+  expect(await tiles.count()).toBeGreaterThan(20)
+  await expect(tiles.first().locator('img')).toBeVisible()
+  await expect(tiles.first().locator('.liz-ptile__usd')).toContainText('US$')
   await expect(page.getByText(/ZiG per US\$/)).toBeVisible()
+
+  /* Aisles are reachable from the top. Without the jump bar the only way
+     to learn a shop has a cleaning aisle is to scroll past sixty
+     groceries to reach it. */
+  expect(await page.locator('.liz-aislebar .liz-aisletab').count()).toBeGreaterThanOrEqual(5)
 
   /* The shelf is walked in aisles, not as one alphabetical run from All
      Purpose Cleaner to Washing Powder. */
@@ -152,9 +158,11 @@ test('the shopping step suggests but never chooses', async ({ page }) => {
      then priced it without showing the list. */
   await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(0)
 
-  // Items are grouped into aisles, with their price on the card.
+  // Items are grouped into aisles, with a picture and price on each card.
   await expect(page.getByText('Staples & bread').first()).toBeVisible()
   await expect(page.getByText('Meat & chicken').first()).toBeVisible()
+  await expect(page.locator('.liz-pick').first().locator('img')).toBeVisible()
+  expect(await page.locator('.liz-aislebar .liz-aisletab').count()).toBeGreaterThanOrEqual(5)
 
   // A suggestion fills the list in.
   await page.locator('.liz-suggest').first().click()
@@ -163,7 +171,7 @@ test('the shopping step suggests but never chooses', async ({ page }) => {
   expect(ticked).toBeGreaterThan(5)
 
   // And anything in it can be taken out again.
-  const card = page.locator('label.liz-choice').filter({ hasText: 'Beans Dried' }).first()
+  const card = page.locator('label.liz-pick').filter({ hasText: 'Beans Dried' }).first()
   await card.scrollIntoViewIfNeeded()
   await card.click({ force: true })
   await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(ticked - 1)

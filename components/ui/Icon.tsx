@@ -29,6 +29,8 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   remove: () => <line x1="5" y1="12" x2="19" y2="12" />,
   add: () => <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>,
 
+  check: () => <polyline points="5 12.5 10 17.5 19 7" />,
+
   /* ---- product areas ---- */
   storefront: () => <><path d="M4 10v9h16v-9" /><path d="M3.5 6.5h17L21.5 10a2.4 2.4 0 0 1-4.8 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.8 0Z" /><path d="M10 19v-5h4v5" /></>,
   inventory_2: () => <><rect x="3.5" y="7.5" width="17" height="12" rx="1.6" /><line x1="3.5" y1="11.5" x2="20.5" y2="11.5" /><path d="M10 15h4" /><path d="M6 7.5 7.5 4.5h9L18 7.5" /></>,

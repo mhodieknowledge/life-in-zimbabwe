@@ -2417,3 +2417,121 @@ table { border-collapse: collapse; width: 100%; }
   padding: 5px 11px;
   white-space: nowrap;
 }
+
+/* ------------------------------------------------------------------ */
+/* Shelves — aisle jump bar and product grid                           */
+/* ------------------------------------------------------------------ */
+
+/* Aisle tabs. Sticky under the app bar so a shopper can move between
+   aisles without scrolling to the bottom to find out what exists. */
+.liz-aislebar {
+  position: sticky;
+  top: var(--appbar-h, 60px);
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 10px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  margin-inline: -16px;
+  padding-inline: 16px;
+  scroll-padding-inline: 16px;
+}
+.liz-aislebar::-webkit-scrollbar { display: none; }
+
+@media (min-width: 900px) {
+  .liz-aislebar { margin-inline: -32px; padding-inline: 32px; scroll-padding-inline: 32px; }
+}
+
+.liz-aisletab {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-height: 40px;
+  white-space: nowrap;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.liz-aisletab:hover { background: var(--surface-2); border-color: var(--text-3); }
+.liz-aisletab__n { font-size: 11.5px; font-weight: 700; color: var(--text-3); }
+
+/* An anchor needs to clear the app bar and the tab bar when jumped to. */
+.liz-aisle { scroll-margin-top: calc(var(--appbar-h, 60px) + 68px); }
+
+/* The shelf itself: a grid of product tiles. */
+.liz-grid-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+@media (max-width: 420px) {
+  .liz-grid-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+.liz-ptile {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.liz-ptile__media {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: var(--surface-2);
+}
+.liz-ptile__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.liz-ptile__body { padding: 10px 11px 12px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.liz-ptile__name { font-size: 13.5px; font-weight: 620; line-height: 1.3; }
+.liz-ptile__unit { font-size: 11.5px; color: var(--text-3); }
+.liz-ptile__prices {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.liz-ptile__usd { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.liz-ptile__zwg { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* The same tile, as a checkbox, on the shopping step. */
+.liz-pick { cursor: pointer; position: relative; }
+.liz-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.liz-pick__mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(8, 14, 26, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition: background var(--dur-1) var(--ease);
+}
+.liz-pick input:checked ~ .liz-ptile__media .liz-pick__mark,
+.liz-pick:has(input:checked) .liz-pick__mark {
+  background: var(--primary);
+  border-color: #fff;
+}
+.liz-pick:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.liz-pick:has(input:checked) .liz-ptile__name { color: var(--primary); }

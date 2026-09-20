@@ -4,6 +4,7 @@ import { storesWithPrices, shelfFor, rateFor, latestRates } from '@/lib/db/queri
 import { relativeAge, unitName } from '@/lib/format'
 import { PageHeader, Card, Chip, Icon } from '@/components/ui'
 import { groupByAisle } from '@/lib/taxonomy/aisles'
+import { ProductTile } from '@/components/shop/ProductTile'
 
 export const revalidate = 300
 
@@ -72,37 +73,41 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         }
       />
 
+      {/* Jump between aisles. Without this the only way to discover
+          that a shop has a cleaning aisle is to scroll past sixty
+          groceries to reach it. */}
+      <nav className="liz-aislebar" aria-label="Aisles">
+        {aisles.map(({ aisle, items }) => (
+          <a key={aisle.id} href={`#aisle-${aisle.id}`} className="liz-aisletab">
+            <Icon name={aisle.icon} size={16} />
+            {aisle.label}
+            <span className="liz-aisletab__n">{items.length}</span>
+          </a>
+        ))}
+      </nav>
+
       {aisles.map(({ aisle, items }) => (
-        <section key={aisle.id} style={{ marginTop: 26 }}>
+        <section key={aisle.id} id={`aisle-${aisle.id}`} className="liz-aisle" style={{ marginTop: 28 }}>
           <div className="liz-aisle__head">
             <Icon name={aisle.icon} size={18} style={{ color: 'var(--text-3)' }} />
             <span className="liz-aisle__name">{aisle.label}</span>
             <span className="liz-aisle__count">{items.length}</span>
           </div>
 
-          <div className="liz-shelf">
-            <div className="liz-shelf__head">
-              <span>Item</span>
-              <span className="liz-shelf__num">US$</span>
-              <span className="liz-shelf__num">ZiG</span>
-            </div>
-
+          <div className="liz-grid-products">
             {items.map((r) => {
               const usd = r.usd ?? (r.zwg != null && rate ? r.zwg / rate : null)
               const zwg = r.zwg ?? (r.usd != null && rate ? r.usd * rate : null)
               return (
-                <div key={r.itemId} className="liz-shelf__row">
-                  <span className="liz-shelf__name">
-                    {r.name}
-                    {r.unit && <span className="liz-shelf__unit"> / {unitName(r.unit)}</span>}
-                  </span>
-                  <span className="liz-shelf__num num">
-                    {usd == null ? '—' : `${r.usd == null ? '≈' : ''}${usd.toFixed(2)}`}
-                  </span>
-                  <span className="liz-shelf__num num">
-                    {zwg == null ? '—' : `${r.zwg == null ? '≈' : ''}${zwg.toFixed(2)}`}
-                  </span>
-                </div>
+                <ProductTile
+                  key={r.itemId}
+                  name={r.name}
+                  unit={r.unit ? unitName(r.unit) : null}
+                  usd={usd}
+                  zwg={zwg}
+                  usdConverted={r.usd == null}
+                  zwgConverted={r.zwg == null}
+                />
               )
             })}
           </div>

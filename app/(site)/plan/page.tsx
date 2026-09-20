@@ -6,7 +6,8 @@ import { APPLIANCES, type ApplianceId } from '@/lib/calc/appliances'
 import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
 import { NETWORKS, bundlesForNetwork, hasOwnPrices, type Network } from '@/lib/calc/mobile'
 import { locations, shoppableItems } from '@/lib/db/queries'
-import { groupByAisle, AISLES, aisleFor, type AisleId } from '@/lib/taxonomy/aisles'
+import { groupByAisle, aisleFor, type AisleId } from '@/lib/taxonomy/aisles'
+import { ProductPick } from '@/components/shop/ProductTile'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
 import { Field, FieldGrid, TextInput, Select, ChoiceCards, CheckCards, StepActions, CarryForward } from '@/components/form'
 import { BudgetResult } from '@/components/data/BudgetResult'
@@ -462,20 +463,46 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 12 }}>
+          {/* Jump straight to an aisle rather than scrolling a hundred
+              and thirty products to find the soap. */}
+          <nav className="liz-aislebar" aria-label="Aisles">
             {aisles.map(({ aisle, items }) => (
-              <Field key={aisle.id} label={aisle.label} hint={aisle.hint} group>
-                <CheckCards
-                  name="foodItems"
-                  values={items.filter((i) => chosen.has(i.itemId)).map((i) => i.itemId)}
-                  columns={2}
-                  options={items.map((i) => ({
-                    value: i.itemId,
-                    label: i.name,
-                    sub: `US$${i.price.toFixed(2)}${i.unit ? ` / ${i.unit}` : ''}`,
-                  }))}
-                />
-              </Field>
+              <a key={aisle.id} href={`#pick-${aisle.id}`} className="liz-aisletab">
+                <Icon name={aisle.icon} size={16} />
+                {aisle.label}
+                <span className="liz-aisletab__n">{items.length}</span>
+              </a>
+            ))}
+          </nav>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 22, marginTop: 14 }}>
+            {aisles.map(({ aisle, items }) => (
+              <section key={aisle.id} id={`pick-${aisle.id}`} className="liz-aisle">
+                <div className="liz-aisle__head">
+                  <Icon name={aisle.icon} size={18} style={{ color: 'var(--text-3)' }} />
+                  <span className="liz-aisle__name">{aisle.label}</span>
+                  <span className="liz-aisle__count">{items.length}</span>
+                </div>
+
+                {/* One hidden field per aisle so that clearing every box
+                    in it still submits "nothing from here", rather than
+                    the key vanishing and meaning "never asked". */}
+                <input type="hidden" name="foodItems" value="" />
+
+                <div className="liz-grid-products">
+                  {items.map((i) => (
+                    <ProductPick
+                      key={i.itemId}
+                      name={i.name}
+                      unit={i.unit}
+                      price={i.price}
+                      inputName="foodItems"
+                      value={i.itemId}
+                      checked={chosen.has(i.itemId)}
+                    />
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         </div>
