@@ -2491,9 +2491,19 @@ table { border-collapse: collapse; width: 100%; }
 .liz-ptile__media {
   position: relative;
   aspect-ratio: 1 / 1;
-  background: var(--surface-2);
+  /* The photographs are catalogue shots on white. Anything else behind
+     them leaves a white square floating inside the tile. */
+  background: #fff;
 }
-.liz-ptile__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.liz-ptile__media img {
+  width: 100%;
+  height: 100%;
+  /* Contain, not cover: a two-litre bottle cropped to a square loses the
+     label, which is the only part anyone recognises. */
+  object-fit: contain;
+  display: block;
+  padding: 6px;
+}
 
 .liz-ptile__body { padding: 10px 11px 12px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .liz-ptile__name { font-size: 13.5px; font-weight: 620; line-height: 1.3; }

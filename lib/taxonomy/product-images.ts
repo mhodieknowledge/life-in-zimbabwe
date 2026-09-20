@@ -10,6 +10,9 @@
  * several items share one image, and about forty pictures cover the whole
  * catalogue. The mapping is by name, tried in order, most specific first.
  */
+import { PHOTOGRAPHED } from './product-photos'
+import { ITEM_PHOTOS } from './item-photos'
+import { itemSlug } from './item-slug'
 
 /** The image files, one per food type. */
 export const PRODUCT_KEYS = [
@@ -73,7 +76,7 @@ const RULES: { key: ProductKey; test: RegExp }[] = [
   { key: 'potato', test: /potato|madhumbe|taro|yam/i },
   { key: 'cabbage', test: /cabbage|cauliflower|broccoli/i },
   { key: 'carrot', test: /carrot|beetroot/i },
-  { key: 'leafy-greens', test: /spinach|rape\b|covo|tsunga|lettuce|chomolia|leaf|leaves|black ?jack|okra/i },
+  { key: 'leafy-greens', test: /spinach|\brape\b|covo|tsunga|lettuce|chomolia|leaf|leaves|black ?jack|okra/i },
   { key: 'apple', test: /apple|pear/i },
   { key: 'banana', test: /banana|pawpaw|paw ?paw|mango|pineapple|guava|melon|watermelon/i },
   { key: 'citrus', test: /orange|lemon|lime|naartjie|grapefruit/i },
@@ -91,7 +94,9 @@ const RULES: { key: ProductKey; test: RegExp }[] = [
   { key: 'bread', test: /bread|chingwa|\bshop\b|bun|roll/i },
   { key: 'rice', test: /\brice\b/i },
   { key: 'flour', test: /flour/i },
-  { key: 'sugar', test: /sugar/i },
+  /* Sugar beans are a bean, not a sugar — and they are written with the
+     sugar first, so the plain rule would claim them. */
+  { key: 'sugar', test: /sugar(?! ?beans)/i },
   { key: 'salt', test: /\bsalt\b/i },
   { key: 'pasta', test: /macaroni|spaghetti|pasta|noodle/i },
   { key: 'cereal', test: /cereal|cerevita|oats|cornflake/i },
@@ -104,7 +109,21 @@ export function productKeyFor(name: string): ProductKey {
   return 'groceries'
 }
 
-/** Where that picture lives. */
+/**
+ * Where that picture lives.
+ *
+ * Three rungs, best first. Where the shop sells this exact product under
+ * this exact name, that packet's own photograph — Lobels bread is a
+ * Lobels loaf, not a loaf. Otherwise the photograph of the food type.
+ * Only where the catalogue has neither does the drawing stand in, so the
+ * shelf never shows a broken image.
+ */
 export function productImage(name: string): string {
-  return `/images/products/${productKeyFor(name)}.svg`
+  const slug = itemSlug(name)
+  if (ITEM_PHOTOS.has(slug)) return `/images/products/items/${slug}.webp`
+
+  const key = productKeyFor(name)
+  return PHOTOGRAPHED.has(key)
+    ? `/images/products/${key}.webp`
+    : `/images/products/${key}.svg`
 }

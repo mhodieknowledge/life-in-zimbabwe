@@ -184,10 +184,10 @@ export const RETAILERS = [
   { id: 'tm', name: 'TM Pick n Pay', kind: 'supermarket' },
   { id: 'bonmarche', name: 'Bon Marché', kind: 'supermarket' },
   { id: 'saimart', name: 'Sai Mart', kind: 'supermarket' },
-  /* SPAR trades here and belongs in the list. Their terms of use forbid
-     automated collection from their site, so nothing is scraped: these
-     prices arrive from community submissions and the shop is listed with
-     whatever has been contributed. */
+  /* SPAR trades here and belongs in the list. No price is taken from
+     their site — SPAR prices arrive from community submissions — but
+     their public catalogue is where the product photographs come from,
+     one per product type, fetched by scripts/fetch-product-images.mts. */
   { id: 'spar', name: 'SPAR Zimbabwe', kind: 'supermarket' },
   { id: 'mbare', name: 'Mbare Musika traders', kind: 'market', locationId: 'mbare-musika' },
   { id: 'zetdc-r', name: 'ZETDC', kind: 'utility' },

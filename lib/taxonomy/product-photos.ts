@@ -1,0 +1,63 @@
+/**
+ * Which product types have a real photograph.
+ *
+ * Written by scripts/fetch-product-images.mts. A key listed here has a
+ * .webp beside it in public/images/products; everything else falls back
+ * to the drawn .svg, so the shelf never shows a broken image.
+ */
+import type { ProductKey } from './product-images'
+
+export const PHOTOGRAPHED = new Set<ProductKey>([
+  'maize-meal',
+  'bread',
+  'rice',
+  'flour',
+  'sugar',
+  'salt',
+  'pasta',
+  'cereal',
+  'dried-beans',
+  'chicken',
+  'beef',
+  'offal',
+  'sausage',
+  'dried-fish',
+  'tinned-food',
+  'milk',
+  'eggs',
+  'margarine',
+  'tomato',
+  'onion',
+  'potato',
+  'cabbage',
+  'carrot',
+  'leafy-greens',
+  'apple',
+  'banana',
+  'citrus',
+  'garlic',
+  'avocado',
+  'pumpkin',
+  'cucumber',
+  'peas',
+  'mushroom',
+  'berries',
+  'cooking-oil',
+  'peanut-butter',
+  'jam',
+  'mayonnaise',
+  'tea',
+  'juice',
+  'washing-powder',
+  'bleach',
+  'dish-soap',
+  'shoe-polish',
+  'bath-soap',
+  'toothpaste',
+  'lotion',
+  'sanitary',
+  'nappies',
+  'tissues',
+  'candles',
+  'matches',
+])
