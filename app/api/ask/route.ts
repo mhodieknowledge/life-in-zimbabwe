@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { ask } from '@/lib/ai/assistant'
 import { rateLimit, clientKey } from '@/lib/ratelimit'
+import { envPositiveInt } from '@/lib/env'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
      is still what caps spend. */
   const limit = rateLimit(
     `ask:${clientKey(req.headers)}`,
-    Number(process.env.AI_RATE_LIMIT_ANON ?? 40),
+    envPositiveInt('AI_RATE_LIMIT_ANON', 40),
   )
   if (!limit.allowed) {
     return NextResponse.json(

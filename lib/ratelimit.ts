@@ -4,6 +4,8 @@
  * A per-IP limit stops one visitor exhausting the budget; the global ceiling
  * stops a distributed burst producing an unbounded provider bill.
  */
+import { envPositiveInt } from './env'
+
 type Bucket = { count: number; resetAt: number }
 
 const buckets = new Map<string, Bucket>()
@@ -15,7 +17,7 @@ export function rateLimit(
   key: string,
   limit: number,
   windowMs = 3_600_000,
-  globalLimit = Number(process.env.AI_DAILY_CEILING ?? 2000),
+  globalLimit = envPositiveInt('AI_DAILY_CEILING', 2000),
 ): RateLimitResult {
   const now = Date.now()
 

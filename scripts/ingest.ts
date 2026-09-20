@@ -14,6 +14,7 @@ import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
 import { collectTmPickNPay, collectGreens, collectSpar } from '../lib/ingest/collectors/online-shops'
+import { envPositiveInt } from '../lib/env'
 
 type Collector = {
   name: string
@@ -57,7 +58,7 @@ const COLLECTORS: Collector[] = [
  * so an interrupted collector leaves real data behind and picks up more
  * next time rather than losing what it had.
  */
-const COLLECTOR_BUDGET_MS = Number(process.env.COLLECTOR_BUDGET_MS ?? 8 * 60 * 1000)
+const COLLECTOR_BUDGET_MS = envPositiveInt('COLLECTOR_BUDGET_MS', 8 * 60 * 1000)
 
 class CollectorTimeout extends Error {
   constructor(ms: number) {

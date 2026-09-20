@@ -27,6 +27,7 @@ import { writeObservation } from '../write'
 import { aisleFor, AISLE_MAP } from '../../taxonomy/aisles'
 import { db, schema as dbSchema } from '../../db'
 import { eq } from 'drizzle-orm'
+import { envInt, envPositiveInt } from '../../env'
 
 /** A product as this module sees it, whatever shop it came from. */
 type ShopProduct = {
@@ -283,7 +284,7 @@ type SparPage = { Items: SparItem[] }
  * slice and the slice moves on — every product comes round in time, and
  * no run costs more than a couple of minutes.
  */
-const SPAR_QUERIES_PER_RUN = Number(process.env.SPAR_QUERIES_PER_RUN ?? 400)
+const SPAR_QUERIES_PER_RUN = envPositiveInt('SPAR_QUERIES_PER_RUN', 400)
 
 export async function collectSpar(log: (s: string) => void): Promise<number> {
   const all = await db
@@ -293,7 +294,7 @@ export async function collectSpar(log: (s: string) => void): Promise<number> {
 
   /* Rotate through the catalogue so a long list is covered over several
      runs rather than the same head being asked about every night. */
-  const offset = (Number(process.env.SPAR_OFFSET ?? Math.floor(Date.now() / 86_400_000)) * SPAR_QUERIES_PER_RUN) % Math.max(all.length, 1)
+  const offset = (envInt('SPAR_OFFSET', Math.floor(Date.now() / 86_400_000)) * SPAR_QUERIES_PER_RUN) % Math.max(all.length, 1)
   const items = [...all.slice(offset), ...all.slice(0, offset)].slice(0, SPAR_QUERIES_PER_RUN)
 
   const today = new Date().toISOString().slice(0, 10)

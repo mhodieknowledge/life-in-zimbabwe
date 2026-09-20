@@ -23,6 +23,7 @@
  * came from one, is unchanged and unaware.
  */
 import type { ChatMessage, LLMProvider, ProviderResponse, ToolSpec } from './index'
+import { envPositiveInt } from '../../env'
 
 const ENDPOINT = process.env.GREY_API_URL?.trim() || 'https://grey-api.vercel.app/v1/chat/completions'
 
@@ -68,7 +69,7 @@ const PER_MODEL_TIMEOUT_MS = 30_000
  * under a minute should fall through to the deterministic engine, which
  * always works.
  */
-const TOTAL_BUDGET_MS = Number(process.env.GREY_BUDGET_MS ?? 45_000)
+const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 45_000)
 
 type Choice = { message?: { content?: string | null }; finish_reason?: string }
 type Completion = { choices?: Choice[]; error?: { message?: string } }
