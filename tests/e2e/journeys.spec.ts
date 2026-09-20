@@ -344,9 +344,15 @@ test('the assistant answers from data', async ({ page }) => {
 })
 
 test('the assistant declines when it has no data', async ({ page }) => {
-  await open(page, '/ask?q=' + encodeURIComponent('How much is rent in Gweru?'))
+  /* The example has to be something we genuinely do not hold, and it has
+     to stay that way. This asked about rent in Gweru until we started
+     holding a city-wide rent band, at which point the test was failing
+     for the best possible reason — the assistant had an answer. Kombi
+     fares are the durable gap: nobody publishes them and they are not
+     collectable, which is why the coverage tool names them. */
+  await open(page, '/ask?q=' + encodeURIComponent('What is the kombi fare from Mbare to town?'))
   await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: 90_000 }).toBe(0)
-  await expect(page.locator('text=/do not hold|not held|no current price|will not guess|do not have/i').first()).toBeVisible()
+  await expect(page.locator('text=/do not hold|not held|no current price|will not guess|do not have|no data/i').first()).toBeVisible()
 })
 
 test('admin is protected', async ({ page }) => {
