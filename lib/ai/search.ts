@@ -35,6 +35,53 @@ export type SearchResult = {
 const TIMEOUT_MS = 12_000
 const UA = 'Mozilla/5.0 (compatible; LifeInZim/1.0; +https://lifeinzim.co.zw)'
 
+/**
+ * Brave's LLM Context endpoint — the one built for this job.
+ *
+ * Web search returns a results page for a person to read. This returns
+ * grounding content for a model to read: the passages themselves,
+ * several per source, trimmed to a token budget. For "what is a kombi
+ * fare" that is the difference between a list of headlines and the
+ * paragraphs that contain the number.
+ *
+ * It may not be on every plan, so a 403 or 404 here falls through to
+ * ordinary web search rather than failing the question.
+ */
+async function braveContext(query: string, limit: number): Promise<SearchResult[]> {
+  const key = process.env.BRAVE_API_KEY?.trim()
+  if (!key) return []
+
+  const url = new URL('https://api.search.brave.com/res/v1/llm/context')
+  /* The query is capped at 600 characters and 75 words. */
+  url.searchParams.set('q', query.slice(0, 600))
+  url.searchParams.set('country', 'zw')
+  url.searchParams.set('maximum_number_of_urls', String(Math.min(limit, 50)))
+  url.searchParams.set('maximum_number_of_tokens', '4096')
+
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', 'x-subscription-token': key },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  /* Not on this plan, or not enabled: ordinary search still works. */
+  if (res.status === 403 || res.status === 404 || res.status === 422) return []
+  if (!res.ok) throw new Error(`Brave context ${res.status}`)
+
+  const json = (await res.json()) as {
+    grounding?: { generic?: { url?: string; title?: string; snippets?: string[] }[] }
+  }
+
+  return (json.grounding?.generic ?? [])
+    .filter((r) => r.url && r.title)
+    .slice(0, limit)
+    .map((r) => ({
+      title: strip(r.title!),
+      url: r.url!,
+      /* Several passages per source, which is the whole point of this
+         endpoint — one description rarely contains the figure. */
+      snippet: strip((r.snippets ?? []).join(' … ')),
+    }))
+}
+
 /** Brave's web search. Needs BRAVE_API_KEY. */
 async function braveSearch(query: string, limit: number): Promise<SearchResult[]> {
   const key = process.env.BRAVE_API_KEY?.trim()
@@ -42,19 +89,23 @@ async function braveSearch(query: string, limit: number): Promise<SearchResult[]
 
   const url = new URL('https://api.search.brave.com/res/v1/web/search')
   url.searchParams.set('q', query)
-  url.searchParams.set('count', String(Math.min(limit, 10)))
+  /* The documented ceiling is 20. */
+  url.searchParams.set('count', String(Math.min(limit, 20)))
   /* Zimbabwe first, and recent — a fare from 2021 is worse than nothing. */
   url.searchParams.set('country', 'zw')
   url.searchParams.set('freshness', 'py')
+  /* More of each page than the one-line description, so a figure buried
+     mid-article still reaches the model. */
+  url.searchParams.set('extra_snippets', 'true')
 
   const res = await fetch(url, {
-    headers: { Accept: 'application/json', 'X-Subscription-Token': key },
+    headers: { Accept: 'application/json', 'x-subscription-token': key },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`Brave ${res.status}`)
 
   const json = (await res.json()) as {
-    web?: { results?: { title?: string; url?: string; description?: string; age?: string }[] }
+    web?: { results?: { title?: string; url?: string; description?: string; age?: string; extra_snippets?: string[] }[] }
   }
   return (json.web?.results ?? [])
     .filter((r) => r.url && r.title)
@@ -62,7 +113,7 @@ async function braveSearch(query: string, limit: number): Promise<SearchResult[]
     .map((r) => ({
       title: strip(r.title!),
       url: r.url!,
-      snippet: strip(r.description ?? ''),
+      snippet: strip([r.description ?? '', ...(r.extra_snippets ?? [])].join(' … ')),
       age: r.age,
     }))
 }
@@ -133,7 +184,8 @@ function strip(s: string): string {
 
 /** Which providers are configured, best first. */
 export function searchProviders(): string[] {
-  return [...(process.env.BRAVE_API_KEY?.trim() ? ['brave'] : []), 'duckduckgo']
+  const brave = process.env.BRAVE_API_KEY?.trim() ? ['brave-context', 'brave'] : []
+  return [...brave, 'duckduckgo']
 }
 
 /**
@@ -151,8 +203,9 @@ export async function searchWeb(
 
   for (const id of searchProviders()) {
     try {
-      const results = id === 'brave'
-        ? await braveSearch(query, limit)
+      const results =
+        id === 'brave-context' ? await braveContext(query, limit)
+        : id === 'brave' ? await braveSearch(query, limit)
         : await duckSearch(query, limit)
       if (results.length) return { results, provider: id }
       failures.push(`${id}: no results`)

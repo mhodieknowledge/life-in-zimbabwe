@@ -534,18 +534,73 @@ export async function answerDeterministically(question: string): Promise<Assista
     }
   }
 
+  /* Nothing matched. Before giving up, try the catalogue — but only if
+     the question is actually asking what something costs.
+
+     Without that gate this is worse than a refusal: "tell me about
+     school fees" matched SCHOOL SCISSORS and "what is the weather like"
+     matched CLOTH LIKE DIAPERS, both offered with a price and a date as
+     though they were answers. A confidently irrelevant reply costs more
+     trust than an honest blank. */
+  const asksAPrice = /\b(how much|what does|what do|cost|costs|price|priced|pay|paying|charge|charges|fare|fares|fee|fees|bill|rate|afford|expensive|cheap)\b/i.test(q)
+
+  const words = asksAPrice
+    ? q.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !STOPWORDS.has(w))
+    : []
+
+  for (const word of words.slice(0, 4)) {
+    const found = await runTool('search_items', { query: word, limit: 4 })
+    const matches = (found.data as { matches?: { id: string; name: string; has_current_price?: boolean }[] } | undefined)?.matches ?? []
+
+    /* A substring hit is not a match. The word has to stand on its own
+       in the item's name, or "school" finds scissors. */
+    const whole = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i')
+    const priced = matches.find((m) => m.has_current_price && whole.test(m.name))
+    if (!priced) continue
+
+    const price = await runTool('get_price', { item_id: priced.id })
+    if (!price.ok) continue
+    const d = price.data as { item: string; median: number; currency: string; unit: string; as_of: string }
+
+    return {
+      text: [
+        `**${d.item}** is ${money(d.median, d.currency)} per ${unitName(d.unit)}, as of ${d.as_of}.`,
+        '',
+        "That may not be exactly what you asked. Ask me about a household's monthly cost, an electricity bill, fuel for a trip, the exchange rate, or what any item costs, and I can be more precise.",
+      ].join('\n'),
+      toolCalls: [{ name: 'search_items', args: { query: word }, result: found }, { name: 'get_price', args: { item_id: priced.id }, result: price }],
+      sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+    }
+  }
+
+  /* Genuinely nothing. Say what is here and what to do, rather than
+     announcing a refusal — "I could not match that" told the reader
+     about our matcher, which is not their problem. */
   const coverage = await runTool('get_data_coverage', {})
   const gaps = (coverage.data as { known_gaps?: string[] } | undefined)?.known_gaps ?? []
 
   return {
     text: [
-      'I could not match that to something I can answer from our data, and I will not guess.',
+      'I can work that out for you if you point me at one of these.',
       '',
-      'I can help with: what a household costs, whether an income covers it, electricity bills, fuel and trip costs, exchange rates and what the spread does to your money, produce and government-fee prices, official inflation, and the poverty lines.',
+      '- What a month costs your household, and whether an income covers it',
+      '- An electricity bill from the appliances you run',
+      '- Fuel for a trip, or a month of driving',
+      '- The exchange rate on any basis, and what the spread costs you',
+      '- What any item on the shelf costs right now',
+      '- Official inflation and the poverty lines',
       '',
-      gaps.length ? `Known gaps: ${gaps[0]}` : '',
+      gaps.length ? `One thing to know: ${gaps[0]}` : '',
     ].filter(Boolean).join('\n'),
     toolCalls: [{ name: 'get_data_coverage', args: {}, result: coverage }],
     sources: [], assumptions: [], provider: 'deterministic', grounded: true,
   }
 }
+
+/** Words too common to be worth looking up in the catalogue. */
+const STOPWORDS = new Set([
+  'what', 'much', 'many', 'does', 'cost', 'costs', 'price', 'prices', 'about',
+  'zimbabwe', 'zimbabwean', 'harare', 'current', 'currently', 'today', 'this',
+  'that', 'there', 'their', 'with', 'from', 'have', 'need', 'want', 'know',
+  'tell', 'give', 'would', 'could', 'should', 'month', 'monthly', 'year',
+])

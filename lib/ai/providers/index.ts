@@ -148,16 +148,44 @@ export class OpenAICompatibleProvider implements LLMProvider {
  * state a number a tool did not produce. Swapping providers changes who
  * writes the sentence, never what the figure is.
  */
+const DEFAULT_ORDER = ['grey', 'anthropic', 'openai']
+
 export function availableProviders(): LLMProvider[] {
-  /* Grey first because it needs no key and rotates nineteen models of its
-     own, so it is the one that works on a fresh clone with nothing
-     configured. A paid key, where somebody has set one, is better and
-     goes in front by setting AI_PROVIDER_ORDER. */
-  const order = (process.env.AI_PROVIDER_ORDER ?? 'grey,anthropic,openai').split(',').map((s) => s.trim())
+  /* Grey first because it needs no key and rotates its own models, so it
+     is the one that works on a fresh clone with nothing configured. A
+     paid key, where somebody has set one, is better and goes in front by
+     setting AI_PROVIDER_ORDER. */
   const all: Record<string, LLMProvider> = {
     grey: new GreyProvider(),
     anthropic: new AnthropicProvider(),
     openai: new OpenAICompatibleProvider(),
   }
-  return order.map((id) => all[id]).filter((p): p is LLMProvider => !!p && p.available())
+
+  const configured = (process.env.AI_PROVIDER_ORDER ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  /* A name we do not have is a configuration that has drifted, not a
+     preference. AI_PROVIDER_ORDER still read "gemini,anthropic,openai"
+     in production long after the Gemini provider was deleted: gemini
+     resolved to nothing, the other two had no keys, and the list came
+     out empty — so every question went straight to the deterministic
+     engine in milliseconds and the assistant looked like it had simply
+     decided not to think. Silence is the wrong response to that. */
+  for (const id of configured) {
+    if (!all[id]) console.warn(`[ai] AI_PROVIDER_ORDER names "${id}", which is not a provider. Ignoring it.`)
+  }
+
+  const chosen = configured.map((id) => all[id]).filter((p): p is LLMProvider => !!p && p.available())
+  if (chosen.length) return chosen
+
+  /* Nothing configured, or nothing configured that exists. Fall back to
+     the built-in order rather than turning the assistant off — the
+     default provider needs no key, so an empty list is never the
+     correct answer. */
+  if (configured.length) {
+    console.warn(`[ai] AI_PROVIDER_ORDER="${configured.join(',')}" matched no usable provider; using the defaults.`)
+  }
+  return DEFAULT_ORDER.map((id) => all[id]).filter((p): p is LLMProvider => !!p && p.available())
 }
