@@ -33,7 +33,6 @@ export default async function About() {
         title="What this is"
         chips={
           <>
-            <Chip icon="database">{coverage.observations.toLocaleString()} prices collected</Chip>
             <Chip icon="public">Zimbabwe</Chip>
           </>
         }
@@ -49,24 +48,7 @@ export default async function About() {
         </p>
       </Card>
 
-      {/* Coverage ----------------------------------------------------- */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="Where it stands" />
-        <div className="liz-grid-metrics stagger">
-          <MetricWidget
-            label="Prices collected"
-            value={coverage.observations.toLocaleString()}
-            unit={`${coverage.currentObservations.toLocaleString()} current era`}
-            icon="database"
-          />
-          <MetricWidget label="Distinct items" value={coverage.items.toLocaleString()} icon="sell" />
-          <MetricWidget label="Official statistics" value={coverage.officialStatistics.toLocaleString()} icon="verified" status="official" />
-          <MetricWidget label="Exchange rates" value={coverage.exchangeRates.toLocaleString()} unit="every published basis" icon="currency_exchange" />
-        </div>
-        <p className="t-xs num" style={{ color: 'var(--text-3)', marginTop: 12 }}>
-          {fmtDate(coverage.earliest)} – {fmtDate(coverage.latest)}
-        </p>
-      </section>
+
 
       {/* Strengths and gaps, as chips rather than a confession --------- */}
       <section style={{ marginTop: 44 }}>

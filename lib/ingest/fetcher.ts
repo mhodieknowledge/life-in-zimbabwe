@@ -33,9 +33,9 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-async function throttle(host: string) {
+async function throttle(host: string, minIntervalMs = MIN_INTERVAL_MS) {
   const last = lastRequest.get(host) ?? 0
-  const wait = last + MIN_INTERVAL_MS - Date.now()
+  const wait = last + minIntervalMs - Date.now()
   if (wait > 0) await sleep(wait)
   lastRequest.set(host, Date.now())
 }
@@ -58,6 +58,14 @@ export type FetchOptions = {
   skipRobots?: boolean
   timeoutMs?: number
   retries?: number
+  /**
+   * Seconds between requests to this host, where one per second is too
+   * slow to be useful. A shop catalogue that serves ten rows a page needs
+   * a thousand requests, which at the default rate is twenty minutes and
+   * blows the whole run's budget. A JSON endpoint built to be called by a
+   * shopfront tolerates a faster, still modest, cadence.
+   */
+  minIntervalMs?: number
 }
 
 function cachePath(url: string) {
@@ -106,7 +114,7 @@ export async function politeFetch(
   let lastError = ''
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) await sleep(2 ** attempt * 1000)
-    await throttle(u.host)
+    await throttle(u.host, opts?.minIntervalMs)
     const started = Date.now()
     try {
       const res = await fetch(url, {

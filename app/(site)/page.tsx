@@ -150,7 +150,7 @@ export default async function Home() {
 
             <div className="liz-vhero__actions">
               <Button href="/plan" variant="filled" size="lg" icon="tune">
-                Build my life picture
+                Open the Simulator
               </Button>
             </div>
           </div>
@@ -283,7 +283,7 @@ export default async function Home() {
             </p>
             <div style={{ marginTop: 18 }}>
               <Button href="/plan" variant="filled" size="lg" trailingIcon="arrow_forward">
-                Build my life picture
+                Open the Simulator
               </Button>
             </div>
           </div>
@@ -318,7 +318,7 @@ export default async function Home() {
           <span className="liz-foundation__tag">Community</span>
         </div>
         <p className="t-sm" style={{ color: 'var(--text-3)', marginTop: 14 }}>
-          {coverage.observations.toLocaleString()} prices collected so far.
+
         </p>
       </section>
 

@@ -26,7 +26,7 @@ import { Logo } from './Logo'
  * what the visitor came for.
  */
 const PRIMARY_NAV = [
-  { href: '/plan', label: 'Plan', icon: 'tune' },
+  { href: '/plan', label: 'Simulator', icon: 'tune' },
   { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
   { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
@@ -34,15 +34,51 @@ const PRIMARY_NAV = [
 
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'Plan my cost', icon: 'tune' },
+  { href: '/plan', label: 'Life in Zimbabwe Simulator', icon: 'tune' },
   { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+]
+
+/**
+ * Footer columns.
+ *
+ * A single wrapping row of seven links reflows into a ragged block at
+ * every width and reads as a pile. Grouped columns give each link a
+ * left edge to line up on, and give the group a name.
+ */
+const FOOTER_COLUMNS = [
+  {
+    title: 'Work it out',
+    links: [
+      { href: '/plan', label: 'Simulator' },
+      { href: '/compare', label: 'Compare cities' },
+      { href: '/calculators', label: 'Calculators' },
+      { href: '/ask', label: 'Ask' },
+    ],
+  },
+  {
+    title: 'Prices',
+    links: [
+      { href: '/stores', label: 'Products & prices' },
+      { href: '/cost-of-living', label: 'Explore' },
+      { href: '/data', label: 'Market data' },
+      { href: '/trends', label: 'Trends' },
+    ],
+  },
+  {
+    title: 'This site',
+    links: [
+      { href: '/about', label: 'About' },
+      { href: '/contribute', label: 'Contribute a price' },
+      { href: '/credits', label: 'Photo credits' },
+    ],
+  },
 ]
 
 /** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
   { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
-  { href: '/stores', label: 'Shop prices', icon: 'storefront' },
+  { href: '/stores', label: 'Products & prices', icon: 'storefront' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: 'Trends', icon: 'trending_up' },
   { href: '/cities', label: 'Cities', icon: 'location_on' },
@@ -142,18 +178,22 @@ export function Footer() {
       <div className="page liz-footer__inner">
         <div className="liz-footer__brand">
           <Wordmark />
+          <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 10, maxWidth: '28ch' }}>
+            What life in Zimbabwe actually costs, worked out from real prices.
+          </p>
         </div>
 
-        <nav className="liz-footer__links" aria-label="Footer">
-          <Link href="/plan">Plan</Link>
-          <Link href="/stores">Shops</Link>
-          <Link href="/cost-of-living">Explore</Link>
-          <Link href="/data">Market data</Link>
-          <Link href="/contribute">Contribute</Link>
-          <Link href="/about">About</Link>
-          <Link href="/credits">Photo credits</Link>
-        </nav>
+        {FOOTER_COLUMNS.map((col) => (
+          <nav key={col.title} className="liz-footer__col" aria-label={col.title}>
+            <h2 className="liz-footer__coltitle">{col.title}</h2>
+            {col.links.map((l) => (
+              <Link key={l.href} href={l.href}>{l.label}</Link>
+            ))}
+          </nav>
+        ))}
+      </div>
 
+      <div className="page liz-footer__base">
         <p className="t-xs" style={{ color: 'var(--text-3)' }}>
           © {new Date().getFullYear()} Life in Zim
         </p>

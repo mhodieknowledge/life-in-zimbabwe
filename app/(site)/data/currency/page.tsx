@@ -112,7 +112,7 @@ export default async function CurrencyPage() {
           </div>
           {rates.some((r) => r.flags.length > 0) && (
             <div style={{ marginTop: 12 }}>
-              <StatusChip status="thin" />
+
               <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>
                 {rates.find((r) => r.flags.length > 0)?.flags[0].message}
               </p>

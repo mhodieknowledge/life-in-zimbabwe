@@ -661,27 +661,48 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--surface);
 }
 
+/* Two columns on a phone, brand plus three on a desktop. Every link
+   starts on its column's left edge, so the eye has one line to follow
+   instead of a wrapped ribbon. */
 .liz-footer__inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 28px;
-  padding-block: 28px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 24px;
+  padding-block: 36px 28px;
 }
 
-.liz-footer__links {
+.liz-footer__brand { grid-column: 1 / -1; }
+
+.liz-footer__col {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   font-size: 13.5px;
   color: var(--text-2);
 }
-.liz-footer__links a { transition: color var(--dur-fast) var(--ease); }
-.liz-footer__links a:hover { color: var(--text); }
+.liz-footer__coltitle {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 0;
+}
+.liz-footer__col a { transition: color var(--dur-fast) var(--ease); }
+.liz-footer__col a:hover { color: var(--text); }
 
-@media (min-width: 720px) {
-  .liz-footer__inner { flex-wrap: nowrap; }
-  .liz-footer__links { margin-left: auto; }
+.liz-footer__base {
+  padding-block: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 760px) {
+  .liz-footer__inner {
+    grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+  .liz-footer__brand { grid-column: auto; }
 }
 
 /* ==========================================================================
@@ -789,7 +810,6 @@ table { border-collapse: collapse; width: 100%; }
   justify-content: space-between;
   gap: 16px;
   padding: 20px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
 }
@@ -941,7 +961,6 @@ table { border-collapse: collapse; width: 100%; }
   position: relative;
   display: block;
   padding: 14px 40px 14px 15px;
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
   cursor: pointer;
@@ -1186,7 +1205,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-tablewrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
 }
@@ -1552,7 +1570,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-basket {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -1618,7 +1635,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-bundles {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -1802,7 +1818,6 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 .liz-chat__suggestion {
-  border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   border-radius: 999px;
@@ -1839,7 +1854,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-msg--assistant .liz-msg__bubble {
   background: var(--surface-2);
   color: var(--text);
-  border: 1px solid var(--border);
   border-bottom-left-radius: 6px;
 }
 
@@ -1970,7 +1984,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-citylist {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: var(--r-lg, 16px);
   overflow: hidden;
   background: var(--surface);
@@ -2056,7 +2069,6 @@ table { border-collapse: collapse; width: 100%; }
   align-items: center;
   gap: 14px;
   padding: 15px 16px;
-  border: 1px solid var(--border);
   border-radius: var(--r-lg, 16px);
   background: var(--surface);
   color: inherit;
@@ -2083,7 +2095,6 @@ table { border-collapse: collapse; width: 100%; }
 
 /* The shelf: a table without <table>, so it reflows on a phone. */
 .liz-shelf {
-  border: 1px solid var(--border);
   border-radius: var(--r-lg, 16px);
   overflow: hidden;
   background: var(--surface);
@@ -2129,7 +2140,6 @@ table { border-collapse: collapse; width: 100%; }
   justify-content: space-between;
   gap: 14px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
   border-radius: var(--r-lg, 16px);
   background: var(--surface);
   color: inherit;
@@ -2275,7 +2285,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-icard {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: 18px;
   overflow: hidden;
   background: var(--surface);
@@ -2343,7 +2352,6 @@ table { border-collapse: collapse; width: 100%; }
 /* Ask prompts */
 .liz-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .liz-prompt {
-  border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 999px;
   padding: 10px 15px;
@@ -2396,7 +2404,6 @@ table { border-collapse: collapse; width: 100%; }
   justify-content: space-between;
   gap: 12px;
   padding: 13px 15px;
-  border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
   color: inherit;
@@ -2482,7 +2489,6 @@ table { border-collapse: collapse; width: 100%; }
 .liz-ptile {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
   border-radius: 14px;
   overflow: hidden;
   background: var(--surface);
@@ -2543,5 +2549,79 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--primary);
   border-color: #fff;
 }
-.liz-pick:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.liz-pick:has(input:checked) { box-shadow: 0 0 0 2px var(--primary) inset; }
 .liz-pick:has(input:checked) .liz-ptile__name { color: var(--primary); }
+
+/* ==========================================================================
+   Government documents
+   ========================================================================== */
+
+/* A fee schedule is a spreadsheet; a document is a thing you queue for.
+   Cards give each one a name, a reason and a price, and let twelve of
+   them be scanned at a glance instead of read line by line. */
+.liz-grid-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.liz-doccard {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 16px 14px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.liz-doccard__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 7px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.liz-doccard__name { font-size: 14.5px; font-weight: 650; line-height: 1.25; }
+.liz-doccard__purpose { font-size: 12px; color: var(--text-3); line-height: 1.35; }
+.liz-doccard__price {
+  margin-top: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Connectivity shelves
+   ========================================================================== */
+.liz-netshelf { margin-top: 24px; }
+.liz-netshelf__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.liz-netshelf__period { margin-top: 12px; }
+.liz-netshelf__periodname {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+.liz-netshelf__hint {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}

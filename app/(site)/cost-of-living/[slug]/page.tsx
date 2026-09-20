@@ -7,6 +7,7 @@ import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricit
 import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
 import { categoryIcon, categorySubtitle, facetsFor, EVERYDAY_GOVERNMENT_FEES, isCollectionArtefact } from '@/lib/taxonomy'
+import { shelveBundles } from '@/lib/taxonomy/bundles'
 import { PageHeader, SectionHeader, Button, Chip, Card, Icon, Disclosure, EmptyState, FilterChip } from '@/components/ui'
 import { PriceRow, PriceList, StatusChip, KeyValue, Meta } from '@/components/data'
 import { TrendChart, StepChart, ChartCard } from '@/components/charts'
@@ -63,6 +64,11 @@ export default async function CategoryPage({
       ? EVERYDAY_GOVERNMENT_FEES.map((f) => ({ fee: f, item: allItems.find((i) => i.id === f.id) }))
           .filter((x): x is { fee: typeof x.fee; item: NonNullable<typeof x.item> } => x.item != null)
       : []
+  /* Connectivity is shelved rather than listed: your network, then how
+     long the bundle lasts. A flat list of ninety bundles is a dump. */
+  const shelves =
+    cat.id === 'mobile' && !query && facetId === 'all' ? shelveBundles(allItems) : []
+
   const activeFacet = facets.find((f) => f.id === facetId)
 
   const filtered = allItems
@@ -224,26 +230,65 @@ export default async function CategoryPage({
       {/* ---- What people actually need, first ---- */}
       {everyday.length > 0 && (
         <section style={{ marginTop: 28 }}>
-          <SectionHeader title="Common documents" />
-          <PriceList>
+          <SectionHeader title="Common documents" subtitle="What most people come here for." />
+          <div className="liz-grid-docs">
             {everyday.map(({ fee, item }) => (
-              <PriceRow
-                key={fee.id}
-                name={fee.label}
-                unit={null}
-                price={fmtMoney(item.median, item.currency)}
-                range={null}
-                meta={[relativeAge(item.observedAt)]}
-              />
+              <article key={fee.id} className="liz-doccard">
+                <span className="liz-doccard__icon" aria-hidden><Icon name={fee.icon} size={22} /></span>
+                <h3 className="liz-doccard__name">{fee.label}</h3>
+                <p className="liz-doccard__purpose">{fee.purpose}</p>
+                <p className="liz-doccard__price num">{fmtMoney(item.median, item.currency)}</p>
+              </article>
             ))}
-          </PriceList>
+          </div>
+        </section>
+      )}
+
+      {shelves.length > 0 && (
+        <section style={{ marginTop: 28 }}>
+          <SectionHeader title="Bundles by network" subtitle="Pick your network, then how long you want it to last." />
+          {shelves.map(({ provider, periods }) => (
+            <div key={provider.id} className="liz-netshelf">
+              <h3 className="liz-netshelf__name">
+                <Icon name={provider.icon} size={18} />
+                {provider.label}
+              </h3>
+              {periods.map(({ period, items: bundles }) => (
+                <div key={period.id} className="liz-netshelf__period">
+                  <h4 className="liz-netshelf__periodname">
+                    {period.label}
+                    <span className="liz-netshelf__hint">{period.hint}</span>
+                  </h4>
+                  <PriceList>
+                    {bundles.map((i) => (
+                      <PriceRow
+                        key={i.id}
+                        name={i.name}
+                        unit={i.unit ? unitName(i.unit) : null}
+                        price={fmtMoney(i.median, i.currency)}
+                        range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
+                        meta={[]}
+                      />
+                    ))}
+                  </PriceList>
+                </div>
+              ))}
+            </div>
+          ))}
         </section>
       )}
 
       {/* ---- Price list ---- */}
       <section style={{ marginTop: 28 }}>
-        {everyday.length > 0 && <SectionHeader title="Everything else" subtitle="Mostly statutory fines. Search to find a specific one." />}
-        {items.length > 0 ? (
+        {everyday.length > 0 && (
+          <SectionHeader
+            title="Looking for something else?"
+            subtitle="Several hundred other statutory fees and fines are held here. Search for one by name."
+          />
+        )}
+        {/* On the documents page the full schedule is a wall of fines
+            nobody scrolls. It appears once someone actually searches. */}
+        {everyday.length > 0 || shelves.length > 0 ? null : items.length > 0 ? (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
               <p className="t-label">
@@ -264,12 +309,7 @@ export default async function CategoryPage({
                   unit={i.unit ? unitName(i.unit) : null}
                   price={fmtMoney(i.median, i.currency)}
                   range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
-                  status={i.n < 3 ? 'thin' : undefined}
-                  meta={[
-                    relativeAge(i.observedAt),
-                    `${i.n} price${i.n === 1 ? '' : 's'} checked`,
-                    i.retailers > 0 ? `${i.retailers} seller${i.retailers === 1 ? '' : 's'}` : null,
-                  ].filter(Boolean) as string[]}
+                  meta={[]}
                   href={i.n > 2 ? `/trends?item=${i.id}` : undefined}
                 />
               ))}

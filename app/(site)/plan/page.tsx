@@ -16,7 +16,7 @@ import { computeLevers, biggestVariable } from '@/lib/calc/levers'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Plan your budget',
+  title: 'Life in Zimbabwe Simulator',
   description: 'Answer one question at a time and see what that life costs.',
 }
 

@@ -173,21 +173,27 @@ export function facetsFor(categoryId: string): Facet[] {
  * checked against the database at render time, so an entry that stops being
  * collected disappears rather than showing a blank row.
  */
-export type CuratedFee = { id: string; label: string }
+export type CuratedFee = {
+  id: string
+  label: string
+  /** What you are actually queueing for, in the words people use. */
+  purpose: string
+  icon: string
+}
 
 export const EVERYDAY_GOVERNMENT_FEES: CuratedFee[] = [
-  { id: 'national-id-initial-registration-for-persons-above-18-years', label: 'National ID' },
-  { id: 'replacement-of-lost-or-torn-paper-id-document', label: 'Replace a lost paper ID' },
-  { id: 'replacement-of-lost-or-defaced-metal-or-plastic-id-document-resident', label: 'Replace a lost plastic ID' },
-  { id: 'ordinary-passport', label: 'Passport' },
-  { id: 'emergency-passport', label: 'Emergency passport' },
-  { id: 'initial-birth-certifcate-for-persons-above-six-years', label: 'Birth certificate' },
-  { id: 'urgent-birthdeath-certicate', label: 'Urgent birth or death certificate' },
-  { id: 'initial-death-certificate', label: 'Death certificate' },
-  { id: 'for-fingerprint-clearance', label: 'Fingerprint clearance' },
-  { id: 'home-tv-licence-includes-radio', label: 'Home TV licence' },
-  { id: 'home-radio-licence-urban', label: 'Home radio licence' },
-  { id: 'private-car-radio-licence', label: 'Car radio licence' },
+  { id: 'national-id-initial-registration-for-persons-above-18-years', label: 'National ID', purpose: 'Your first ID at eighteen', icon: 'badge' },
+  { id: 'ordinary-passport', label: 'Passport', purpose: 'Ordinary application', icon: 'travel_explore' },
+  { id: 'emergency-passport', label: 'Emergency passport', purpose: 'When you cannot wait', icon: 'bolt' },
+  { id: 'initial-birth-certifcate-for-persons-above-six-years', label: 'Birth certificate', purpose: 'First copy, over six years old', icon: 'child_care' },
+  { id: 'initial-death-certificate', label: 'Death certificate', purpose: 'First copy', icon: 'description' },
+  { id: 'urgent-birthdeath-certicate', label: 'Urgent certificate', purpose: 'Birth or death, same day', icon: 'schedule' },
+  { id: 'replacement-of-lost-or-defaced-metal-or-plastic-id-document-resident', label: 'Replace a plastic ID', purpose: 'Lost or damaged', icon: 'credit_card' },
+  { id: 'replacement-of-lost-or-torn-paper-id-document', label: 'Replace a paper ID', purpose: 'Lost or torn', icon: 'content_copy' },
+  { id: 'for-fingerprint-clearance', label: 'Police clearance', purpose: 'Fingerprint clearance letter', icon: 'fingerprint' },
+  { id: 'home-tv-licence-includes-radio', label: 'Home TV licence', purpose: 'Includes the radio licence', icon: 'tv' },
+  { id: 'home-radio-licence-urban', label: 'Home radio licence', purpose: 'Urban household', icon: 'radio' },
+  { id: 'private-car-radio-licence', label: 'Car radio licence', purpose: 'Private vehicle', icon: 'directions_car' },
 ]
 
 /**

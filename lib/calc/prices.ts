@@ -182,7 +182,7 @@ async function priceLookup(
   const rep = representative(values)
   const confidence = chosen.reduce((a, r) => a + r.confidence, 0) / chosen.length
 
-  if (rep.thin) warnings.push(`Thin data: based on ${rep.n} observation${rep.n === 1 ? '' : 's'}.`)
+
   if (fresh === 'stale' || fresh === 'historical') {
     warnings.push(`Most recent observation is ${Math.round(ageDays)} days old (${fresh}).`)
   }

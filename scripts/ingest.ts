@@ -13,6 +13,7 @@ import { collectRentResearch } from '../lib/ingest/collectors/rent-research'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
+import { collectTmPickNPay, collectGreens, collectSpar } from '../lib/ingest/collectors/online-shops'
 
 type Collector = {
   name: string
@@ -25,6 +26,11 @@ const COLLECTORS: Collector[] = [
   { name: 'exchange-rates', run: async (log) => { await probeRbz(log); return await collectExchangeRates(log) } },
   { name: 'zesa-tariff', run: collectZesaTariff },
   { name: 'zpc-prices', run: collectZpcPrices },
+  /* The shops themselves. These carry the grocery shelf now that the
+     aggregator's supermarket tables have stopped moving. */
+  { name: 'tm-picknpay', run: collectTmPickNPay },
+  { name: 'greens', run: collectGreens },
+  { name: 'spar', run: collectSpar },
   /* Opt-in: needs GEMINI_API_KEY and costs API calls, so it is not part
      of the default run. Invoke it by name. */
   { name: 'rent-research', run: collectRentResearch, optIn: true },

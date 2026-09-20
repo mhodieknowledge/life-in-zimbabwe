@@ -159,7 +159,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                 unit={i.unit}
                 price={fmtMoney(i.median, i.currency)}
                 range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)}–${fmtMoney(i.max, i.currency)}` : null}
-                meta={[relativeAge(i.observedAt), `${i.n} obs`, i.retailers > 0 ? `${i.retailers} seller${i.retailers === 1 ? '' : 's'}` : '']}
+                meta={[]}
               />
             ))}
           </PriceList>
