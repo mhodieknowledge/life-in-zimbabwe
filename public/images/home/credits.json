@@ -65,7 +65,7 @@
   {
     "file": "cities/victoria-falls.webp",
     "title": "Natural wonders topic image Victoria falls.jpg",
-    "artist": "Victoriafälle.jpg: John Walker derivative work: Pbsouthwood",
+    "artist": "Victoriaf\u00e4lle.jpg: John Walker derivative work: Pbsouthwood",
     "licence": "Public domain",
     "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Natural_wonders_topic_image_Victoria_falls.jpg"
   },
@@ -124,5 +124,47 @@
     "artist": "Tappzman",
     "licence": "CC BY-SA 4.0",
     "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Tenda_Bus_%22baba_acho%22.jpg"
+  },
+  {
+    "file": "scenarios/arrival.webp",
+    "title": "Sunday Best Beitbridge.jpg",
+    "artist": "Macvivo at English Wikipedia (Original text: Samwise Gamgee)",
+    "licence": "CC BY-SA 3.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Sunday_Best_Beitbridge.jpg"
+  },
+  {
+    "file": "scenarios/family.webp",
+    "title": "Tonga Family Time.jpg",
+    "artist": "Fidelis Manyange aka manfidza",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Tonga_Family_Time.jpg"
+  },
+  {
+    "file": "scenarios/professional.webp",
+    "title": "First Street, Harare, Zimbabwe.jpg",
+    "artist": "Gary Bembridge",
+    "licence": "CC BY 2.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:First_Street,_Harare,_Zimbabwe.jpg"
+  },
+  {
+    "file": "scenarios/retire.webp",
+    "title": "Garden in suburban Bulawayo.jpg",
+    "artist": "JackyR",
+    "licence": "CC BY 2.5",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Garden_in_suburban_Bulawayo.jpg"
+  },
+  {
+    "file": "scenarios/student.webp",
+    "title": "Uz geology fieldschool2002.jpg",
+    "artist": "Babakathy",
+    "licence": "Public domain",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Uz_geology_fieldschool2002.jpg"
+  },
+  {
+    "file": "scenarios/two-cities.webp",
+    "title": "City of Bulawayo.jpg",
+    "artist": "G0d13",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:City_of_Bulawayo.jpg"
   }
 ]

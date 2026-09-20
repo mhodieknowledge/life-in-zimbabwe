@@ -5,7 +5,8 @@ import { PROPERTY_TYPES } from '@/data/housing'
 import { APPLIANCES, type ApplianceId } from '@/lib/calc/appliances'
 import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
 import { NETWORKS, bundlesForNetwork, hasOwnPrices, type Network } from '@/lib/calc/mobile'
-import { locations } from '@/lib/db/queries'
+import { locations, shoppableItems } from '@/lib/db/queries'
+import { groupByAisle, AISLES, aisleFor, type AisleId } from '@/lib/taxonomy/aisles'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
 import { Field, FieldGrid, TextInput, Select, ChoiceCards, CheckCards, StepActions, CarryForward } from '@/components/form'
 import { BudgetResult } from '@/components/data/BudgetResult'
@@ -77,6 +78,9 @@ function readProfile(sp: SP): BudgetProfile {
     tripFrequency: (one(sp, 'tripFrequency') as TripFrequency) || undefined,
     phones: network && bundleItemId ? [{ network, bundleItemId }] : undefined,
     includeEssentials: one(sp, 'essentials') === 'yes',
+    /* Absent means they have not reached the step; present-and-empty
+       means they cleared the list, which is a different answer. */
+    foodItems: sp.foodItems !== undefined ? many(sp, 'foodItems') : undefined,
     housingMonthly: one(sp, 'housingMonthly') ? num(sp, 'housingMonthly', 0) : undefined,
     internetMonthly: one(sp, 'internetMonthly') ? num(sp, 'internetMonthly', 0) : undefined,
     incomeMonthly: one(sp, 'incomeMonthly') ? num(sp, 'incomeMonthly', 0) : undefined,
@@ -282,7 +286,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     city: ['cityId', 'suburbId'],
     area: ['suburbId', 'propertyType', 'bedrooms'],
     who: ['adults', 'children', 'household'],
-    food: ['lifestyle', 'essentials'],
+    food: ['lifestyle', 'essentials', 'foodItems'],
     power: ['appliances'],
     travel: ['transportMode', 'tripDistance', 'tripFrequency'],
     phone: ['network', 'bundleItemId'],
@@ -395,8 +399,29 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   }
 
   if (step === 'food') {
+    const shoppable = await shoppableItems()
+    const chosen = new Set(profile.foodItems ?? [])
+    const aisles = groupByAisle(shoppable)
+
+    /* Suggestions, not defaults. Tapping one fills the list in; it can
+       then be edited item by item. Nothing is ticked until somebody
+       taps something, because the whole complaint about the old flow was
+       that it decided the shopping for you. */
+    const suggest = (ids: AisleId[]) =>
+      shoppable.filter((i) => ids.includes(aisleFor(i.name))).map((i) => i.itemId)
+
+    const SUGGESTIONS: { label: string; hint: string; ids: string[] }[] = [
+      { label: 'Everyday staples', hint: 'Mealie-meal, bread, rice, oil, sugar', ids: suggest(['staples', 'cooking']) },
+      { label: 'Add meat & chicken', hint: 'Cuts, whole birds, offals', ids: suggest(['meat', 'tinned']) },
+      { label: 'Add fruit & vegetables', hint: 'Fresh produce', ids: suggest(['produce']) },
+      { label: 'Add washing & bathroom', hint: 'Soap, washing powder, toothpaste', ids: suggest(['cleaning', 'personal', 'household']) },
+    ]
+
+    const withSuggestion = (ids: string[]) =>
+      hrefFor('food', { foodItems: [...new Set([...chosen, ...ids])].join(',') })
+
     return frame(
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <Field label="How much do you spend on food?" group>
           <ChoiceCards
             name="lifestyle"
@@ -406,20 +431,56 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           />
         </Field>
 
-        <Field
-          label="Washing and bathroom things"
-          hint="Washing powder, bath soap and toothpaste. Not food, but they come out of the same money."
-          group
-        >
-          <CheckCards
-            name="essentials"
-            values={profile.includeEssentials ? ['yes'] : []}
-            columns={1}
-            options={[{ value: 'yes', label: 'Add these to my budget', icon: 'local_laundry_service' }]}
-          />
-        </Field>
+        <div>
+          <p className="t-label" style={{ marginBottom: 8 }}>Fill the list quickly</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {SUGGESTIONS.map((sug) => (
+              <a key={sug.label} href={withSuggestion(sug.ids)} className="liz-suggest">
+                <span className="liz-suggest__body">
+                  <span className="liz-suggest__label">{sug.label}</span>
+                  <span className="liz-suggest__hint">{sug.hint}</span>
+                </span>
+                <span className="liz-suggest__count">+{sug.ids.length}</span>
+              </a>
+            ))}
+            {chosen.size > 0 && (
+              <a href={hrefFor('food', { foodItems: '' })} className="liz-inline-link" style={{ marginTop: 2 }}>
+                Clear the whole list
+              </a>
+            )}
+          </div>
+          <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 8 }}>
+            These only tick boxes for you — untick anything you do not buy.
+          </p>
+        </div>
+
+        <div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+            <p className="t-label">Your shopping list</p>
+            <span className="t-sm num" style={{ color: 'var(--text-2)', fontWeight: 650 }}>
+              {chosen.size} item{chosen.size === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 12 }}>
+            {aisles.map(({ aisle, items }) => (
+              <Field key={aisle.id} label={aisle.label} hint={aisle.hint} group>
+                <CheckCards
+                  name="foodItems"
+                  values={items.filter((i) => chosen.has(i.itemId)).map((i) => i.itemId)}
+                  columns={2}
+                  options={items.map((i) => ({
+                    value: i.itemId,
+                    label: i.name,
+                    sub: `US$${i.price.toFixed(2)}${i.unit ? ` / ${i.unit}` : ''}`,
+                  }))}
+                />
+              </Field>
+            ))}
+          </div>
+        </div>
       </div>,
-      { note: 'We fill the shopping list from real shop prices.' },
+      { note: chosen.size ? `${chosen.size} chosen` : 'Pick what your household actually buys' },
     )
   }
 

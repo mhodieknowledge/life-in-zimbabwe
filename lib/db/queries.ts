@@ -729,3 +729,66 @@ export async function shelfFor(retailerId: string, limit = 200): Promise<ShelfIt
     observedAt: r.observedAt,
   }))
 }
+
+/* ------------------------------------------------------------------ */
+/* Shoppable groceries                                                 */
+/* ------------------------------------------------------------------ */
+
+export type ShoppableItem = {
+  itemId: string
+  name: string
+  categoryId: string
+  unit: string | null
+  /** Typical current price, for showing beside the name. */
+  price: number
+  currency: string
+}
+
+/**
+ * Everything a household could actually put in a basket.
+ *
+ * Restricted to items we hold a current price for: offering someone a
+ * product and then not being able to cost it wastes the tap and makes the
+ * total quietly wrong.
+ */
+export async function shoppableItems(limit = 300): Promise<ShoppableItem[]> {
+  return memo(`shoppable:${limit}`, async () => {
+    const rows = await db
+      .select({
+        itemId: schema.items.id,
+        name: schema.items.canonicalName,
+        categoryId: schema.items.categoryId,
+        unit: schema.priceObservations.normUnit,
+        price: sql<number>`avg(${schema.priceObservations.normValueMin})`,
+        currency: schema.priceObservations.currency,
+        n: sql<number>`count(*)`,
+      })
+      .from(schema.priceObservations)
+      .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+      .where(
+        and(
+          inArray(schema.items.categoryId, [
+            'food-staples', 'food-protein', 'food-dairy', 'food-produce',
+            'personal-care', 'household-goods',
+          ]),
+          eq(schema.priceObservations.currency, 'USD'),
+          gte(schema.priceObservations.observedAt, REDENOMINATION.date),
+        ),
+      )
+      .groupBy(schema.items.id)
+      .orderBy(schema.items.canonicalName)
+      .limit(limit)
+      .all()
+
+    return rows
+      .filter((r) => Number(r.price) > 0)
+      .map((r) => ({
+        itemId: r.itemId,
+        name: r.name,
+        categoryId: r.categoryId,
+        unit: r.unit,
+        price: Number(r.price),
+        currency: r.currency,
+      }))
+  })
+}

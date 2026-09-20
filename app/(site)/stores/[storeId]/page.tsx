@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { storesWithPrices, shelfFor, rateFor, latestRates } from '@/lib/db/queries'
 import { relativeAge, unitName } from '@/lib/format'
 import { PageHeader, Card, Chip, Icon } from '@/components/ui'
+import { groupByAisle } from '@/lib/taxonomy/aisles'
 
 export const revalidate = 300
 
@@ -50,6 +51,11 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
   }
   const rows = [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name))
 
+  /* Down the aisles, not down one alphabetical list. Eighty-one products
+     running from All Purpose Cleaner to Washing Powder is a data dump;
+     nobody shops that way and nobody reads it that way. */
+  const aisles = groupByAisle(rows)
+
   const bothObserved = rows.filter((r) => r.usd != null && r.zwg != null).length
 
   return (
@@ -66,32 +72,42 @@ export default async function StorePage({ params }: { params: Promise<{ storeId:
         }
       />
 
-      <div className="liz-shelf" style={{ marginTop: 20 }}>
-        <div className="liz-shelf__head">
-          <span>Item</span>
-          <span className="liz-shelf__num">US$</span>
-          <span className="liz-shelf__num">ZiG</span>
-        </div>
+      {aisles.map(({ aisle, items }) => (
+        <section key={aisle.id} style={{ marginTop: 26 }}>
+          <div className="liz-aisle__head">
+            <Icon name={aisle.icon} size={18} style={{ color: 'var(--text-3)' }} />
+            <span className="liz-aisle__name">{aisle.label}</span>
+            <span className="liz-aisle__count">{items.length}</span>
+          </div>
 
-        {rows.map((r) => {
-          const usd = r.usd ?? (r.zwg != null && rate ? r.zwg / rate : null)
-          const zwg = r.zwg ?? (r.usd != null && rate ? r.usd * rate : null)
-          return (
-            <div key={r.itemId} className="liz-shelf__row">
-              <span className="liz-shelf__name">
-                {r.name}
-                {r.unit && <span className="liz-shelf__unit"> / {unitName(r.unit)}</span>}
-              </span>
-              <span className="liz-shelf__num num">
-                {usd == null ? '—' : `${r.usd == null ? '≈' : ''}${usd.toFixed(2)}`}
-              </span>
-              <span className="liz-shelf__num num">
-                {zwg == null ? '—' : `${r.zwg == null ? '≈' : ''}${zwg.toFixed(2)}`}
-              </span>
+          <div className="liz-shelf">
+            <div className="liz-shelf__head">
+              <span>Item</span>
+              <span className="liz-shelf__num">US$</span>
+              <span className="liz-shelf__num">ZiG</span>
             </div>
-          )
-        })}
-      </div>
+
+            {items.map((r) => {
+              const usd = r.usd ?? (r.zwg != null && rate ? r.zwg / rate : null)
+              const zwg = r.zwg ?? (r.usd != null && rate ? r.usd * rate : null)
+              return (
+                <div key={r.itemId} className="liz-shelf__row">
+                  <span className="liz-shelf__name">
+                    {r.name}
+                    {r.unit && <span className="liz-shelf__unit"> / {unitName(r.unit)}</span>}
+                  </span>
+                  <span className="liz-shelf__num num">
+                    {usd == null ? '—' : `${r.usd == null ? '≈' : ''}${usd.toFixed(2)}`}
+                  </span>
+                  <span className="liz-shelf__num num">
+                    {zwg == null ? '—' : `${r.zwg == null ? '≈' : ''}${zwg.toFixed(2)}`}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ))}
 
       <Card variant="outlined" padding={16} style={{ marginTop: 18 }}>
         <div style={{ display: 'flex', gap: 10 }}>

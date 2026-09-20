@@ -27,6 +27,8 @@ import { computeMobile, bundlesForNetwork, pickBundle, type Network } from './mo
 import { estimateHousing, suggestHome, type PropertyType } from './housing'
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
+import { pickedBasketCost } from './basket-pick'
+import { shoppableItems } from '../db/queries'
 import {
   type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
   roundRange, roundSensibly, weakest, ZERO_RANGE,
@@ -99,6 +101,14 @@ export type BudgetProfile = {
    * what someone chose to put in it.
    */
   includeEssentials?: boolean
+  /**
+   * The shopping list the planner chose.
+   *
+   * Absent means they never reached the step, and the standard basket is
+   * used. Present and empty means they cleared it, which is a different
+   * statement and is honoured.
+   */
+  foodItems?: string[]
   incomeMonthly?: number
   incomeCurrency?: string
 }
@@ -206,6 +216,46 @@ async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
 
 async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
   const mult = PRESETS[p.lifestyle].foodMultiplier
+
+  /* A chosen list is priced as chosen — no scaling up for "staples we
+     could not price", because there is no standard basket to be short
+     of. What they picked is what they buy. */
+  if (p.foodItems) {
+    if (!p.foodItems.length) return empty('food', 'No food was chosen for this plan.')
+
+    const all = await shoppableItems()
+    const chosen = all.filter((i) => p.foodItems!.includes(i.itemId))
+    const picked = await pickedBasketCost(chosen, p.adults, p.children, currency)
+    if (!picked) return empty('food', 'None of the chosen items have a current price.')
+
+    const confidence = gradeConfidence({
+      observations: picked.observations,
+      asOf: picked.asOf,
+      spread: 0.4,
+      localityMatch: 'national',
+      sourceKind: 'observation',
+    })
+
+    return {
+      id: 'food', label: LABELS.food,
+      range: bandAround(picked.typical * mult, confidence),
+      confidence,
+      missing: false, major: true,
+      assumptions: [
+        `${picked.lines.length} item${picked.lines.length === 1 ? '' : 's'} you chose, for ${p.adults + p.children} ${p.adults + p.children === 1 ? 'person' : 'people'}.`,
+      ],
+      warnings: picked.unpriced.length
+        ? [`No current price for ${picked.unpriced.slice(0, 3).join(', ')}${picked.unpriced.length > 3 ? ` and ${picked.unpriced.length - 3} more` : ''}.`]
+        : [],
+      sources: picked.sources,
+      detail: picked.lines
+        .slice()
+        .sort((a, b) => b.monthly - a.monthly)
+        .slice(0, 8)
+        .map((l) => ({ label: l.name, value: `${currency === 'USD' ? 'US$' : ''}${l.monthly.toFixed(2)}` })),
+    }
+  }
+
   const r = await foodBasketCost(p.adults, p.children, mult, currency)
   if (!r || r.priced === 0) return empty('food', 'No current food prices are held.')
 

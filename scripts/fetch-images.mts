@@ -53,6 +53,17 @@ const SLOTS: Slot[] = [
   { group: 'cities', name: 'kadoma', categories: ['Kadoma, Zimbabwe', 'Mashonaland West Province'], prefer: /kadoma|mashonaland/i, width: 900, alt: 'Kadoma' },
   { group: 'cities', name: 'chitungwiza', categories: ['Chitungwiza', 'Housing in Zimbabwe', 'Harare Province'], prefer: /chitungwiza|township|housing|suburb|street|road/i, width: 900, alt: 'Chitungwiza' },
 
+  /* Scenario cards. These need to show the person, not the country:
+     a card headed "Family with children" over a photograph of twenty
+     people in a vegetable field is worse than no photograph, because the
+     reader concludes the pictures are decoration. */
+  { group: 'scenarios', name: 'arrival', categories: ['Beitbridge', 'Airports in Zimbabwe', 'Transport in Zimbabwe'], prefer: /border|beitbridge|airport|terminal|arrival|luggage|bus/i, width: 900, alt: 'Arriving in Zimbabwe' },
+  { group: 'scenarios', name: 'professional', categories: ['Streets in Harare', 'Business in Zimbabwe', 'Buildings in Harare'], prefer: /office|business|street|avenue|worker|cbd/i, width: 900, alt: 'Working in a Zimbabwean city' },
+  { group: 'scenarios', name: 'family', categories: ['Children in Zimbabwe', 'People of Zimbabwe', 'Women of Zimbabwe'], prefer: /family|mother|father|child|children|baby|parent|siblings/i, width: 900, alt: 'A family in Zimbabwe' },
+  { group: 'scenarios', name: 'student', categories: ['University of Zimbabwe', 'Education in Zimbabwe', 'Schools in Zimbabwe'], prefer: /universit|student|school|campus|classroom|librar/i, width: 900, alt: 'Students in Zimbabwe' },
+  { group: 'scenarios', name: 'retire', categories: ['Houses in Zimbabwe', 'Buildings in Bulawayo', 'Parks in Zimbabwe'], prefer: /house|home|veranda|cottage|bungalow|park|garden/i, width: 900, alt: 'A quiet home in Zimbabwe' },
+  { group: 'scenarios', name: 'two-cities', categories: ['Bulawayo', 'Streets in Bulawayo'], prefer: /street|avenue|city|centre|building/i, width: 900, alt: 'A street in Bulawayo' },
+
   { group: 'lifestyle', name: 'market', categories: ['Markets in Zimbabwe', 'Mbare', 'Economy of Zimbabwe'], prefer: /market|mbare|vendor|stall|produce/i, width: 900, alt: 'A market in Zimbabwe' },
   { group: 'lifestyle', name: 'transport', categories: ['Buses in Zimbabwe', 'Road transport in Zimbabwe', 'Transport in Zimbabwe'], prefer: /bus|kombi|minibus|taxi|commut|terminus|rank/i, width: 900, alt: 'Getting around in Zimbabwe' },
   { group: 'lifestyle', name: 'housing', categories: ['Buildings in Zimbabwe', 'Buildings in Harare', 'Buildings in Bulawayo'], prefer: /house|home|residen|suburb|flat|apartment|roof|cottage/i, width: 900, alt: 'Homes in Zimbabwe' },

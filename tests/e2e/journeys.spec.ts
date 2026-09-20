@@ -123,9 +123,17 @@ test('a shop shows its shelf in both currencies, marking what was converted', as
 
   await open(page, '/stores/picknpay')
   // Both columns are present, and the shop's own till rate is stated.
-  await expect(page.getByText('US$', { exact: true })).toBeVisible()
-  await expect(page.getByText('ZiG', { exact: true })).toBeVisible()
+  // The header repeats once per aisle now, hence .first().
+  await expect(page.getByText('US$', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('ZiG', { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/ZiG per US\$/)).toBeVisible()
+
+  /* The shelf is walked in aisles, not as one alphabetical run from All
+     Purpose Cleaner to Washing Powder. */
+  const aisles = await page.locator('.liz-aisle__name').allInnerTexts()
+  expect(aisles.length).toBeGreaterThanOrEqual(5)
+  expect(aisles).toContain('Meat & chicken')
+  expect(aisles).toContain('Bathroom & personal')
 
   /* Pick n Pay posts some prices in each currency, so the page must show
      observed figures AND converted ones — and a converted figure has to
@@ -134,6 +142,31 @@ test('a shop shows its shelf in both currencies, marking what was converted', as
   const body = await page.evaluate(() => document.body.innerText)
   expect(body).toMatch(/≈/)
   await expect(page.getByText(/only saw one currency and converted/i)).toBeVisible()
+})
+
+test('the shopping step suggests but never chooses', async ({ page }) => {
+  await open(page, '/plan?step=food')
+
+  /* Nothing is ticked until the shopper taps something. The whole
+     complaint about the old flow was that it decided the shopping and
+     then priced it without showing the list. */
+  await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(0)
+
+  // Items are grouped into aisles, with their price on the card.
+  await expect(page.getByText('Staples & bread').first()).toBeVisible()
+  await expect(page.getByText('Meat & chicken').first()).toBeVisible()
+
+  // A suggestion fills the list in.
+  await page.locator('.liz-suggest').first().click()
+  await page.waitForLoadState('networkidle')
+  const ticked = await page.locator('input[name=foodItems]:checked').count()
+  expect(ticked).toBeGreaterThan(5)
+
+  // And anything in it can be taken out again.
+  const card = page.locator('label.liz-choice').filter({ hasText: 'Beans Dried' }).first()
+  await card.scrollIntoViewIfNeeded()
+  await card.click({ force: true })
+  await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(ticked - 1)
 })
 
 test('compare answers which city is cheaper in plain words', async ({ page }) => {
