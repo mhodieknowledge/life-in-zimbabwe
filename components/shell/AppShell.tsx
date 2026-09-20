@@ -151,6 +151,7 @@ export function Footer() {
           <Link href="/data">Market data</Link>
           <Link href="/contribute">Contribute</Link>
           <Link href="/about">About</Link>
+          <Link href="/credits">Photo credits</Link>
         </nav>
 
         <p className="t-xs" style={{ color: 'var(--text-3)' }}>

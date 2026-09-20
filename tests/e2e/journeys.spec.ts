@@ -59,10 +59,18 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
      database". The homepage had drifted into the second: category tiles
      with counts, a movers grid, and the number of observations as the
      headline fact. */
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/what would your life/i)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/really cost you/i)
   await expect(page.locator('form[action="/ask"] input[name=q]')).toBeVisible()
   // Scoped to the hero: the drawer also links to /plan but is closed.
-  await expect(page.locator('.liz-hero a[href="/plan"]')).toBeVisible()
+  await expect(page.locator('.liz-vhero a[href="/plan"]')).toBeVisible()
+
+  /* The hero is a photograph of Zimbabwe, not a gradient. A page about
+     living somewhere should look like the place. */
+  await expect(page.locator('.liz-vhero__img img')).toBeVisible()
+
+  // Every major city is offered, not only the two we hold suburbs for.
+  const cityRail = page.locator('.liz-citycard__media')
+  expect(await cityRail.count()).toBeGreaterThanOrEqual(8)
 
   // The category catalogue belongs on Explore, not here.
   await expect(page.locator('.liz-grid-movers')).toHaveCount(0)

@@ -2151,3 +2151,204 @@ table { border-collapse: collapse; width: 100%; }
   white-space: nowrap;
 }
 .liz-lever__delta--up { color: var(--up); }
+
+/* ------------------------------------------------------------------ */
+/* Home — image-led sections                                           */
+/* ------------------------------------------------------------------ */
+
+/* Hero: the photograph carries the page, the text sits on a scrim so it
+   stays readable over whatever the image happens to be doing. */
+.liz-vhero {
+  position: relative;
+  isolation: isolate;
+  min-height: 560px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.liz-vhero__img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.liz-vhero__img img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Two stops rather than a flat wash: the top stays light enough to see
+   the city, the bottom goes dark enough to read 40px type on. */
+.liz-vhero__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 14, 26, 0.22) 0%,
+    rgba(8, 14, 26, 0.55) 46%,
+    rgba(8, 14, 26, 0.88) 100%
+  );
+}
+
+.liz-vhero__inner { padding-top: 88px; padding-bottom: 36px; width: 100%; }
+.liz-vhero__copy { max-width: 620px; color: #fff; }
+.liz-vhero h1 { color: #fff; text-wrap: balance; }
+.liz-vhero__sub { color: rgba(255, 255, 255, 0.88); margin-top: 14px; max-width: 46ch; }
+
+.liz-vhero__prompt { margin-top: 24px; }
+.liz-vhero__label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  margin-bottom: 9px;
+}
+
+.liz-vhero__box {
+  display: flex;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 999px;
+  padding: 6px 6px 6px 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  align-items: center;
+}
+.liz-vhero__box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  padding: 11px 8px;
+  color: var(--text);
+  outline: none;
+}
+.liz-vhero__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+@media (max-width: 720px) {
+  .liz-vhero { min-height: 520px; }
+  .liz-vhero__inner { padding-top: 72px; }
+}
+
+/* Carousels: scroll-snap, so swipe works with no JavaScript at all and
+   the next card peeks to say the row moves. */
+.liz-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(230px, 250px);
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  padding: 2px 0 10px;
+  /* Bleed to the screen edge so a card can sit half-off it. */
+  margin-inline: calc(var(--gutter, 16px) * -1);
+  padding-inline: var(--gutter, 16px);
+}
+.liz-rail::-webkit-scrollbar { display: none; }
+.liz-rail > * { scroll-snap-align: start; }
+
+@media (min-width: 900px) {
+  .liz-rail { grid-auto-columns: minmax(268px, 1fr); margin-inline: 0; padding-inline: 0; }
+}
+
+/* An image card: picture on top, words under it, whole thing tappable. */
+.liz-icard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.liz-icard:hover { border-color: var(--text-3); transform: translateY(-2px); }
+
+.liz-icard__media { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); }
+.liz-icard__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.liz-icard__body { padding: 14px 15px 16px; display: flex; flex-direction: column; gap: 4px; }
+.liz-icard__title { font-size: 15.5px; font-weight: 660; }
+.liz-icard__sub { font-size: 13px; color: var(--text-2); }
+.liz-icard__go {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 640;
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* City card: the name sits on the photograph, with its cost under it. */
+.liz-citycard__media { aspect-ratio: 3 / 4; }
+@media (min-width: 900px) { .liz-citycard__media { aspect-ratio: 4 / 5; } }
+
+.liz-citycard__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 14px;
+  background: linear-gradient(180deg, rgba(8, 14, 26, 0) 40%, rgba(8, 14, 26, 0.82) 100%);
+  color: #fff;
+}
+.liz-citycard__name { font-size: 18px; font-weight: 720; letter-spacing: -0.01em; }
+.liz-citycard__cost { font-size: 13.5px; color: rgba(255, 255, 255, 0.9); margin-top: 2px; }
+
+/* A full-bleed panel with a photograph behind it, for the two big calls
+   to action. */
+.liz-panel {
+  position: relative;
+  isolation: isolate;
+  border-radius: 22px;
+  overflow: hidden;
+  min-height: 300px;
+  display: flex;
+  align-items: flex-end;
+}
+.liz-panel__img { position: absolute; inset: 0; z-index: -2; }
+.liz-panel__img img { width: 100%; height: 100%; object-fit: cover; }
+.liz-panel__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(8, 14, 26, 0.25) 0%, rgba(8, 14, 26, 0.86) 100%);
+}
+.liz-panel__body { padding: 26px 22px; color: #fff; max-width: 560px; }
+.liz-panel__body h2, .liz-panel__body h3 { color: #fff; }
+.liz-panel__body p { color: rgba(255, 255, 255, 0.88); margin-top: 8px; }
+
+/* Ask prompts */
+.liz-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.liz-prompt {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 10px 15px;
+  font-size: 13.5px;
+  color: var(--text);
+  text-decoration: none;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  transition: background var(--dur-1) var(--ease);
+}
+.liz-prompt:hover { background: var(--surface-2); }
+
+/* The data foundation: two names, not a catalogue. */
+.liz-foundation { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.liz-foundation__tag {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  background: var(--surface);
+}

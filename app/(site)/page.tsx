@@ -1,162 +1,351 @@
+import Image from 'next/image'
 import Link from 'next/link'
-import { dataCoverage } from '@/lib/db/queries'
-import { Button, Card, Icon, SectionHeader } from '@/components/ui'
-import { HeroArt } from '@/components/shell/HeroArt'
+import { dataCoverage, priceMovers } from '@/lib/db/queries'
 import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { formatRange } from '@/lib/calc/range'
+import { fmtMoney, unitName } from '@/lib/format'
+import { Button, Icon, SectionHeader } from '@/components/ui'
+import { Trend } from '@/components/data'
+import { ImageCard, CityCard } from '@/components/home/ImageCard'
 
-/* Cached and revalidated rather than rebuilt per request. Collectors
-   run at most daily, so serving a five-minute-old page costs nothing in
-   accuracy and turns every navigation from a round trip to the database
-   into a static serve. */
 export const revalidate = 300
 
 /**
- * Situations people actually arrive with, each seeding the planner with
- * the household it implies and nothing else. They are entry points, not
- * finished answers — the planner still asks where and how you want to live.
+ * The front door.
+ *
+ * This page had drifted into a catalogue — category tiles with counts, a
+ * movers grid, the number of observations as the headline fact — so a
+ * first-time visitor read it as "a place to check Zimbabwe prices". The
+ * product is the opposite: tell it how you live and it works out the
+ * month.
+ *
+ * So the sequence is a journey rather than an index. This is Zimbabwe;
+ * this could be your life; people live differently; cities differ; here
+ * is what shapes a month; things change; let us work out your number; and
+ * only at the end, quietly, what the answers are built from.
+ *
+ * Photographs carry it. They are real Zimbabwean places under licences
+ * that permit reuse, stored in the repository rather than hotlinked, and
+ * credited at /credits.
  */
+
 const SCENARIOS = [
-  { label: 'Moving back to Zimbabwe', sub: 'Budget before you land', icon: 'public', href: '/plan?household=2:0&lifestyle=balanced' },
-  { label: 'Young professional', sub: 'One adult, renting', icon: 'group', href: '/plan?household=1:0&lifestyle=balanced' },
-  { label: 'Student', sub: 'Shared, minimal', icon: 'school', href: '/plan?household=1:0&lifestyle=essential' },
-  { label: 'Family of four', sub: 'Two adults, two children', icon: 'home_work', href: '/plan?household=2:2&lifestyle=balanced' },
-  { label: 'Retiring in Zimbabwe', sub: 'Quieter, comfortable', icon: 'savings', href: '/plan?household=2:0&lifestyle=premium' },
-  { label: 'Harare vs Bulawayo', sub: 'Same household, both cities', icon: 'compare_arrows', href: '/compare' },
+  {
+    label: 'Moving back to Zimbabwe',
+    sub: 'Work out the month before you land',
+    href: '/plan?household=2:0&lifestyle=balanced&step=city',
+    src: '/images/home/cities/harare.webp',
+    alt: 'A market stall in Harare',
+  },
+  {
+    label: 'Young professional',
+    sub: 'One adult, renting',
+    href: '/plan?household=1:0&lifestyle=balanced&step=city',
+    src: '/images/home/cities/mutare.webp',
+    alt: 'A street in Mutare',
+  },
+  {
+    label: 'Family with children',
+    sub: 'Two adults, two children',
+    href: '/plan?household=2:2&lifestyle=balanced&step=city',
+    src: '/images/home/lifestyle/people.webp',
+    alt: 'A group of people in Zimbabwe',
+  },
+  {
+    label: 'Student',
+    sub: 'Shared, minimal',
+    href: '/plan?household=1:0&lifestyle=essential&step=city',
+    src: '/images/home/lifestyle/food.webp',
+    alt: 'A meal being prepared',
+  },
+  {
+    label: 'Retiring here',
+    sub: 'Quieter, comfortable',
+    href: '/plan?household=2:0&lifestyle=premium&step=city',
+    src: '/images/home/lifestyle/landscape.webp',
+    alt: 'The Zimbabwean landscape',
+  },
+  {
+    label: 'Harare or Bulawayo?',
+    sub: 'Same life, different city',
+    href: '/compare',
+    src: '/images/home/cities/bulawayo.webp',
+    alt: 'A suburb of Bulawayo',
+  },
 ]
+
+/** What a month is actually made of, as parts of a life. */
+const DRIVERS = [
+  { label: 'Housing', sub: 'Rent, and where you choose to live', href: '/cost-of-living/housing', src: '/images/home/lifestyle/housing.webp', alt: 'A home in Zimbabwe' },
+  { label: 'Food', sub: 'What your household eats in a month', href: '/cost-of-living/food-produce', src: '/images/home/lifestyle/market.webp', alt: 'Grains for sale at a market' },
+  { label: 'Getting around', sub: 'Fares, fuel and running a car', href: '/cost-of-living/fuel', src: '/images/home/lifestyle/transport.webp', alt: 'A bus in Zimbabwe' },
+  { label: 'Power and water', sub: 'What it costs to keep the lights on', href: '/cost-of-living/electricity', src: '/images/home/lifestyle/power.webp', alt: 'Kariba Dam' },
+]
+
+/** One photograph per city, so the row is places rather than rows. */
+const CITY_IMAGE: Record<string, { src: string; alt: string }> = {
+  'harare-city': { src: '/images/home/cities/harare.webp', alt: 'Harare' },
+  'bulawayo-city': { src: '/images/home/cities/bulawayo.webp', alt: 'Bulawayo' },
+  'mutare': { src: '/images/home/cities/mutare.webp', alt: 'Mutare' },
+  'gweru': { src: '/images/home/cities/gweru.webp', alt: 'Gweru' },
+  'masvingo-city': { src: '/images/home/cities/masvingo.webp', alt: 'Masvingo' },
+  'victoria-falls': { src: '/images/home/cities/victoria-falls.webp', alt: 'Victoria Falls' },
+  'kwekwe': { src: '/images/home/cities/kwekwe.webp', alt: 'Kwekwe' },
+  'chinhoyi': { src: '/images/home/cities/chinhoyi.webp', alt: 'Chinhoyi' },
+  'kadoma': { src: '/images/home/cities/kadoma.webp', alt: 'Kadoma' },
+  'chitungwiza': { src: '/images/home/cities/chitungwiza.webp', alt: 'Chitungwiza' },
+}
+
+const ASK_PROMPTS = [
+  'Can a family of four live on US$1,500 a month?',
+  'How much should I budget for food?',
+  'Is Bulawayo cheaper than Harare for my life?',
+  'What would running a car cost me each month?',
+]
+
+const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
+const bare = (v: number) => Math.round(v).toLocaleString()
 
 export default async function Home() {
   const coverage = await dataCoverage()
-  const cityRanking = await rankCitiesByCost()
+  const { ranked } = await rankCitiesByCost()
+  const movers = (await priceMovers(8)).filter((m) => Math.abs(m.changePct) >= 1).slice(0, 6)
+  const people = REFERENCE_HOUSEHOLD.adults + REFERENCE_HOUSEHOLD.children
 
   return (
     <>
-      {/* ============================ HERO ============================ */}
-      <section className="liz-hero">
-        <div className="page liz-hero__inner liz-hero__inner--single">
-          <div className="liz-hero__copy anim-rise">
-            <h1 className="t-display">
-              What would your life<br />in Zimbabwe cost?
-            </h1>
+      {/* ===================== 1. THIS IS ZIMBABWE ==================== */}
+      <section className="liz-vhero">
+        <div className="liz-vhero__img">
+          <Image
+            src="/images/home/hero/harare-skyline.webp"
+            alt="The centre of Harare"
+            fill
+            priority
+            sizes="100vw"
+          />
+        </div>
+        <div className="liz-vhero__scrim" aria-hidden="true" />
 
-            <p className="t-body" style={{ color: 'var(--text-2)', marginTop: 16, maxWidth: '44ch' }}>
-              Tell us where you are going and how you live. We work out the month from real
-              Zimbabwean prices.
+        <div className="page liz-vhero__inner">
+          <div className="liz-vhero__copy anim-rise">
+            <h1 className="t-display">Know what life in Zimbabwe will really cost you.</h1>
+            <p className="t-body liz-vhero__sub">
+              Rent, food, transport, electricity and everyday costs — worked out for your city,
+              your household and the way you actually live.
             </p>
 
-            {/* The primary action. Not a search box beside the real buttons —
-                this IS the way in, and it goes to the assistant, which runs
-                the same engine the planner does. */}
-            <form method="get" action="/ask" className="liz-askbox">
-              <input
-                className="liz-input liz-askbox__input"
-                type="search"
-                name="q"
-                placeholder="I'm moving to Bulawayo with my wife and two children…"
-                aria-label="Describe your move"
-              />
-              <Button type="submit" variant="filled" icon="auto_awesome">Ask</Button>
-            </form>
+            <div className="liz-vhero__prompt">
+              <span className="liz-vhero__label">Tell us about your life</span>
+              <form method="get" action="/ask" className="liz-vhero__box">
+                <input
+                  type="search"
+                  name="q"
+                  placeholder="I'm moving to Bulawayo with my wife and two children…"
+                  aria-label="Describe your move"
+                />
+                <Button type="submit" variant="filled" icon="auto_awesome">Ask</Button>
+              </form>
+            </div>
 
-            <div className="liz-hero__cta">
+            <div className="liz-vhero__actions">
               <Button href="/plan" variant="filled" size="lg" icon="tune">
-                Work out my cost
+                Build my life picture
               </Button>
             </div>
-          </div>
-
-          <div className="liz-hero__art" aria-hidden="true">
-            <HeroArt />
           </div>
         </div>
       </section>
 
-      {/* ========================= SCENARIOS ========================= */}
-      <section className="page" style={{ paddingTop: 44 }}>
-        <SectionHeader title="Or start from a situation like yours" subtitle="Each one opens the planner with that household already filled in." />
-        <div className="liz-grid-tiles stagger">
+      {/* ================ 2. PEOPLE LIVE DIFFERENTLY ================== */}
+      <section className="page" style={{ paddingTop: 48 }}>
+        <SectionHeader
+          title="Start with a situation like yours"
+          subtitle="Each one opens the planner with that household already filled in."
+        />
+        <div className="liz-rail">
           {SCENARIOS.map((s) => (
-            <Card key={s.label} href={s.href} variant="outlined" padding={18}>
-              <Icon name={s.icon} size={22} style={{ color: 'var(--text-3)' }} />
-              <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>{s.label}</p>
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>{s.sub}</p>
-            </Card>
+            <ImageCard
+              key={s.label}
+              href={s.href}
+              src={s.src}
+              alt={s.alt}
+              title={s.label}
+              sub={s.sub}
+              cta={s.href === '/compare' ? 'Compare' : 'Explore'}
+            />
           ))}
         </div>
       </section>
 
-
-      {/* ==================== CHEAPEST TO LIVE IN ================== */}
-      {cityRanking.ranked.length > 0 && (
-        <section className="page" style={{ paddingTop: 44 }}>
+      {/* =================== 3. CITIES ARE DIFFERENT ================== */}
+      {ranked.length > 0 && (
+        <section className="page" style={{ paddingTop: 52 }}>
           <SectionHeader
-            title="Where it costs less to live"
-            subtitle={`What a family of ${REFERENCE_HOUSEHOLD.adults + REFERENCE_HOUSEHOLD.children} spends in a month, rent included.`}
+            title="Life looks different from city to city"
+            subtitle={`What the same household — ${people} people, rent included — could spend in each.`}
+            action="Compare cities"
+            actionHref="/compare"
           />
-
-          <div className="liz-citylist">
-            {cityRanking.ranked.map((c, i) => (
-              <Link key={c.cityId} href={`/plan?cityId=${c.cityId}&step=area`} className="liz-cityrow">
-                <span className="liz-cityrow__rank">{i + 1}</span>
-                <span className="liz-cityrow__name">
-                  {c.name}
-                  {i === 0 && <span className="liz-cityrow__tag">Cheapest</span>}
-                </span>
-                <span className="liz-cityrow__cost num">
-                  {formatRange(c.range, (v) => `US$${v.toLocaleString()}`, (v) => v.toLocaleString())}
-                </span>
-                <span className="liz-cityrow__go"><Icon name="chevron_right" size={18} /></span>
-              </Link>
-            ))}
+          <div className="liz-rail">
+            {ranked.map((c) => {
+              const img = CITY_IMAGE[c.cityId]
+              if (!img) return null
+              return (
+                <CityCard
+                  key={c.cityId}
+                  href={`/plan?cityId=${c.cityId}&household=2:2&step=area`}
+                  src={img.src}
+                  alt={img.alt}
+                  name={c.name}
+                  cost={`${formatRange(c.range, money, bare)} a month`}
+                />
+              )
+            })}
           </div>
-
-          {cityRanking.unpriced.length > 0 && (
-            <p className="t-sm" style={{ color: 'var(--text-3)', marginTop: 14 }}>
-              We cannot price rent in {cityRanking.unpriced.map((u) => u.name).join(', ')} yet,
-              so they are left out rather than ranked on an incomplete total.
-            </p>
-          )}
         </section>
       )}
 
-      {/* ========================== NEXT STEP ======================= */}
-      <section className="page" style={{ paddingTop: 56 }}>
-        <div className="liz-grid-tiles">
-          <Card variant="filled" padding={22}>
-            <Icon name="tune" size={26} style={{ color: 'var(--primary)' }} />
-            <h3 className="t-h3" style={{ marginTop: 12 }}>Work out your own costs</h3>
-            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-              A few questions about where you live and who you live with.
-            </p>
-            <div style={{ marginTop: 16 }}>
-              <Button href="/plan" variant="filled" size="sm" trailingIcon="arrow_forward">Start</Button>
-            </div>
-          </Card>
-
-          <Card variant="filled" padding={22}>
-            <Icon name="auto_awesome" size={26} style={{ color: 'var(--primary)' }} />
-            <h3 className="t-h3" style={{ marginTop: 12 }}>Just ask</h3>
-            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-              Type a question and get an answer from real prices.
-            </p>
-            <div style={{ marginTop: 16 }}>
-              <Button href="/ask" variant="outlined" size="sm" trailingIcon="arrow_forward">Ask</Button>
-            </div>
-          </Card>
+      {/* ============= 4. LIFE HAS DIFFERENT COST DRIVERS ============= */}
+      <section className="page" style={{ paddingTop: 52 }}>
+        <SectionHeader
+          title="What will shape your monthly budget?"
+          subtitle="The parts of a month that move the total most."
+        />
+        <div className="liz-rail">
+          {DRIVERS.map((d) => (
+            <ImageCard
+              key={d.label}
+              href={d.href}
+              src={d.src}
+              alt={d.alt}
+              title={d.label}
+              sub={d.sub}
+              cta="See prices"
+            />
+          ))}
         </div>
       </section>
 
-      {/* ========================== FOOTNOTE ======================== */}
+      {/* ====================== 5. THINGS CHANGE ====================== */}
+      {movers.length > 0 && (
+        <section className="page" style={{ paddingTop: 52 }}>
+          <SectionHeader
+            title="What's changing"
+            subtitle="Recent moves — and what they could mean for you."
+            action="All trends"
+            actionHref="/trends"
+          />
+          <div className="liz-rail">
+            {movers.map((m) => (
+              <Link key={m.itemId} href={`/plan?step=city`} className="liz-icard">
+                <span className="liz-icard__body" style={{ padding: '16px 16px 18px' }}>
+                  <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                    <span className="liz-icard__title clamp-2">{m.name}</span>
+                    <Trend pct={m.changePct} />
+                  </span>
+                  <span className="t-metric-sm num" style={{ marginTop: 8 }}>
+                    {fmtMoney(m.current, m.currency)}
+                    {m.unit && (
+                      <span className="t-xs" style={{ color: 'var(--text-3)', marginLeft: 4 }}>
+                        /{unitName(m.unit)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="liz-icard__go">
+                    What this means for me <Icon name="arrow_forward" size={15} />
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* =============== 6. LET US WORK OUT YOUR NUMBER =============== */}
       <section className="page" style={{ paddingTop: 56 }}>
-        <div className="liz-trust">
-          <span className="t-sm" style={{ color: 'var(--text-2)' }}>
-            Powered by <strong style={{ color: 'var(--text)' }}>{coverage.observations.toLocaleString()}</strong>{' '}
-            real Zimbabwean prices. Where we do not have one, we say so rather than guess.
-            {' '}
-            <Link href="/cost-of-living" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-              See the prices
+        <div className="liz-panel">
+          <div className="liz-panel__img">
+            <Image
+              src="/images/home/lifestyle/housing.webp"
+              alt="A home in Zimbabwe"
+              fill
+              loading="lazy"
+              sizes="(max-width: 1240px) 100vw, 1240px"
+            />
+          </div>
+          <div className="liz-panel__scrim" aria-hidden="true" />
+          <div className="liz-panel__body">
+            <h2 className="t-h2">See your number.</h2>
+            <p className="t-body">
+              Tell us where you live, who you live with and how you live. We build the month from
+              current Zimbabwean prices — and show you what would change it.
+            </p>
+            <div style={{ marginTop: 18 }}>
+              <Button href="/plan" variant="filled" size="lg" trailingIcon="arrow_forward">
+                Build my life picture
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================ 7. ASK ========================== */}
+      <section className="page" style={{ paddingTop: 52 }}>
+        <SectionHeader title="Have a question about life in Zimbabwe?" />
+        <p className="t-body" style={{ color: 'var(--text-2)', maxWidth: '56ch' }}>
+          Ask in your own words. Answers come from the prices we hold — and where we do not have
+          something, it says so instead of guessing.
+        </p>
+        <div className="liz-prompts">
+          {ASK_PROMPTS.map((q) => (
+            <Link key={q} href={`/ask?q=${encodeURIComponent(q)}`} className="liz-prompt">
+              {q}
             </Link>
-          </span>
+          ))}
+        </div>
+      </section>
+
+      {/* ================= 8. WHAT IT IS BUILT FROM =================== */}
+      <section className="page" style={{ paddingTop: 52 }}>
+        <SectionHeader title="Built from real Zimbabwe data" />
+        <p className="t-body" style={{ color: 'var(--text-2)', maxWidth: '58ch' }}>
+          Official statistics give us the foundation. Prices people actually meet in the shops
+          keep it honest.
+        </p>
+        <div className="liz-foundation">
+          <span className="liz-foundation__tag">ZIMSTAT</span>
+          <span className="liz-foundation__tag">Community</span>
+        </div>
+        <p className="t-sm" style={{ color: 'var(--text-3)', marginTop: 14 }}>
+          {coverage.observations.toLocaleString()} prices collected so far.
+        </p>
+      </section>
+
+      {/* ===================== 9. HELP KEEP IT TRUE =================== */}
+      <section className="page" style={{ paddingTop: 40, paddingBottom: 8 }}>
+        <div className="liz-panel" style={{ minHeight: 240 }}>
+          <div className="liz-panel__img">
+            <Image
+              src="/images/home/lifestyle/market.webp"
+              alt="Grains for sale at a Zimbabwean market"
+              fill
+              loading="lazy"
+              sizes="(max-width: 1240px) 100vw, 1240px"
+            />
+          </div>
+          <div className="liz-panel__scrim" aria-hidden="true" />
+          <div className="liz-panel__body">
+            <h3 className="t-h3">Seen a price recently?</h3>
+            <p className="t-body">
+              Help keep the picture of Zimbabwe current. It takes a minute and no account.
+            </p>
+            <div style={{ marginTop: 16 }}>
+              <Button href="/contribute" variant="filled" trailingIcon="arrow_forward">
+                Share a price
+              </Button>
+            </div>
+          </div>
         </div>
       </section>
     </>

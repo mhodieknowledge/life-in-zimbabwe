@@ -103,6 +103,51 @@ const BANDS: Record<Tier, Partial<Record<PropertyType, Record<number, Band>>>> =
   },
 }
 
+/**
+ * Every major city, positioned against Harare.
+ *
+ * Eight of the ten cities held no rent at all, so any "where is cheaper"
+ * question dropped them rather than answering — which is worse than an
+ * estimate, because a reader takes an absent city for one we have nothing
+ * to say about rather than one we simply have not collected.
+ *
+ * ZIMSTAT cannot close this. Its monthly release carries provincial
+ * inflation RATES and a single national poverty line; a rate tells you how
+ * fast prices move, never what a thing costs, and the national poverty
+ * line is one figure for the whole country. There is no published
+ * provincial cost level to read off.
+ *
+ * So these are editorial positions against Harare, reasoned from what
+ * each place is: the capital sets the ceiling; Bulawayo runs below it;
+ * Victoria Falls is a tourist economy that prices in US dollars and sits
+ * high despite its size; Chitungwiza is a dormitory town whose rents sit
+ * well under the city it commutes into; the provincial centres fall
+ * between. They are labelled estimates everywhere they surface, and the
+ * rent research collector overwrites them with real asking prices for
+ * each city as it runs.
+ */
+const CITY_FACTOR: Record<string, number> = {
+  'harare-city': 1.0,
+  'bulawayo-city': 0.88,
+  'victoria-falls': 0.95,
+  'mutare': 0.78,
+  'gweru': 0.72,
+  'kwekwe': 0.68,
+  'kadoma': 0.66,
+  'masvingo-city': 0.70,
+  'chinhoyi': 0.66,
+  'chitungwiza': 0.58,
+}
+
+/**
+ * Cities whose bands come from the factor above rather than from their
+ * own suburbs. Harare and Bulawayo are excluded: they have real suburbs
+ * seeded, and those average into something better than a factor.
+ */
+const FACTOR_CITIES = Object.keys(CITY_FACTOR).filter(
+  (id) => !SUBURBS.some((s) => s.cityId === id),
+)
+
 export type HousingSeedRow = {
   cityId: string
   suburbId: string | null
@@ -181,6 +226,27 @@ export function housingSeedRows(): HousingSeedRow[] {
         monthlyMin: Math.round(min * 0.8),
         monthlyMax: Math.round(max * 1.25),
       })
+    }
+  }
+
+  /* The cities with no suburbs of their own. Harare's medium-density
+     band is the reference, scaled by the city's position and widened the
+     same way the suburb-derived fallbacks are, because the suburb is
+     unknown here as well. */
+  const reference = BANDS['medium-density']
+  for (const cityId of FACTOR_CITIES) {
+    const factor = CITY_FACTOR[cityId]
+    for (const [propertyType, byBedrooms] of Object.entries(reference)) {
+      for (const [bedrooms, band] of Object.entries(byBedrooms as Record<number, Band>)) {
+        rows.push({
+          cityId,
+          suburbId: null,
+          propertyType: propertyType as PropertyType,
+          bedrooms: Number(bedrooms),
+          monthlyMin: Math.round(band.min * factor * 0.8),
+          monthlyMax: Math.round(band.max * factor * 1.25),
+        })
+      }
     }
   }
 

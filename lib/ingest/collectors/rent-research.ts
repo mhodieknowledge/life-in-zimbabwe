@@ -20,9 +20,10 @@
  * audited and corrected.
  */
 import { db, schema } from '../../db'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { GeminiProvider } from '../../ai/providers'
 import { SUBURBS, type Suburb } from '../../../data/housing'
+import { CITIES } from '../../../data/reference'
 
 /** What we ask about. More combinations means more calls, so keep it tight. */
 const SHAPES: { propertyType: string; bedrooms: number }[] = [
@@ -132,11 +133,44 @@ export function parseResearch(text: string): Researched | null {
   }
 }
 
-function prompt(suburb: Suburb, shape: { propertyType: string; bedrooms: number }): string {
+/**
+ * What we research: every seeded suburb, plus every major city that has
+ * no suburbs of its own.
+ *
+ * Those cities previously held no rent at all, so they were dropped from
+ * every comparison. They now carry an editorial estimate, and this is
+ * what replaces it with real asking prices. A city-level figure is
+ * coarser than a suburb one, which is exactly right for a place where we
+ * do not yet hold suburbs.
+ */
+type Target = { id: string; name: string; cityId: string; cityName: string; suburbId: string | null }
+
+export function researchTargets(): Target[] {
+  const cityName = (id: string) => CITIES.find((c) => c.id === id)?.name ?? id
+
+  const suburbTargets: Target[] = SUBURBS.map((s) => ({
+    id: s.id,
+    name: s.name,
+    cityId: s.cityId,
+    cityName: cityName(s.cityId),
+    suburbId: s.id,
+  }))
+
+  const cityTargets: Target[] = CITIES.filter(
+    (c) => c.isMajor && !SUBURBS.some((s) => s.cityId === c.id),
+  ).map((c) => ({ id: c.id, name: c.name, cityId: c.id, cityName: c.name, suburbId: null }))
+
+  return [...suburbTargets, ...cityTargets]
+}
+
+function prompt(target: Target, shape: { propertyType: string; bedrooms: number }): string {
+  const where = target.suburbId
+    ? `${target.name}, ${target.cityName}, Zimbabwe`
+    : `${target.cityName}, Zimbabwe`
   return [
-    `Search for current residential rental listings for a ${shape.bedrooms}-bedroom ${shape.propertyType} to rent in ${suburb.name}, ${suburb.cityId === 'harare-city' ? 'Harare' : 'Bulawayo'}, Zimbabwe.`,
+    `Search for current residential rental listings for a ${shape.bedrooms}-bedroom ${shape.propertyType} to rent in ${where}.`,
     '',
-    'Use only asking rents from actual listings, agents or classifieds. Ignore sale prices, nightly or short-stay rates, and anything not in that suburb.',
+    'Use only asking rents from actual listings, agents or classifieds. Ignore sale prices, nightly or short-stay rates, and anything outside that area.',
     'Rents in Zimbabwe are usually quoted in US dollars. If a figure is in ZiG, do not convert it — leave it out.',
     '',
     'Reply with ONLY this JSON and nothing else:',
@@ -160,14 +194,15 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
   let searches = 0
   let quotaExhausted = false
 
-  const total = SUBURBS.length * SHAPES.length
+  const targets = researchTargets()
+  const total = targets.length * SHAPES.length
   if (total > MAX_SEARCHES_PER_RUN) {
     log(`  rent research: ${total} searches wanted but the per-run cap is ${MAX_SEARCHES_PER_RUN}; the run will stop there.`)
   }
   log(`  rent research: up to ${Math.min(total, MAX_SEARCHES_PER_RUN)} grounded searches, paced at ${PACE_MS}ms.`)
 
   outer:
-  for (const suburb of SUBURBS) {
+  for (const suburb of targets) {
     for (const shape of SHAPES) {
       if (searches >= MAX_SEARCHES_PER_RUN) {
         log(`  rent research: stopped at the ${MAX_SEARCHES_PER_RUN}-search cap for this run.`)
@@ -229,7 +264,10 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
         .delete(schema.housingRanges)
         .where(
           and(
-            eq(schema.housingRanges.suburbId, suburb.id),
+            suburb.suburbId
+              ? eq(schema.housingRanges.suburbId, suburb.suburbId)
+              : isNull(schema.housingRanges.suburbId),
+            eq(schema.housingRanges.cityId, suburb.cityId),
             eq(schema.housingRanges.propertyType, shape.propertyType),
             eq(schema.housingRanges.bedrooms, shape.bedrooms),
             eq(schema.housingRanges.sourceKind, 'research'),
@@ -239,7 +277,7 @@ export async function collectRentResearch(log: (s: string) => void): Promise<num
 
       await db.insert(schema.housingRanges).values({
         cityId: suburb.cityId,
-        suburbId: suburb.id,
+        suburbId: suburb.suburbId,
         propertyType: shape.propertyType,
         bedrooms: shape.bedrooms,
         bathrooms: null,
