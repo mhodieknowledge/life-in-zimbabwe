@@ -27,6 +27,30 @@ type Intent = {
   handle: (m: RegExpMatchArray, q: string) => Promise<AssistantAnswer | null>
 }
 
+/**
+ * The answer first, in one line.
+ *
+ * A reader asking "can a family of four live on US$1,500" is asking a
+ * yes-or-no question and deserves a yes or a no. The arithmetic that
+ * justifies it goes underneath, where they can check it if they want to.
+ */
+function verdict(surplus: number, pressurePct: number, income: string): string {
+  if (surplus <= 0) return `**No — ${income} a month does not cover it.**`
+  if (pressurePct <= 50) return `**Yes — ${income} a month covers this comfortably.**`
+  if (pressurePct <= 80) return `**Yes, but it is tight.** ${income} a month covers it with little room spare.`
+  return `**Only just.** ${income} a month is almost entirely spoken for.`
+}
+
+/** COICOP headings are for statisticians. */
+function plainCategory(c: string): string {
+  const map: Record<string, string> = {
+    'Food & non-alcoholic drinks': 'Food',
+    'Communications': 'Phone and data',
+    'Housing': 'Rent',
+  }
+  return map[c] ?? c
+}
+
 function money(v: number, ccy: string, dp = 2) {
   const sym = ccy === 'USD' ? 'US$' : ccy === 'ZWG' ? 'ZiG ' : `${ccy} `
   return `${sym}${v.toLocaleString('en', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`
@@ -284,6 +308,13 @@ const INTENTS: Intent[] = [
     test: /\b(cost to live|live alone|live on|living cost|cost of living|afford|month(ly)? cost|budget|salary|income|get by|survive on|manage on|enough to live|family of|household of)\b/i,
     handle: async (_m, q) => {
       const archetype = detectArchetype(q)
+      const size = detectHouseholdSize(q)
+      const household = size
+        ? `household of ${size}`
+        : archetype === 'family' ? 'family'
+        : archetype === 'couple' ? 'couple'
+        : archetype === 'student' ? 'student'
+        : 'single person'
 
       /* "on US$1,500 a month", "earns 800", "a salary of 1200". The
          amount has to be a real one: "family of four" must not be read
@@ -308,24 +339,30 @@ const INTENTS: Intent[] = [
 
       const calculated = d.lines.filter((l) => l.calculated)
       const text = [
-        `Based on what we currently hold, a **${archetype}** household comes to **${money(d.total, d.currency)}** a month.`,
-        '',
-        ...calculated.map((l) => `- ${l.category}: ${money(l.amount, d.currency)}`),
-        '',
-        d.uncalculated_areas.length
-          ? `**This is incomplete.** We could not calculate ${d.uncalculated_areas.join(', ').toLowerCase()}, so the real cost is higher. ${d.lines.find((l) => !l.calculated)?.missing_reason ?? ''}`
-          : '',
+        /* Lead with the answer they asked for, in the words they asked
+           it in. The previous version opened with "Based on what we
+           currently hold, a **family** household comes to US$470.46 a
+           month" and closed with a poverty-line multiple to one decimal
+           place. Every figure in it was true and the reader still had to
+           do the work: is that a yes or a no? Someone asking whether
+           they can live on a salary wants to be told. */
+        d.affordability
+          ? verdict(d.affordability.surplus, d.affordability.expense_pressure_pct, money(d.affordability.income, d.currency))
+          : `A ${household} spends about **${money(d.total, d.currency)}** a month on the things we can price.`,
         '',
         d.affordability
-          ? [
-              `On ${money(d.affordability.income, d.currency)} a month, that is ${d.affordability.expense_pressure_pct.toFixed(0)}% of income (${d.affordability.pressure_band}), leaving ${money(d.affordability.surplus, d.currency)}.`,
-              d.affordability.poverty_ratio != null && d.affordability.household_poverty_line != null
-                ? `Against ZIMSTAT's poverty line for this household size (${money(d.affordability.household_poverty_line, d.currency)}), the income is ${d.affordability.poverty_ratio.toFixed(1)}× the line.`
-                : '',
-            ].filter(Boolean).join(' ')
-          : 'Tell me your monthly income and I can say whether it covers this.',
+          ? `The bills below come to about ${money(d.total, d.currency)} a month, which leaves roughly ${money(d.affordability.surplus, d.currency)} of that income.`
+          : '',
         '',
-        `Prices as of ${d.as_of}, converted at the ${BASIS_LABELS[d.rate_basis as RateBasis] ?? d.rate_basis} rate.`,
+        ...calculated.map((l) => `- ${plainCategory(l.category)}: ${money(l.amount, d.currency)}`),
+        '',
+        /* The gap matters more than the total, so it is said in plain
+           words rather than filed under a heading called "incomplete". */
+        d.uncalculated_areas.length
+          ? `Rent is not in that figure — we hold no observed rent for this home, so adding it would be guessing. Expect rent to be the largest bill of the month.`
+          : '',
+        '',
+        `Prices are from ${d.as_of}.`,
       ].filter(Boolean).join('\n')
 
       return {

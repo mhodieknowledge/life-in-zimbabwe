@@ -9,6 +9,7 @@
 import { getPrice, warmPrices } from './prices'
 import { FOOD_BASKET, foodEquivalence } from './household'
 import type { SourceRef } from './types'
+import { genericPrice } from '../db/queries'
 
 export type BasketCost = {
   /** Cost of the items we could price. */
@@ -65,14 +66,32 @@ export async function foodBasketCost(
       const r = await getPrice(id, { currency, currentEraOnly: true, unit: entry.priceUnit, minConfidence: 0.01 })
       if (r && r.n > 0) { hit = r; break }
     }
-    if (!hit) { missing.push(entry.label); continue }
+    /* No branded slug is priced — usually because the source that
+       carried that exact brand went quiet. Ask what the kind of thing
+       costs instead: any loaf answers "what does bread cost". Same unit
+       only, because a per-packet price multiplied by a quantity in
+       kilograms is not a cheaper basket, it is a wrong one.
 
-    typical += entry.perAdultMonth * eq * multiplier * hit.median
+       Without this the basket dropped bread, sugar, rice, milk and eggs
+       while the shelf held a hundred and four loaves, and then the
+       budget engine multiplied what survived by 1/coverage to make up
+       the difference. That scale-up was the platform inventing a number
+       to cover its own gap — the one thing it is not allowed to do. */
+    let median = hit?.median ?? null
+    if (median == null) {
+      const generic = await genericPrice(entry.key, entry.priceUnit)
+      if (generic) median = generic.median
+    }
+    if (median == null) { missing.push(entry.label); continue }
+
+    typical += entry.perAdultMonth * eq * multiplier * median
     priced++
-    observations += hit.n
-    if (!asOf || hit.observedAt > asOf) asOf = hit.observedAt
-    if (!oldest || hit.observedAt < oldest) oldest = hit.observedAt
-    for (const s of hit.sources) sources.set(s.id, s)
+    observations += hit?.n ?? 0
+    if (hit) {
+      if (!asOf || hit.observedAt > asOf) asOf = hit.observedAt
+      if (!oldest || hit.observedAt < oldest) oldest = hit.observedAt
+      for (const s of hit.sources) sources.set(s.id, s)
+    }
   }
 
   if (priced === 0) return null

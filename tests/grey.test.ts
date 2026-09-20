@@ -57,7 +57,7 @@ describe('the Grey tool protocol', () => {
   })
 
   it('leads the rotation with the model that keeps to the protocol', () => {
-    expect(GREY_MODELS[0]).toBe('gemini-3.1')
+    expect(GREY_MODELS[0]).toBe('gemini-3.8-flash')
     /* The list is the whole point: on any given day most of it is
        returning 502, and which part varies. */
     expect(GREY_MODELS.length).toBeGreaterThanOrEqual(15)

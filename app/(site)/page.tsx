@@ -1,14 +1,14 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { dataCoverage, priceMovers } from '@/lib/db/queries'
-import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
+import { REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { essentialsCost } from '@/lib/calc/essentials'
+import { foodBasketCost } from '@/lib/calc/basket'
 import { adviseElectricity } from '@/lib/calc/electricity'
 import { fmtMoney, unitName } from '@/lib/format'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Trend } from '@/components/data'
 import { productKeyFor } from '@/lib/taxonomy/product-images'
-import { BarList } from '@/components/charts'
 
 export const revalidate = 300
 
@@ -68,9 +68,6 @@ const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
 
 export default async function Home() {
   const coverage = await dataCoverage()
-  const { ranked } = await rankCitiesByCost()
-  const cheapest = ranked[0]
-  const dearest = ranked[ranked.length - 1]
   /* A catalogue of ten thousand lines throws up movers nobody budgets
      around — a gin, a bag of crisps, a novelty cup. The row only carries
      things the picture rules recognise as household goods. */
@@ -83,10 +80,15 @@ export default async function Home() {
      rather than written into the copy. If either cannot be priced today
      its band simply does not render — better a shorter page than a
      confident number with nothing behind it. */
+  /* Food plus the cleaning basics, both from prices we actually hold.
+     `essentials.total` is the NUMBER OF ITEMS in the basket, not their
+     cost — reading it as money is how the front page came to offer a
+     family of four a month of basic needs for US$2.55. */
   const essentials = await essentialsCost(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
-  const basket =
-    essentials && essentials.total > 0
-      ? { low: essentials.total * 0.85, high: essentials.total * 1.2 }
+  const food = await foodBasketCost(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children, 1)
+  const basics =
+    food && essentials
+      ? { typical: food.typical + essentials.typical, priced: food.priced + essentials.priced, of: food.total + essentials.total }
       : null
 
   /* What a typical Zimbabwean home actually runs, priced through the real
@@ -164,54 +166,27 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* =================== 3. CITIES ARE DIFFERENT ==================
-          A ranking, not a photo rail. The rail asked a stock photograph of
-          each town to carry the comparison, and a roadside verge in
-          Chitungwiza beside a colonial facade in Kadoma says something
-          about the photographers, not about what a month costs. The
-          figures are the point, and cheapest-first is the shape of the
-          answer. */}
-      {ranked.length > 1 && (
-        <section className="page" style={{ paddingTop: 52 }}>
-          <SectionHeader
-            title="What a month costs, town by town"
-            subtitle="Two adults and two children on the basics — rent, food, power and kombi fares. No car, no geyser, nothing spare."
-            action="Compare cities"
-            actionHref="/compare"
-          />
-          <div className="liz-citychart">
-            <BarList
-              title="Monthly cost of the same household, by town"
-              items={ranked.map((c) => ({ label: c.name, value: Math.round(c.range.typical) }))}
-              format={money}
-            />
-            {/* Rent is most of the figure, so a reader who only sees the
-                total is reading a rent map without being told. */}
-            {cheapest.rent && dearest.rent && (
-              <p className="liz-citychart__note">
-                Rent is most of it: {money(cheapest.rent.typical)} of {cheapest.name}&rsquo;s{' '}
-                {money(cheapest.range.typical)}, {money(dearest.rent.typical)} of {dearest.name}&rsquo;s{' '}
-                {money(dearest.range.typical)}. Everything else — food, electricity, getting to work —
-                costs roughly the same wherever you are.
-              </p>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* ============ 3b. THE BASIC NEEDS BASKET, FEATURED ============ */}
-      {basket && (
+      {/* ====== 3. WHAT THE SHOPPING COSTS — MEASURED, NOT MODELLED ======
+          This is deliberately the shopping only. Rent is the largest line
+          in any Zimbabwean budget and we hold no observed rent — the
+          portals block collection, so every rent figure on this platform
+          is a compiled reference band. A front page is no place for one:
+          leading with a monthly total that is two-thirds an estimate
+          teaches the reader to trust a number we cannot stand behind. So
+          the total is not shown until the rent in it is real. */}
+      {basics && (
         <section className="page" style={{ paddingTop: 52 }}>
           <div className="liz-band">
-            <span className="liz-band__eyebrow">The basic needs basket</span>
-            <h2 className="liz-band__title">What a household has to buy before anything else</h2>
+            <span className="liz-band__eyebrow">The month&rsquo;s shopping</span>
+            <h2 className="liz-band__title">What two adults and two children eat and wash with</h2>
             <p className="liz-band__figure num">
-              {fmtMoney(basket.low, 'USD')} – {fmtMoney(basket.high, 'USD')}
+              {money(basics.typical)}
               <span className="t-sm" style={{ color: 'var(--text-3)', fontWeight: 500, marginLeft: 8 }}>a month</span>
             </p>
             <p className="liz-band__note">
-              Mealie-meal, bread, cooking oil, soap and washing powder for two adults and two
-              children — priced from what the shops are charging now, not a survey average.
+              Mealie meal, bread, oil, sugar, rice, beans, milk, eggs, vegetables, soap and washing
+              powder — {basics.priced} of {basics.of} priced from what the shops are charging this
+              week, not a survey average. Rent, school fees and transport are on top of this.
             </p>
             <div>
               <Button href="/products" variant="filled" trailingIcon="arrow_forward">

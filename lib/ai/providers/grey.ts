@@ -37,8 +37,15 @@ const ENDPOINT = process.env.GREY_API_URL?.trim() || 'https://grey-api.vercel.ap
  * which ones varies hour to hour.
  */
 export const GREY_MODELS = [
+  /* 3.8-flash leads: it answers in about two seconds where 3.1 takes
+     three and a half, and its knowledge is a year newer. Newer is not
+     current — asked what year it is, it says 2025, and today is 2026 —
+     which is why the prompt states the date and why every figure still
+     comes from a tool. 3.7-flash is demoted; it returns 400 to every
+     request at the moment, and a dead model at the front of the list is
+     a round of the budget spent on nothing. */
+  'gemini-3.8-flash',
   'gemini-3.1',
-  'gemini-3.7-flash',
   'gemini-2.5-flash',
   'gpt-5.2',
   'gpt-5',
@@ -53,6 +60,7 @@ export const GREY_MODELS = [
   'glm-4.6v-flash',
   'step-3.7-flash',
   'gpt-4.1-nano',
+  'gemini-3.7-flash',
   'grok',
   'nova-ai',
   'pi-ai',
