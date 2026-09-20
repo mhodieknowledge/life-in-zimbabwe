@@ -173,7 +173,21 @@ export async function collectTmPickNPay(log: (s: string) => void): Promise<numbe
   }
 
   const pages = first.data.last_page ?? 1
-  log(`  TM Pick n Pay: ${first.data.total} products across ${pages} pages`)
+
+  /* A slice per run, rotating by the day.
+     The whole catalogue is about a thousand pages, and writing it to a
+     network database takes longer than any sane per-collector budget —
+     it was abandoned mid-crawl at eight minutes, and again at
+     forty-five. Restarting from page one each time meant the early
+     pages were re-read daily and the later ones never read at all.
+     Now each run takes the next slice and wraps, so the catalogue is
+     covered every few days and every run finishes inside its budget. */
+  const perRun = envPositiveInt('TM_PAGES_PER_RUN', 350)
+  const slice = Math.min(perRun, pages)
+  const day = envInt('TM_OFFSET', Math.floor(Date.now() / 86_400_000))
+  const startPage = pages > slice ? ((day * slice) % pages) + 1 : 1
+
+  log(`  TM Pick n Pay: ${first.data.total} products across ${pages} pages; reading ${slice} from page ${startPage}`)
 
   const today = new Date().toISOString().slice(0, 10)
   const products: ShopProduct[] = []
@@ -191,17 +205,23 @@ export async function collectTmPickNPay(log: (s: string) => void): Promise<numbe
       })
     }
   }
-  take(first.data.data)
+  /* Page one was fetched to learn the page count; only keep it if this
+     run's slice actually includes it. */
+  if (startPage === 1) take(first.data.data)
 
-  /* Walk the rest in small waves. A failed page is skipped rather than
+  /* Walk the slice in small waves. A failed page is skipped rather than
      abandoning the crawl — one bad page should not cost ten thousand
      prices. */
   let failed = 0
-  for (let start = 2; start <= pages; start += TM_CONCURRENCY) {
-    const wave = []
-    for (let p = start; p < start + TM_CONCURRENCY && p <= pages; p++) {
-      wave.push(fetchJson<TmPage>('tm-picknpay', `${TM_API}?page=${p}`, { maxAgeMs: 6 * 60 * 60 * 1000, minIntervalMs: TM_INTERVAL_MS }))
-    }
+  const wanted: number[] = []
+  for (let i = startPage === 1 ? 1 : 0; i < slice; i++) {
+    wanted.push(((startPage - 1 + i) % pages) + 1)
+  }
+
+  for (let start = 0; start < wanted.length; start += TM_CONCURRENCY) {
+    const wave = wanted.slice(start, start + TM_CONCURRENCY).map((p) =>
+      fetchJson<TmPage>('tm-picknpay', `${TM_API}?page=${p}`, { maxAgeMs: 6 * 60 * 60 * 1000, minIntervalMs: TM_INTERVAL_MS }),
+    )
     for (const res of await Promise.all(wave)) {
       if (res.data?.data) take(res.data.data)
       else failed++
