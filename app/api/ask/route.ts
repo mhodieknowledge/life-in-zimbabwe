@@ -21,6 +21,12 @@ export const dynamic = 'force-dynamic'
  */
 export const maxDuration = 60
 
+/* NOTE: this is a request, not a guarantee. On a deployment that caps
+   functions at ten seconds it is silently ignored, and every model call
+   is killed mid-flight — the symptom is an assistant that answers
+   deterministically in production and perfectly in development. On
+   Vercel the setting that grants it is Fluid compute. */
+
 const bodySchema = z.object({
   question: z.string().min(2).max(500),
   /* Prior turns, so a follow-up like "and in Bulawayo?" means something.

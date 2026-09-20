@@ -16,8 +16,18 @@ import { answerDeterministically, type AssistantAnswer } from './deterministic'
 import { availableProviders, type ChatMessage, type ToolSpec } from './providers'
 import { db, schema } from '../db'
 import { createHash } from 'node:crypto'
+import { envPositiveInt } from '../env'
 
-const MAX_TOOL_ROUNDS = 5
+/**
+ * How many times the model may call a tool before it has to answer.
+ *
+ * Five rounds is the right number when there is time for five. Under a
+ * ten-second request ceiling there is time for two, and a loop that
+ * spends the budget looking things up gets killed before it writes a
+ * sentence — which reads to the user as the assistant having nothing to
+ * say. Raise it with the host's limit.
+ */
+const MAX_TOOL_ROUNDS = envPositiveInt('AI_TOOL_ROUNDS', 4)
 
 /**
  * A look inside the loop, for when an answer comes back wrong or empty.

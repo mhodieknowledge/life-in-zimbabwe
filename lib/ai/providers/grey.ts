@@ -69,22 +69,31 @@ export const GREY_MODELS = [
 /**
  * One model's own timeout. The whole attempt has its own budget below.
  *
- * Thirty seconds was most of the request budget spent on a single model
- * that was not going to answer. The ones that do answer take ten to
- * fifteen, so anything past twenty is a model to give up on while there
- * is still time to try another.
+ * Measured, not guessed: a first call carrying the full prompt and the
+ * tool list comes back in five to fifteen seconds, and it varies run to
+ * run on the same question. Eighteen covers the slow end without waiting
+ * on a model that has plainly stopped.
+ *
+ * THE HOST HAS TO ALLOW THE TIME. A grounded answer is at least two
+ * calls — look it up, then write the sentence — so ten to thirty seconds
+ * is the honest floor, and a deployment that caps a request at ten
+ * seconds will kill every one of them. That is not a tuning problem:
+ * tuning below the floor only means aborting sooner and falling back
+ * anyway, having spent the time. Give the request room, or accept that
+ * the deterministic engine is the assistant.
  */
-const PER_MODEL_TIMEOUT_MS = 20_000
+const PER_MODEL_TIMEOUT_MS = envPositiveInt('GREY_MODEL_TIMEOUT_MS', 18_000)
 
 /**
  * How long the whole rotation may take before giving up.
  *
- * Nineteen models at thirty seconds each is nine minutes, which is not an
- * answer, it is an abandonment. A request that cannot be served in well
- * under a minute should fall through to the deterministic engine, which
- * always works.
+ * It has to leave room inside the host's ten-second ceiling to run the
+ * tools and render the answer, or the request is killed with nothing to
+ * show and the reader gets the deterministic fallback anyway — slower,
+ * and for no benefit. Seven and a half seconds is two attempts at the
+ * fast model.
  */
-const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 38_000)
+const TOTAL_BUDGET_MS = envPositiveInt('GREY_BUDGET_MS', 25_000)
 
 type Choice = { message?: { content?: string | null }; finish_reason?: string }
 type Completion = { choices?: Choice[]; error?: { message?: string } }
