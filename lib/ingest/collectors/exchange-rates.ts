@@ -149,6 +149,83 @@ export async function collectExchangeRates(log: (s: string) => void): Promise<nu
     log(`  er-api failed: ${er.error}`)
   }
 
+  written += await collectInasiRates(log)
+
+  return written
+}
+
+/**
+ * The official rate, from the Reserve Bank, by way of a mirror.
+ *
+ * rbz.co.zw sits behind a Radware challenge page, so the central bank's
+ * own numbers cannot be read directly. This endpoint republishes them —
+ * the daily middle rate with its bid and ask, carrying the RBZ date each
+ * figure was actually set on, which matters because the bank publishes on
+ * working days and the rate stands over a weekend.
+ *
+ * It also carries rand and pula, the two currencies Zimbabweans price
+ * imports and cross-border trips in, and about nine months of history, so
+ * one call backfills a series rather than adding a single point.
+ */
+const INASI_RATES_URL =
+  process.env.INASI_RATES_URL?.trim() || 'https://inasi-exchange-rates.inasidev.workers.dev/rates'
+
+type InasiLeg = { rate?: number; bid?: number; ask?: number; source?: string }
+type InasiDay = { date?: string; base?: string } & Record<string, InasiLeg | string | undefined>
+type InasiPayload = { success?: boolean; count?: number; rates?: InasiDay[] }
+
+/** Currencies to take. Anything else in the payload is ignored. */
+const INASI_QUOTES = ['ZWG', 'ZAR', 'BWP'] as const
+
+export async function collectInasiRates(log: (s: string) => void): Promise<number> {
+  const res = await fetchJson<InasiPayload>('inasi', INASI_RATES_URL, { maxAgeMs: 60 * 60 * 1000 })
+  if (!res.data?.rates?.length) {
+    log(`  inasi rates: nothing returned — ${res.error ?? 'empty payload'}`)
+    return 0
+  }
+
+  let written = 0
+  let skipped = 0
+
+  for (const day of res.data.rates) {
+    const at = typeof day.date === 'string' ? day.date.slice(0, 10) : null
+    if (!at || !/^\d{4}-\d{2}-\d{2}$/.test(at)) { skipped++; continue }
+
+    for (const quote of INASI_QUOTES) {
+      const leg = day[quote]
+      if (!leg || typeof leg === 'string') continue
+      const rate = Number(leg.rate)
+      if (!Number.isFinite(rate) || rate <= 0) { skipped++; continue }
+
+      /* The bank's own date, not the date this feed republished it on.
+         Without it a Monday reading looks like a fresh Monday rate when
+         it is Friday's still standing. */
+      const note = typeof leg.source === 'string' && leg.source ? leg.source : null
+
+      const rows: { basis: string; rate: number }[] = [{ basis: 'official', rate }]
+      /* Bid and ask are the band banks may actually deal inside, which is
+         what a reader changing money meets. Only ZWG carries them. */
+      if (Number.isFinite(Number(leg.bid)) && Number(leg.bid) > 0) rows.push({ basis: 'official_bid', rate: Number(leg.bid) })
+      if (Number.isFinite(Number(leg.ask)) && Number(leg.ask) > 0) rows.push({ basis: 'official_ask', rate: Number(leg.ask) })
+
+      for (const r of rows) {
+        const ins = await db
+          .insert(schema.exchangeRates)
+          .values({
+            base: 'USD', quote, basis: r.basis, rate: r.rate,
+            observedAt: at, sourceId: 'inasi', fetchId: res.fetchId,
+            qualityFlags: note
+              ? JSON.stringify([{ code: 'restated_source', severity: 'info', message: note }])
+              : null,
+          })
+          .onConflictDoNothing()
+          .run()
+        written += ins.rowsAffected
+      }
+    }
+  }
+
+  log(`  inasi rates: ${written} written from ${res.data.rates.length} days (${skipped} skipped)`)
   return written
 }
 

@@ -350,6 +350,7 @@ async function transportCategory(p: BudgetProfile, currency: string): Promise<Bu
       vehicleType: p.vehicleType ?? 'saver',
       farePerTrip: p.farePerTrip,
       commuters: p.adults,
+      cityId: p.cityId,
     },
     currency,
   )

@@ -316,6 +316,7 @@ async function transportLine(p: HouseholdProfile, currency: string): Promise<Cos
         vehicleType: (p.vehicleType ?? 'saver') as VehicleType,
         farePerTrip: p.farePerTrip,
         commuters: p.commuters ?? p.adults,
+        cityId: p.locationId,
       },
       currency,
     )

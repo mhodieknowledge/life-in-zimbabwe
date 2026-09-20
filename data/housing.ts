@@ -162,6 +162,12 @@ export function housingSeedRows(): HousingSeedRow[] {
   const rows: HousingSeedRow[] = []
   for (const s of SUBURBS) {
     const byType = BANDS[s.tier]
+    /* The bands are written against Harare. Applying a suburb's own city
+       factor is the difference between a model and a lookup table: without
+       it Kumalo and Borrowdale both returned $500–900 for a three-bedroom
+       house, so the whole suburb question was cosmetic and Bulawayo came
+       out as expensive as Harare. */
+    const factor = CITY_FACTOR[s.cityId] ?? 1
     for (const [propertyType, byBedrooms] of Object.entries(byType)) {
       for (const [bedrooms, band] of Object.entries(byBedrooms as Record<number, Band>)) {
         rows.push({
@@ -169,8 +175,8 @@ export function housingSeedRows(): HousingSeedRow[] {
           suburbId: s.id,
           propertyType: propertyType as PropertyType,
           bedrooms: Number(bedrooms),
-          monthlyMin: band.min,
-          monthlyMax: band.max,
+          monthlyMin: Math.round(band.min * factor),
+          monthlyMax: Math.round(band.max * factor),
         })
       }
     }
@@ -254,4 +260,4 @@ export function housingSeedRows(): HousingSeedRow[] {
 }
 
 export const HOUSING_BASIS_NOTE =
-  'Editorial reference band, not an observed price. Rental listings cannot be collected, so this is a compiled range for this suburb and property type. Community submissions replace it as they arrive.'
+  'Typical of suburbs like this one, not a price observed in it. Rental listings cannot be collected, so this is a compiled band for this kind of suburb in this city. Researched listings and community submissions replace it as they arrive.'

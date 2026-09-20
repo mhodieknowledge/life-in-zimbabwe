@@ -11,6 +11,12 @@ import { refRates } from '../db/reference'
 
 export const RATE_BASES = [
   'official',
+  /* The band a bank may actually deal inside, either side of the middle
+     rate. The Reserve Bank publishes all three; only the middle one used
+     to be collected, so the spread a person meets at a counter was
+     invisible. */
+  'official_bid',
+  'official_ask',
   'interbank_max',
   'informal_low',
   'informal_high',
@@ -22,6 +28,8 @@ export type RateBasis = (typeof RATE_BASES)[number]
 
 export const BASIS_LABELS: Record<RateBasis, string> = {
   official: 'Official (RBZ)',
+  official_bid: 'Official buying rate',
+  official_ask: 'Official selling rate',
   interbank_max: 'Maximum business rate',
   informal_low: 'Informal (low)',
   informal_high: 'Informal (high)',
@@ -32,6 +40,10 @@ export const BASIS_LABELS: Record<RateBasis, string> = {
 export const BASIS_DESCRIPTIONS: Record<RateBasis, string> = {
   official:
     'The rate published by the Reserve Bank of Zimbabwe. Used for bank transfers and formal-sector salaries.',
+  official_bid:
+    'What a bank pays you for a US dollar, at the bottom of the official band.',
+  official_ask:
+    'What a bank charges you for a US dollar, at the top of the official band.',
   interbank_max:
     'The maximum rate businesses may legally apply. Formal retailers price at or below this.',
   informal_low:

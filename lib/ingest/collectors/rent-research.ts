@@ -27,6 +27,13 @@ import { CITIES } from '../../../data/reference'
 
 /** What we ask about. More combinations means more calls, so keep it tight. */
 const SHAPES: { propertyType: string; bedrooms: number }[] = [
+  /* The cheap tier first. A garden cottage or a single room is how a very
+     large share of Zimbabwean renting actually happens, and a list that
+     starts at a one-bedroom flat prices none of it — so the planner could
+     offer "cottage" while the research behind it knew nothing about one. */
+  { propertyType: 'room', bedrooms: 1 },
+  { propertyType: 'cottage', bedrooms: 1 },
+  { propertyType: 'cottage', bedrooms: 2 },
   { propertyType: 'flat', bedrooms: 1 },
   { propertyType: 'flat', bedrooms: 2 },
   { propertyType: 'house', bedrooms: 2 },
@@ -167,8 +174,16 @@ function prompt(target: Target, shape: { propertyType: string; bedrooms: number 
   const where = target.suburbId
     ? `${target.name}, ${target.cityName}, Zimbabwe`
     : `${target.cityName}, Zimbabwe`
+  /* "A 1-bedroom room" is not how anyone advertises a room. */
+  const what =
+    shape.propertyType === 'room'
+      ? 'a single room or backyard room'
+      : shape.propertyType === 'cottage'
+        ? `a ${shape.bedrooms}-bedroom garden cottage or backyard cottage`
+        : `a ${shape.bedrooms}-bedroom ${shape.propertyType}`
+
   return [
-    `Search for current residential rental listings for a ${shape.bedrooms}-bedroom ${shape.propertyType} to rent in ${where}.`,
+    `Search for current residential rental listings for ${what} to rent in ${where}.`,
     '',
     'Use only asking rents from actual listings, agents or classifieds. Ignore sale prices, nightly or short-stay rates, and anything outside that area.',
     'Rents in Zimbabwe are usually quoted in US dollars. If a figure is in ZiG, do not convert it — leave it out.',

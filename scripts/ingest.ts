@@ -10,6 +10,7 @@ import { collectExchangeRates, probeRbz } from '../lib/ingest/collectors/exchang
 import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
 import { collectZpcPrices } from '../lib/ingest/collectors/zpc-prices'
 import { collectRentResearch } from '../lib/ingest/collectors/rent-research'
+import { collectFareResearch } from '../lib/ingest/collectors/fare-research'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
@@ -34,6 +35,9 @@ const COLLECTORS: Collector[] = [
   /* Opt-in: needs GEMINI_API_KEY and costs API calls, so it is not part
      of the default run. Invoke it by name. */
   { name: 'rent-research', run: collectRentResearch, optIn: true },
+  /* Same reason as rent: needs GEMINI_API_KEY and spends grounded
+     searches, so it is invoked by name rather than on every run. */
+  { name: 'fare-research', run: collectFareResearch, optIn: true },
   { name: 'fuel-history', run: collectFuelHistory },
   { name: 'zimstat', run: collectZimstat },
   { name: 'zpc-tables', run: collectZpcTables },
