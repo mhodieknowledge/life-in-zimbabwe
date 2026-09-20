@@ -62,8 +62,13 @@ async function braveContext(query: string, limit: number): Promise<SearchResult[
     headers: { Accept: 'application/json', 'x-subscription-token': key },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
-  /* Not on this plan, or not enabled: ordinary search still works. */
-  if (res.status === 403 || res.status === 404 || res.status === 422) return []
+  /* Not on this plan, or not enabled. Ordinary search still works, so
+     this is not fatal — but it is reported rather than passed off as an
+     empty result set, because "no results" and "not available to you"
+     need different fixes. */
+  if (res.status === 403 || res.status === 404 || res.status === 422) {
+    throw new Error(`not available on this plan (${res.status})`)
+  }
   if (!res.ok) throw new Error(`Brave context ${res.status}`)
 
   const json = (await res.json()) as {
@@ -87,22 +92,38 @@ async function braveSearch(query: string, limit: number): Promise<SearchResult[]
   const key = process.env.BRAVE_API_KEY?.trim()
   if (!key) return []
 
-  const url = new URL('https://api.search.brave.com/res/v1/web/search')
-  url.searchParams.set('q', query)
-  /* The documented ceiling is 20. */
-  url.searchParams.set('count', String(Math.min(limit, 20)))
-  /* Zimbabwe first, and recent — a fare from 2021 is worse than nothing. */
-  url.searchParams.set('country', 'zw')
-  url.searchParams.set('freshness', 'py')
-  /* More of each page than the one-line description, so a figure buried
-     mid-article still reaches the model. */
-  url.searchParams.set('extra_snippets', 'true')
+  /* Two attempts, because Brave answers 422 for a parameter your plan
+     does not include as readily as for one that is malformed — and which
+     parameters a plan includes is not visible from here. extra_snippets
+     in particular is not on every tier. So: ask for everything useful,
+     and on 422 ask again for only what every plan has. Losing the
+     refinements is a worse search; losing the search is no answer. */
+  const build = (rich: boolean) => {
+    const url = new URL('https://api.search.brave.com/res/v1/web/search')
+    url.searchParams.set('q', query)
+    /* The documented ceiling is 20. */
+    url.searchParams.set('count', String(Math.min(limit, 20)))
+    if (rich) {
+      /* Zimbabwe first, and recent — a fare from 2021 is worse than nothing.
+         Country codes are upper case in Brave's own examples. */
+      url.searchParams.set('country', 'ZW')
+      url.searchParams.set('freshness', 'py')
+      /* More of each page than the one-line description, so a figure
+         buried mid-article still reaches the model. */
+      url.searchParams.set('extra_snippets', 'true')
+    }
+    return url
+  }
 
-  const res = await fetch(url, {
-    headers: { Accept: 'application/json', 'x-subscription-token': key },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  })
-  if (!res.ok) throw new Error(`Brave ${res.status}`)
+  const call = (url: URL) =>
+    fetch(url, {
+      headers: { Accept: 'application/json', 'x-subscription-token': key },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+
+  let res = await call(build(true))
+  if (res.status === 422) res = await call(build(false))
+  if (!res.ok) throw new Error(`Brave ${res.status}${res.status === 422 ? ' (rejected even the plain query)' : ''}`)
 
   const json = (await res.json()) as {
     web?: { results?: { title?: string; url?: string; description?: string; age?: string; extra_snippets?: string[] }[] }
