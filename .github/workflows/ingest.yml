@@ -5,14 +5,19 @@ name: Collect prices
 # background worker.
 on:
   schedule:
-    # Fast-moving: exchange rates, market prices, the electricity tariff.
+    # Fast-moving and cheap: exchange rates and the electricity tariff.
     - cron: '17 */6 * * *'
-    # Slow-moving: ZIMSTAT releases and fuel history, once a day.
+    # The shops. A full TM Pick n Pay crawl is about a thousand pages, so
+    # it gets its own slot rather than riding along with the quick ones.
+    - cron: '10 3 * * *'
+    # Slow-moving: official statistics, fuel history, statutory fees.
     - cron: '43 4 * * *'
-    # Rent, once a month. It is researched from live listings via Gemini
-    # with Google Search, which is the metered call in this project, and
-    # asking rents do not move week to week. A full sweep is 120 grounded
-    # searches against a free-tier allowance of 5,000 a month.
+    # Fares, weekly. They move with the fuel price and with the season,
+    # which is faster than rent and slower than a shelf price.
+    - cron: '35 2 * * 1'
+    # Rent, once a month. Researched from live listings via Gemini with
+    # Google Search — the metered call in this project — and asking rents
+    # do not move week to week.
     - cron: '25 2 1 * *'
   workflow_dispatch:
     inputs:
@@ -30,9 +35,9 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    # The monthly rent sweep is paced to survive a free-tier key, so it is
-    # the long one: 120 searches at a few seconds apart.
-    timeout-minutes: 45
+    # The long ones are the paced grounded searches and the thousand-page
+    # shop crawl.
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
@@ -72,16 +77,20 @@ jobs:
             npx tsx scripts/ingest.ts ${{ github.event.inputs.collectors }}
           elif [ "${{ github.event.schedule }}" = "25 2 1 * *" ]; then
             npx tsx scripts/ingest.ts rent-research
+          elif [ "${{ github.event.schedule }}" = "35 2 * * 1" ]; then
+            npx tsx scripts/ingest.ts fare-research
+          elif [ "${{ github.event.schedule }}" = "10 3 * * *" ]; then
+            npx tsx scripts/ingest.ts tm-picknpay greens spar
           elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
-            npx tsx scripts/ingest.ts zimstat fuel-history
+            npx tsx scripts/ingest.ts zimstat fuel-history zpc-prices zpc-tables gov-bills
           else
-            npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
+            npx tsx scripts/ingest.ts exchange-rates zesa-tariff
           fi
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
-          # Only the rent collector uses this. Absent, that collector logs
-          # that it has no key and writes nothing; every other collector is
+          # The rent and fare collectors use this. Absent, they log that
+          # they have no key and write nothing; every other collector is
           # unaffected.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
