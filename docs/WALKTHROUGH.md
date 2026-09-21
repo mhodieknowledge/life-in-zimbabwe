@@ -272,6 +272,20 @@ actually produced. A figure no tool returned means the answer is rejected and
 rewritten under a stricter instruction; failing that, a rules-based engine
 answers instead. So the assistant and the site cannot disagree.
 
+**It tells you what it is doing.** An answer takes anywhere from fifteen
+seconds to three-quarters of a minute — it depends on how many lookups the
+question needs and how quickly the model replies, and it genuinely varies
+that much between two asks of the same question. So rather than a blank
+bubble for the whole of it, the reply shows the work as it happens:
+*Finding the suburbs*, *Looking up rent*, *Searching the web*, *Writing the
+answer*. The first of those appears immediately.
+
+The words themselves arrive only once the whole answer has passed the
+check described above. Showing them as the model types would be faster to
+watch and worse to trust: a figure we were about to reject would be on
+your screen for a second first. What you see moving is the work, not the
+sentence being written.
+
 **How it talks.** It answers the question you asked, first. Ask whether a
 family of four can live on US$1,500 and the first word is *Yes* — then the
 few figures behind it, then what is missing. It used to open "Based on what

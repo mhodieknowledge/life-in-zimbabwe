@@ -302,12 +302,56 @@ Rotation treats **HTTP error, timeout, and `200 OK` with empty content** all
 as failure — the last is the most common way these models fail.
 
 **Timing.** A first call carrying the full prompt and tool list takes 5–15
-seconds; a grounded answer needs at least two. Budgets: 18s per model, 25s
-per rotation, 4 tool rounds — all overridable. **The host must allow the
+seconds; a grounded answer needs at least two. Budgets: 18s per model
+(`GREY_MODEL_TIMEOUT_MS`), 42s per rotation (`GREY_BUDGET_MS`), 4 tool
+rounds (`AI_TOOL_ROUNDS`) — all overridable. **The host must allow the
 time**: on a deployment capping requests at 10 seconds, every model call is
 killed and the deterministic engine answers instead.
 
-## 3.5 Deterministic engine
+End to end this is both slow and *erratic*. The same question, asked three
+times in a row against the same build, returned in 14.9s, 45.0s and 26.2s.
+Nothing is wrong when that happens; it is what rotating between free models
+costs. Section 3.5 is how the interface copes with it.
+
+A provider may report a retry through `ChatOpts.onNotice`. Grey calls it the
+first time it drops a model, which surfaces as a step (below) — otherwise a
+stalled model holds one caption for twenty-four seconds and the page reads
+as hung.
+
+## 3.5 Streaming (`POST /api/ask?stream=1`)
+
+Because the wait is long and unpredictable, the route can narrate it.
+`?stream=1` returns newline-delimited JSON instead of one object:
+
+| Event | When |
+|---|---|
+| `{type:"step",label}` | each piece of work as it begins — "Finding the suburbs", "Looking up rent", "Searching the web" |
+| `{type:"chunk",text}` | the answer, sentence by sentence |
+| `{type:"done",…}` | provider, grounded, sources, assumptions, tools |
+| `{type:"error",error}` | the answer could not be produced |
+
+First event lands in **0.08s**, against fifteen to forty-five seconds of
+blank bubble before.
+
+**Model tokens are deliberately not streamed.** The grounding check
+(§3.1) runs on the finished text. Streaming tokens as the model writes
+would put an invented figure on screen a second before the check could
+reject it — trading the platform's one guarantee for the appearance of
+speed. The words are held until the check passes, then released in
+sentences; what streams live is the *work*, which is what removes the
+silence.
+
+Tool names never reach the reader. `labelForTool()` maps each to a plain
+phrase, and an unknown tool falls back to "Looking that up".
+
+The non-streaming JSON response is unchanged, so anything calling the API
+directly is unaffected.
+
+`Chat.tsx` reads the stream with a buffer carried across reads (a JSON line
+can split across two chunks), caps history at the twelve messages the route
+accepts, and offers Retry on the bubble rather than losing the question.
+
+## 3.6 Deterministic engine
 
 `lib/ai/deterministic.ts` — not a degraded fallback. Eight intents match by
 pattern, call the same tools, and render from templates: `rent`,
@@ -321,7 +365,7 @@ percentages of income, no poverty-line multiples, no internal category names.
 Runs when no provider is configured, when every provider fails, and whenever
 grounding rejects a generated answer twice.
 
-## 3.6 Rate limiting
+## 3.7 Rate limiting
 
 `lib/ratelimit.ts` — per-IP hourly (`AI_RATE_LIMIT_ANON`, default 40) and a
 global daily ceiling (`AI_DAILY_CEILING`, default 2000). Both read through
