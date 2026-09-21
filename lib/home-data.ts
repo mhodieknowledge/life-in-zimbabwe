@@ -97,8 +97,17 @@ export const homePower = cached('home:power', async () => {
   return r.usd > 0 ? { usd: r.usd, kwh: r.kwh } : null
 })
 
-export const homeCityRanking = cached(
-  'home:city-ranking',
+/**
+ * The city ranking, cached.
+ *
+ * Shared with `/compare`, which runs the same call: it is 49 round trips
+ * — ten cities through the whole budget engine — and there are only nine
+ * combinations of the household and tier that page offers. Exported from
+ * here rather than duplicated because two callers running the same
+ * expensive query under two different caches is how they drift apart.
+ */
+export const cityRanking = cached(
+  'city-ranking',
   async (adults: number, children: number, lifestyle: Lifestyle) =>
     rankCitiesByCost({ adults, children, lifestyle }),
 )

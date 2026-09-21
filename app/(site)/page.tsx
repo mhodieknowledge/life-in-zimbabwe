@@ -7,7 +7,7 @@ import { basketImpact } from '@/lib/calc/basket-impact'
 import { formatRange } from '@/lib/calc/range'
 import {
   homeCities, homeMovers, homeCoverage, homeLocalPrices,
-  homeShopping, homePower, homeCityRanking, homeBudget,
+  homeShopping, homePower, cityRanking, homeBudget,
 } from '@/lib/home-data'
 import { fmtMoney } from '@/lib/format'
 import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
@@ -346,7 +346,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
      re-ordered: the city being priced above comes first, then the rest
      in the platform's own city order. Every card still carries its
      figure — the comparison is there, the verdict is not. */
-  const { ranked, unpriced } = await homeCityRanking(adults, children, lifestyle)
+  const { ranked, unpriced } = await cityRanking(adults, children, lifestyle)
   const cityOrder = new Map(cities.map((c, i) => [c.id, i]))
   const priced = new Map(ranked.map((c) => [c.cityId, c]))
 

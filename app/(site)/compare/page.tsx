@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { rankCitiesByCost } from '@/lib/calc/cities'
+import { cityRanking } from '@/lib/home-data'
 import { LIFESTYLES, type Lifestyle } from '@/lib/calc/budget'
 import { formatRange } from '@/lib/calc/range'
 import { PageHeader, Card, Icon, Button, SectionHeader } from '@/components/ui'
@@ -54,11 +54,10 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const lifestyleRaw = (one(sp, 'lifestyle') ?? 'balanced') as Lifestyle
   const lifestyle = LIFESTYLES.some((l) => l.id === lifestyleRaw) ? lifestyleRaw : 'balanced'
 
-  const { ranked, unpriced } = await rankCitiesByCost({
-    adults: picked.adults,
-    children: picked.children,
-    lifestyle,
-  })
+  /* Cached: this is ten cities through the whole budget engine, and the
+     page offers nine combinations of household and tier. See
+     lib/home-data.ts for why the cache lives there rather than here. */
+  const { ranked, unpriced } = await cityRanking(picked.adults, picked.children, lifestyle)
 
   const cheapest = ranked[0]
   const dearest = ranked[ranked.length - 1]
