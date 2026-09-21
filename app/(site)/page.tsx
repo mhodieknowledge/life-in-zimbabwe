@@ -1,15 +1,14 @@
 import { cookies } from 'next/headers'
 import Image from 'next/image'
 import Link from 'next/link'
-import { dataCoverage, priceMovers, locations, observationCountsByLocation } from '@/lib/db/queries'
-import { computeBudget, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
-import { rankCitiesByCost, REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
-import { essentialsCost } from '@/lib/calc/essentials'
-import { foodBasketCost } from '@/lib/calc/basket'
-import { adviseElectricity } from '@/lib/calc/electricity'
+import { type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
+import { REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { basketImpact } from '@/lib/calc/basket-impact'
 import { formatRange } from '@/lib/calc/range'
-import { memo } from '@/lib/db/reference'
+import {
+  homeCities, homeMovers, homeCoverage, homeLocalPrices,
+  homeShopping, homePower, homeCityRanking, homeBudget,
+} from '@/lib/home-data'
 import { fmtMoney } from '@/lib/format'
 import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
 import { Button, Icon, SectionHeader } from '@/components/ui'
@@ -205,16 +204,6 @@ const HOUSEHOLDS = [
   { value: '2:2', label: 'Family of four', adults: 2, children: 2 },
 ]
 
-/** A typical Zimbabwean home, priced through the real tariff band by band. */
-const TYPICAL_HOME = [
-  { id: 'fridge' as const, hoursPerDay: 24 },
-  { id: 'lights' as const, hoursPerDay: 9 },
-  { id: 'tv' as const, hoursPerDay: 4 },
-  { id: 'kettle' as const, hoursPerDay: 0.5 },
-  { id: 'stove' as const, hoursPerDay: 1.5 },
-  { id: 'iron' as const, hoursPerDay: 0.3 },
-]
-
 /**
  * Photographs we hold for a city.
  *
@@ -244,7 +233,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const jar = await cookies()
   const remembered = parseSituation(jar.get(SITUATION_COOKIE)?.value)
 
-  const cities = (await locations('city')).filter((c) => c.isMajor)
+  const cities = await homeCities()
   const cityById = new Map(cities.map((c) => [c.id, c]))
 
   /* A remembered city that no longer exists — a rename, a reseed —
@@ -296,16 +285,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     ? budgetProfileFor(situationForLink)
     : { cityId: cityId ?? '', adults, children, lifestyle }
 
-  /* Memoised so that two readers in the same half-minute asking for the
-     same city and household share one pass through the engine. The TTL
-     is the reference layer's, which is short enough that a collector run
-     shows up almost immediately. */
-  const budget = cityId
-    ? await memo(
-        `home-budget:${cityId}:${adults}:${children}:${lifestyle}:${profile.housingMonthly ?? ''}:${profile.suburbId ?? ''}`,
-        () => computeBudget(profile),
-      )
-    : null
+  const budget = cityId ? await homeBudget(profile) : null
 
   const cityName = cityId ? cityById.get(cityId)?.name ?? 'Zimbabwe' : 'Zimbabwe'
   const currentShape =
@@ -342,7 +322,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
      Then the ones whose effect on a monthly shop we can actually work
      out come first, because "what does this mean for me" is the whole
      point of the section. */
-  const movers = (await priceMovers(40))
+  const movers = (await homeMovers())
     .filter((m) => Math.abs(m.changePct) >= 1)
     .filter((m) => m.essential || productKeyFor(m.name) !== 'groceries')
     .sort((a, b) => {
@@ -353,25 +333,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     })
     .slice(0, 6)
 
-  /* Food plus the cleaning basics, both from prices we actually hold.
-     `essentials.total` is the NUMBER OF ITEMS in the basket, not their
-     cost — reading it as money is how the front page once came to offer
-     a family of four a month of basic needs for US$2.55. */
-  const essentials = await essentialsCost(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
-  const food = await foodBasketCost(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children, 1)
-  const basics =
-    food && essentials
-      ? {
-          typical: food.typical + essentials.typical,
-          priced: food.priced + essentials.priced,
-          of: food.total + essentials.total,
-          asOf: food.asOf,
-          sources: [...new Set([...food.sources, ...essentials.sources].map((s) => s.name))],
-        }
-      : null
-
-  const typicalPower = await adviseElectricity(TYPICAL_HOME, 2, 2)
-  const power = typicalPower.usd > 0 ? typicalPower : null
+  const basics = await homeShopping(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
+  const power = await homePower()
 
   /* Cities we can genuinely price for this household.
 
@@ -383,7 +346,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
      re-ordered: the city being priced above comes first, then the rest
      in the platform's own city order. Every card still carries its
      figure — the comparison is there, the verdict is not. */
-  const { ranked, unpriced } = await rankCitiesByCost({ adults, children, lifestyle })
+  const { ranked, unpriced } = await homeCityRanking(adults, children, lifestyle)
   const cityOrder = new Map(cities.map((c, i) => [c.id, i]))
   const priced = new Map(ranked.map((c) => [c.cityId, c]))
 
@@ -397,7 +360,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
      honest per-city dimension: everything else on a city card comes out
      of a national figure, and a row of ten cards all reading "Food
      US$120–180" would be claiming a comparison nobody measured. */
-  const localPrices = await observationCountsByLocation()
+  const localPrices = new Map(await homeLocalPrices())
 
   const cityCards = cities
     .filter((c) => cityPhoto(c.id))
@@ -425,7 +388,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
       return (cityOrder.get(a.id) ?? 99) - (cityOrder.get(b.id) ?? 99)
     })
 
-  const coverage = await dataCoverage()
+  const coverage = await homeCoverage()
   const hasOfficial = coverage.officialStatistics > 0
 
   return (
