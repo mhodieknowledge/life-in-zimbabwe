@@ -19,6 +19,14 @@ export async function GET() {
   const checks: Record<string, unknown> = {}
   let healthy = true
 
+  /* Which commit is actually serving this.
+     Worth a line because "is my fix live yet" was guesswork, and guessing
+     wrong is expensive in both directions: twice this platform was
+     diagnosed against a build that did not contain the fix being tested,
+     and the conclusions drawn from it were wrong. The deployment knows
+     its own SHA; it should say so. */
+  checks.commit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'local'
+
   try {
     const obs = await db.select({ n: sql<number>`count(*)` }).from(schema.priceObservations).get()
     checks.database = { ok: true, observations: Number(obs?.n ?? 0) }
