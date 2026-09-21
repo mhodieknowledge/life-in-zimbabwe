@@ -30,6 +30,7 @@ const ICONS: Record<string, (p: P) => React.ReactNode> = {
   add: () => <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>,
 
   check: () => <polyline points="5 12.5 10 17.5 19 7" />,
+  refresh: () => <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><polyline points="20 4 20 9 15 9" /></>,
 
   /* ---- product areas ---- */
   storefront: () => <><path d="M4 10v9h16v-9" /><path d="M3.5 6.5h17L21.5 10a2.4 2.4 0 0 1-4.8 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.7 0 2.4 2.4 0 0 1-4.8 0Z" /><path d="M10 19v-5h4v5" /></>,

@@ -24,6 +24,8 @@ type Msg = {
   content: string
   pending?: boolean
   error?: boolean
+  /** The question this failed on, so it can be sent again. */
+  retry?: string
   meta?: { provider: string; grounded: boolean; tools: number }
 }
 
@@ -56,15 +58,46 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
     el.style.height = `${Math.min(el.scrollHeight, 132)}px`
   }, [input])
 
+  /**
+   * One request, with a ceiling and a second chance.
+   *
+   * A grounded answer takes ten to twenty seconds and a search-backed one
+   * longer, so the wait is real and worth allowing for — but an open-ended
+   * fetch on a phone that has wandered out of signal never resolves at
+   * all, and the composer stays locked. A single quiet retry covers the
+   * dropped connection that is the common case on mobile.
+   */
+  async function ask(question: string, history: { role: string; content: string }[], attempt = 0): Promise<Response> {
+    try {
+      return await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ question, history }),
+        signal: AbortSignal.timeout(75_000),
+      })
+    } catch (e) {
+      const timedOut = e instanceof DOMException && e.name === 'AbortError'
+      if (attempt === 0 && !timedOut) return ask(question, history, 1)
+      throw e
+    }
+  }
+
   async function send(question: string) {
     const q = question.trim()
     if (!q || busyRef.current) return
     busyRef.current = true
 
     /* The history sent is what was on screen before this question, so the
-       user's new message is not echoed to the model twice. */
+       user's new message is not echoed to the model twice.
+
+       Capped at twelve because that is what the route accepts. Sending
+       the whole thread meant every request after the twelfth message was
+       rejected out of hand, and the rejection reached the reader as
+       "could not reach the assistant" — a thread that worked all morning
+       and then broke for good, with nothing to suggest why. */
     const history = messages
       .filter((m) => !m.pending && !m.error)
+      .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }))
 
     setInput('')
@@ -72,17 +105,18 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
     setMessages((m) => [...m, { role: 'user', content: q }, { role: 'assistant', content: '', pending: true }])
 
     try {
-      const res = await fetch('/api/ask', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question: q, history }),
-      })
-      const data = await res.json()
+      const res = await ask(q, history)
+
+      /* An error page is not JSON. A dropped request on a weak connection
+         comes back as a gateway page or as nothing at all, and calling
+         .json() on that throws — which is how a slow answer became
+         "check your connection" even when the connection was fine. */
+      const data = await res.json().catch(() => null as { text?: string; error?: string } | null)
 
       setMessages((m) => {
         const next = [...m]
         const i = next.length - 1
-        next[i] = res.ok
+        next[i] = res.ok && data?.text
           ? {
               role: 'assistant',
               content: data.text,
@@ -94,18 +128,27 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
             }
           : {
               role: 'assistant',
-              content: data?.error ?? 'Something went wrong. Try again in a moment.',
+              content: data?.error ?? 'The assistant answered with something I could not read. Try again.',
               error: true,
+              retry: q,
             }
         return next
       })
-    } catch {
+    } catch (e) {
+      /* Say which failure it was. "Check your connection" is unhelpful
+         when the connection is fine and the answer simply took longer
+         than the minute we allow — a question that needs a web search
+         genuinely can. */
+      const timedOut = e instanceof DOMException && e.name === 'AbortError'
       setMessages((m) => {
         const next = [...m]
         next[next.length - 1] = {
           role: 'assistant',
-          content: 'Could not reach the assistant. Check your connection and try again.',
+          content: timedOut
+            ? 'That one took too long to come back. Questions that need a web search can; try again, or ask something narrower.'
+            : 'I could not reach the assistant just now. Tap Retry, or check your connection.',
           error: true,
+          retry: q,
         }
         return next
       })
@@ -161,6 +204,25 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
                 m.content
               )}
             </div>
+            {/* A failure should not cost the question. Retrying from the
+                bubble keeps the thread intact; the alternative is asking
+                somebody to type it again, which is how a wobbly minute of
+                signal loses a conversation. */}
+            {m.error && m.retry && (
+              <button
+                type="button"
+                className="liz-msg__retry"
+                disabled={busy}
+                onClick={() => {
+                  const again = m.retry!
+                  setMessages((prev) => prev.filter((_, j) => j !== i))
+                  void send(again)
+                }}
+              >
+                <Icon name="refresh" size={14} />
+                Retry
+              </button>
+            )}
             {m.meta && !m.meta.grounded && (
               <p className="liz-msg__note">
                 <Icon name="warning" size={13} /> Some of this could not be traced to our data.
