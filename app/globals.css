@@ -2335,9 +2335,9 @@ table { border-collapse: collapse; width: 100%; }
   z-index: -1;
   background: linear-gradient(
     180deg,
-    rgba(8, 14, 26, 0.22) 0%,
-    rgba(8, 14, 26, 0.55) 46%,
-    rgba(8, 14, 26, 0.88) 100%
+    rgba(8, 14, 26, 0.40) 0%,
+    rgba(8, 14, 26, 0.62) 46%,
+    rgba(8, 14, 26, 0.90) 100%
   );
 }
 
@@ -2353,7 +2353,7 @@ table { border-collapse: collapse; width: 100%; }
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.9);
   margin-bottom: 9px;
 }
 
@@ -2486,7 +2486,7 @@ table { border-collapse: collapse; width: 100%; }
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgba(8, 14, 26, 0.25) 0%, rgba(8, 14, 26, 0.86) 100%);
+  background: linear-gradient(180deg, rgba(8, 14, 26, 0.45) 0%, rgba(8, 14, 26, 0.9) 100%);
 }
 .liz-panel__body { padding: 26px 22px; color: #fff; max-width: 560px; }
 .liz-panel__body h2, .liz-panel__body h3 { color: #fff; }
@@ -3329,3 +3329,455 @@ table { border-collapse: collapse; width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .liz-working__step { animation: none; }
 }
+
+
+/* ======================================================================
+   HOME — the front door
+   ======================================================================
+   The page is an argument rather than a dashboard, so these styles are
+   about rhythm: generous vertical spacing between sections, full-bleed
+   rails that run off the edge of a phone, and photographs given enough
+   room to be photographs. There is deliberately no new colour and no new
+   type scale here — the brand already has both.
+   ---------------------------------------------------------------------- */
+
+/* One spacing rule for every section, so the page reads as a sequence
+   rather than a stack of differently-padded boxes. */
+.liz-sec { padding-top: 52px; }
+@media (min-width: 900px) { .liz-sec { padding-top: 72px; } }
+
+.liz-sec__note {
+  color: var(--text-3);
+  max-width: 62ch;
+  margin-top: 14px;
+  line-height: 1.55;
+}
+.liz-sec__note a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+
+/* --- Hero rotation ---------------------------------------------------
+   Three photographs, cross-fading on a pure-CSS loop: no timer, no
+   state, no hydration. Each frame is held for a third of the cycle and
+   fades over a tenth of it, which is slow enough to read as weather
+   rather than as a slideshow demanding attention.
+
+   Under prefers-reduced-motion the animation is dropped entirely and the
+   first frame simply stays — which is also what a browser with the
+   animation unsupported will do, so there is no broken middle state. */
+.liz-vhero__frame {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: liz-hero-cycle 27s var(--ease) infinite;
+  /* Each frame starts one third of a cycle behind the last. The offset
+     is negative so the first frame is already showing on arrival rather
+     than fading up out of nothing, and it counts DOWN from a full cycle
+     (−27s, −18s, −9s) so the photographs come round in the order they
+     are written. Counting up (0, −9s, −18s) runs them 1, 3, 2. */
+  animation-delay: calc((var(--i) - 3) * 9s);
+}
+.liz-vhero__frame:first-child { opacity: 1; }
+.liz-vhero__frame img { width: 100%; height: 100%; object-fit: cover; }
+
+@keyframes liz-hero-cycle {
+  0%    { opacity: 0; }
+  3%    { opacity: 1; }
+  30%   { opacity: 1; }
+  36%   { opacity: 0; }
+  100%  { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liz-vhero__frame { animation: none; opacity: 0; }
+  .liz-vhero__frame:first-child { opacity: 1; }
+}
+
+/* The hero's primary action now leads; the question box follows it and
+   is visibly the quieter of the two. */
+.liz-vhero__actions { margin-top: 22px; }
+.liz-vhero__prompt { margin-top: 26px; max-width: 480px; }
+.liz-vhero__box { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22); }
+
+/* --- Intent routing --------------------------------------------------
+   Four questions, each a real destination. Two columns on a phone would
+   crush the sentences, so it is one column until there is room. */
+.liz-intents {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 640px) { .liz-intents { grid-template-columns: repeat(2, 1fr); } }
+
+.liz-intent {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'icon title go' 'icon sub go';
+  align-items: center;
+  column-gap: 14px;
+  padding: 18px 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid transparent;
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.liz-intent:hover { background: var(--surface-2); border-color: var(--border); }
+.liz-intent:active { transform: scale(0.995); }
+
+.liz-intent__icon {
+  grid-area: icon;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 13px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-intent__title { grid-area: title; font-size: 15.5px; font-weight: 660; line-height: 1.3; }
+.liz-intent__sub { grid-area: sub; font-size: 13px; color: var(--text-2); line-height: 1.4; margin-top: 2px; }
+.liz-intent__go { grid-area: go; color: var(--text-3); display: inline-flex; }
+
+/* --- Your life. Your numbers. ----------------------------------------
+   The one section that has to look computed rather than designed: a
+   list of lines, a total, and the honest caveats under it. */
+.liz-picture {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 22px 20px 20px;
+  background: var(--bg);
+}
+@media (min-width: 900px) { .liz-picture { padding: 28px 30px 26px; } }
+
+.liz-picture__eyebrow {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.liz-picture__who {
+  font-size: 13.5px;
+  color: var(--text-2);
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.liz-forget {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.liz-forget:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
+
+.liz-picture__lines { margin-top: 20px; }
+.liz-picture__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.liz-picture__label { font-size: 14.5px; font-weight: 560; min-width: 0; }
+.liz-picture__basis {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+  line-height: 1.4;
+  margin-top: 2px;
+  max-width: 44ch;
+}
+.liz-picture__value { font-size: 15px; font-weight: 640; white-space: nowrap; }
+
+.liz-picture__total { margin-top: 20px; }
+.liz-picture__figure {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  margin-top: 4px;
+}
+.liz-picture__grade {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-top: 8px;
+  max-width: 52ch;
+  line-height: 1.45;
+}
+.liz-picture__grade svg { flex-shrink: 0; margin-top: 1px; }
+
+.liz-picture__gaps {
+  margin-top: 16px;
+  padding: 14px 15px;
+  border-radius: 13px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.liz-picture__gaps strong { font-weight: 660; }
+
+.liz-picture__actions {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+/* Sits next to a 44px button, so it needs a tappable box of its own —
+   a 20px-high line of text beside a pill is a miss waiting to happen. */
+.liz-picture__alt {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.liz-picture__alt:hover { color: var(--text); }
+
+/* The two switches. Links, not a form, so each state has its own URL
+   and the section works with scripting off. */
+.liz-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 720px) { .liz-switcher { flex-direction: row; gap: 32px; } }
+
+.liz-switcher__group { border: 0; padding: 0; margin: 0; min-width: 0; }
+.liz-switcher__group legend { padding: 0; margin-bottom: 8px; }
+.liz-switcher__row { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.liz-switcher__chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 560;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.liz-switcher__chip:hover { background: var(--surface); color: var(--text); }
+.liz-switcher__chip[data-on] {
+  background: var(--primary-container);
+  border-color: transparent;
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+/* --- What a month is made of ----------------------------------------- */
+.liz-parts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+}
+@media (min-width: 760px) { .liz-parts { grid-template-columns: repeat(2, 1fr); } }
+
+.liz-part {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 18px;
+  background: var(--bg);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease);
+}
+.liz-part:hover { background: var(--surface); }
+.liz-part svg:last-child { color: var(--text-3); flex-shrink: 0; }
+
+.liz-part__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.liz-part__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.liz-part__title { font-size: 15.5px; font-weight: 640; }
+.liz-part__sub { font-size: 13px; color: var(--text-2); line-height: 1.4; }
+
+/* One fact in a sentence, where a card would have made it a statistic. */
+.liz-inline-fact {
+  margin-top: 20px;
+  padding: 18px 18px 18px;
+  border-radius: 16px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.liz-inline-fact p { max-width: 62ch; line-height: 1.55; }
+.liz-inline-fact .num { font-weight: 700; }
+
+/* --- The month's shopping -------------------------------------------- */
+.liz-shop {
+  display: grid;
+  grid-template-columns: 1fr;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--surface);
+}
+@media (min-width: 900px) { .liz-shop { grid-template-columns: 5fr 7fr; } }
+
+.liz-shop__img { position: relative; aspect-ratio: 16 / 10; background: var(--surface-2); }
+@media (min-width: 900px) { .liz-shop__img { aspect-ratio: auto; min-block-size: 100%; } }
+.liz-shop__img img { width: 100%; height: 100%; object-fit: cover; }
+
+.liz-shop__body { padding: 24px 20px 26px; }
+@media (min-width: 900px) { .liz-shop__body { padding: 34px 34px 32px; } }
+
+.liz-shop__eyebrow {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+.liz-shop__figure {
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  margin-top: 12px;
+}
+.liz-shop__per { font-size: 14px; font-weight: 500; color: var(--text-3); margin-left: 8px; letter-spacing: 0; }
+
+.liz-shop__facts { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.liz-shop__facts li {
+  font-size: 12.5px;
+  color: var(--text-3);
+  padding-left: 16px;
+  position: relative;
+  line-height: 1.45;
+}
+.liz-shop__facts li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+/* --- What's changing -------------------------------------------------
+   A price with its provenance under it. The point of the card is the
+   last line: whether the move reaches the reader's own shopping. */
+.liz-change {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  padding: 16px 16px 18px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.liz-change:hover { background: var(--surface-2); transform: translateY(-2px); }
+
+.liz-change__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.liz-change__name { font-size: 15px; font-weight: 640; line-height: 1.3; }
+.liz-change__price { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
+.liz-change__unit { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 3px; }
+.liz-change__since { font-size: 12.5px; color: var(--text-2); margin-top: 4px; line-height: 1.4; }
+
+.liz-change__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.liz-change__meta > span { display: inline-flex; align-items: center; }
+.liz-change__meta > span + span::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--border-strong);
+}
+
+.liz-change__impact {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.liz-change__impact svg { flex-shrink: 0; margin-top: 2px; color: var(--text-3); }
+.liz-change__impact strong { color: var(--text); font-weight: 660; }
+
+/* Rail items stretch, so cards in a row end level however long their
+   words run. */
+.liz-rail > * { display: flex; }
+.liz-rail > * > * { flex: 1; min-inline-size: 0; }
+
+/* A row of two is not a carousel. Where the data only yields one or two
+   cards, they lay out as a plain grid rather than as a rail with most of
+   its width empty and nothing to swipe to. */
+.liz-rail--few {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-auto-columns: auto;
+  overflow-x: visible;
+}
+.liz-rail--few::after { content: none; }
+
+/* A city card compares lines, not totals. Each line names what it rests
+   on, because on this platform rent is a compiled band and food is a
+   price somebody was actually charged, and a card that showed them in
+   the same typeface would be claiming they are the same kind of fact. */
+.liz-citycard__dims { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+.liz-citycard__dims > span { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+.liz-citycard__dims b { font-weight: 600; color: var(--text-2); font-size: 12px; }
+.liz-citycard__dims em {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.liz-citycard__cost { font-size: 12.5px; }

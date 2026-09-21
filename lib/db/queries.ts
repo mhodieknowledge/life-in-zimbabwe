@@ -6,7 +6,7 @@
  */
 import { db, schema } from './index'
 import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
-import { memo, refCategories, refLocations, refRates, refRetailerNames } from './reference'
+import { memo, refCategories, refLocations, refRates, refRetailerNames, refSources } from './reference'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 import { aisleFor, type AisleId } from '../taxonomy/aisles'
@@ -430,6 +430,32 @@ export type Mover = {
   unit: string | null
   observedAt: string
   series: number[]
+  /**
+   * Where the newest price came from.
+   *
+   * A percentage on its own is a rumour. "Mealie meal, down 6%" tells the
+   * reader nothing they can check — down where, since when, priced by
+   * whom? These three carry the provenance of the most recent observation
+   * so the card can say it, and are null when we genuinely do not hold it
+   * rather than filled with a plausible shop name.
+   */
+  retailer: string | null
+  place: string | null
+  /** The source's display name, and its kind: official, retailer, community... */
+  source: { name: string; kind: string } | null
+  /** Month the previous figure came from, so "since when" is answerable. */
+  previousPeriod: string
+  /** How many separate prices the current period's median rests on. */
+  currentObservations: number
+  /**
+   * Whether this is something a household has to buy.
+   *
+   * Taken from the category's own `isEssential` flag rather than guessed
+   * from the name. It is what separates "mealie meal moved" from "a
+   * novelty mug moved" without an ad-hoc denylist, and it is why fuel —
+   * which no name-matching heuristic recognises as groceries — stays in.
+   */
+  essential: boolean
 }
 
 /**
@@ -482,6 +508,13 @@ export async function priceMovers(limit = 6): Promise<Mover[]> {
     )
     .all()
 
+  /* Reference tables, memoised, so naming the shop and the town costs no
+     extra round trip however many movers come back. */
+  const retailerName = await refRetailerNames()
+  const locationName = new Map((await refLocations()).map((l) => [l.id, l.name]))
+  const sourceById = new Map((await refSources()).map((x) => [x.id, x]))
+  const essentialCategory = new Set((await refCategories()).filter((c) => c.isEssential).map((c) => c.id))
+
   const byItem = new Map<string, typeof rows>()
   for (const r of rows) {
     const g = byItem.get(r.obs.itemId) ?? []
@@ -525,6 +558,7 @@ export async function priceMovers(limit = 6): Promise<Mover[]> {
     if (!Number.isFinite(changePct) || Math.abs(changePct) < 0.5) continue
 
     const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
+    const src = newest.sourceId ? sourceById.get(newest.sourceId) : undefined
 
     out.push({
       itemId,
@@ -537,6 +571,12 @@ export async function priceMovers(limit = 6): Promise<Mover[]> {
       unit: newest.normUnit,
       observedAt: newest.observedAt,
       series: periods.slice(-12).map((p) => p.value),
+      retailer: newest.retailerId ? retailerName.get(newest.retailerId) ?? null : null,
+      place: newest.locationId ? locationName.get(newest.locationId) ?? null : null,
+      source: src ? { name: src.name, kind: src.kind } : null,
+      previousPeriod: previous.period,
+      currentObservations: byPeriod.get(current.period)?.length ?? 0,
+      essential: essentialCategory.has(newest.categoryId),
     })
   }
 

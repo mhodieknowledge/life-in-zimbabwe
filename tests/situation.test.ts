@@ -1,0 +1,134 @@
+/**
+ * What the front page remembers, and what a price movement means.
+ *
+ * Both of these feed figures to the homepage, so both are held to the
+ * same rule as the rest of the engine: a malformed input produces
+ * nothing rather than something plausible, and no claim is made that the
+ * inputs do not support.
+ */
+import { describe, it, expect } from 'vitest'
+import {
+  encodeSituation, parseSituation, budgetProfileFor, planHref, householdLine,
+  type Situation,
+} from '../lib/situation'
+import { basketImpact } from '../lib/calc/basket-impact'
+import type { Mover } from '../lib/db/queries'
+
+const SAMPLE: Situation = {
+  cityId: 'bulawayo-city',
+  suburbId: 'byo-hillside',
+  adults: 2,
+  children: 2,
+  lifestyle: 'balanced',
+  housingMonthly: 450,
+}
+
+describe('the remembered situation', () => {
+  it('survives a round trip through a cookie', () => {
+    expect(parseSituation(encodeSituation(SAMPLE))).toEqual(SAMPLE)
+  })
+
+  it('round-trips a household with nothing optional set', () => {
+    const bare: Situation = {
+      cityId: 'harare-city', suburbId: null, adults: 1, children: 0,
+      lifestyle: 'essential', housingMonthly: null,
+    }
+    expect(parseSituation(encodeSituation(bare))).toEqual(bare)
+  })
+
+  /* A cookie is user-editable and survives deploys, so every one of these
+     has to degrade to "we know nothing" rather than throw inside a render
+     or, worse, produce a household nobody described. */
+  it.each([
+    ['absent', undefined],
+    ['empty', ''],
+    ['junk', 'not-a-situation'],
+    ['a city id with a path in it', '../../etc|x|2|2|balanced|'],
+    ['no household', 'harare-city||||balanced|'],
+    ['an unknown lifestyle', 'harare-city||2|2|lavish|'],
+    ['zero adults', 'harare-city||0|2|balanced|'],
+    ['more children than anyone has', 'harare-city||2|99|balanced|'],
+  ])('refuses %s', (_label, raw) => {
+    expect(parseSituation(raw as string | undefined)).toBeNull()
+  })
+
+  it('drops a rent that is not a positive number rather than failing the whole cookie', () => {
+    const s = parseSituation('harare-city||2|2|balanced|abc')
+    expect(s?.housingMonthly).toBeNull()
+    expect(s?.adults).toBe(2)
+  })
+
+  it('feeds the budget engine the rent the reader gave', () => {
+    expect(budgetProfileFor(SAMPLE)).toMatchObject({
+      cityId: 'bulawayo-city', adults: 2, children: 2, housingMonthly: 450,
+    })
+  })
+
+  it('omits rent entirely when none was given, rather than sending a zero', () => {
+    const p = budgetProfileFor({ ...SAMPLE, housingMonthly: null })
+    expect('housingMonthly' in p).toBe(false)
+  })
+
+  it('links back into the planner with the plan already filled in', () => {
+    const href = planHref(SAMPLE)
+    expect(href).toContain('cityId=bulawayo-city')
+    expect(href).toContain('suburbId=byo-hillside')
+    expect(href).toContain('housingMonthly=450')
+    expect(href).toContain('step=result')
+  })
+
+  it('counts people the way a person would say it', () => {
+    expect(householdLine(1, 0)).toBe('1 adult')
+    expect(householdLine(2, 0)).toBe('2 adults')
+    expect(householdLine(2, 1)).toBe('2 adults · 1 child')
+    expect(householdLine(2, 2)).toBe('2 adults · 2 children')
+  })
+})
+
+function mover(over: Partial<Mover> = {}): Mover {
+  return {
+    itemId: 'mealie-meal', name: 'Mealie-meal', categoryId: 'food-staples',
+    current: 1.1, previous: 1.0, changePct: 10, currency: 'USD', unit: 'kg',
+    observedAt: '2026-09-18', series: [1.0, 1.1], retailer: 'OK', place: 'Harare',
+    source: { name: 'ZimPriceCheck', kind: 'aggregator' },
+    previousPeriod: '2026-08', currentObservations: 4, essential: true,
+    ...over,
+  }
+}
+
+describe('what a price movement costs a household', () => {
+  it('multiplies the move by how much of it the household actually buys', () => {
+    /* Mealie meal is 10 kg per adult-equivalent a month, and a family of
+       four is 3.2 adult-equivalents — so 32 kg, and a 10c rise is $3.20. */
+    const impact = basketImpact(mover(), 2, 2)
+    expect(impact?.label).toBe('Mealie meal')
+    expect(impact?.quantity).toBeCloseTo(32, 1)
+    expect(impact?.monthlyDelta).toBeCloseTo(3.2, 2)
+  })
+
+  it('scales with the household rather than reporting one figure for everyone', () => {
+    const family = basketImpact(mover(), 2, 2)!.monthlyDelta
+    const alone = basketImpact(mover(), 1, 0)!.monthlyDelta
+    expect(alone).toBeLessThan(family)
+    expect(alone).toBeGreaterThan(0)
+  })
+
+  it('reports a fall as a saving, not as a smaller cost', () => {
+    const impact = basketImpact(mover({ current: 0.9, previous: 1.0, changePct: -10 }), 2, 2)
+    expect(impact!.monthlyDelta).toBeLessThan(0)
+  })
+
+  /* The three ways it must say nothing rather than something. */
+  it('says nothing about an item that is not in the basket', () => {
+    expect(basketImpact(mover({ itemId: 'gin-gordons', name: 'Gin' }), 2, 2)).toBeNull()
+  })
+
+  it('says nothing when the price is not in the unit the basket buys in', () => {
+    // A price per packet cannot be multiplied by a quantity in kilograms.
+    expect(basketImpact(mover({ unit: 'count' }), 2, 2)).toBeNull()
+  })
+
+  it('says nothing when the move is too small to round to a cent', () => {
+    expect(basketImpact(mover({ current: 1.0001, previous: 1.0 }), 1, 0)).toBeNull()
+  })
+})

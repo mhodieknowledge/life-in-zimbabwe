@@ -65,8 +65,12 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
   await expect(page.locator('.liz-vhero a[href="/plan"]')).toBeVisible()
 
   /* The hero is a photograph of Zimbabwe, not a gradient. A page about
-     living somewhere should look like the place. */
-  await expect(page.locator('.liz-vhero__img img')).toBeVisible()
+     living somewhere should look like the place. It rotates through
+     several, so the assertion is on the first frame — the one that is
+     preloaded and the one a reader sees on arrival. */
+  const heroFrames = page.locator('.liz-vhero__img img')
+  await expect(heroFrames.first()).toBeVisible()
+  expect(await heroFrames.count()).toBeGreaterThan(1)
 
   // Every major city is offered, not only the two we hold suburbs for.
   const cityRail = page.locator('.liz-citycard__media')
@@ -81,6 +85,101 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
   const body = await page.evaluate(() => document.body.innerText)
   const headline = body.slice(0, body.indexOf('Or start from') >= 0 ? body.indexOf('Or start from') : 600)
   expect(headline).not.toMatch(/\d{3,} (prices|observations)/i)
+})
+
+test.describe('the front page works out a month', () => {
+  test('labels a stranger\'s month as an example, and recomputes when it is changed', async ({ page }) => {
+    await open(page, '/')
+
+    /* Nothing is known about this reader, so the figure must not be
+       offered as theirs. */
+    const picture = page.locator('.liz-picture')
+    await expect(picture.locator('.liz-picture__eyebrow')).toHaveText(/an example/i)
+    await expect(picture.getByRole('heading', { level: 2 })).toContainText(/a month in/i)
+
+    // A band with a grade, never a bare figure to the cent.
+    const figure = picture.locator('.liz-picture__figure')
+    await expect(figure).toContainText('–')
+    await expect(figure).not.toContainText(/\.\d\d/)
+    await expect(picture.locator('.liz-picture__grade')).toContainText(/confidence|no data/i)
+
+    const before = await figure.innerText()
+
+    /* Changing the city has to change the answer: the section is a
+       demonstration that the engine responds, and a switch that moved
+       nothing would be a lie about that. */
+    await picture.locator('.liz-switcher__chip', { hasText: 'Bulawayo' }).click()
+    await expect(picture.getByRole('heading', { level: 2 })).toContainText(/Bulawayo/)
+    await expect(figure).not.toHaveText(before)
+
+    // And switching it still does not make the example the reader's own.
+    await expect(picture.locator('.liz-picture__eyebrow')).toHaveText(/an example/i)
+  })
+
+  test('opens on the household the planner was last given', async ({ browser }) => {
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+
+    /* Produce a real plan, which is what writes the situation down. The
+       write happens on hydration, so wait for the cookie rather than for
+       a fixed number of milliseconds. */
+    await open(page, '/plan?cityId=bulawayo-city&household=2:2&lifestyle=balanced&step=result')
+    await expect
+      .poll(async () => (await ctx.cookies()).some((c) => c.name === 'liz-situation'), { timeout: 10_000 })
+      .toBe(true)
+
+    await open(page, '/')
+
+    const picture = page.locator('.liz-picture')
+    await expect(picture.locator('.liz-picture__eyebrow')).toHaveText(/your situation/i)
+    await expect(picture.getByRole('heading', { level: 2 })).toContainText(/your month in bulawayo/i)
+    await expect(picture.locator('.liz-picture__who')).toContainText('2 adults · 2 children')
+
+    // And it can be forgotten again from the page that remembered it.
+    await picture.getByRole('button', { name: /not you/i }).click()
+    await expect(page.locator('.liz-picture__eyebrow')).toHaveText(/an example/i)
+    await ctx.close()
+  })
+
+  test('never shows a total without saying what the total leaves out', async ({ page }) => {
+    await open(page, '/')
+
+    /* Water and home internet are not collected, and rent is a reference
+       band. A figure that quietly omitted them would be wrong by more
+       than everything else combined. */
+    const picture = page.locator('.liz-picture')
+    await expect(picture.locator('.liz-picture__gaps')).toBeVisible()
+    await expect(picture.locator('.liz-picture__gaps')).toContainText(/not collected|not in this figure/i)
+  })
+
+  test('a price movement carries where it was seen, when, and by whom', async ({ page }) => {
+    await open(page, '/')
+
+    const cards = page.locator('.liz-change')
+    const n = await cards.count()
+    test.skip(n === 0, 'no two-period price history in this database')
+
+    const first = cards.first()
+    // A percentage with no price, date or source behind it is a rumour.
+    await expect(first.locator('.liz-change__price')).toContainText(/\$/)
+    await expect(first.locator('.liz-change__since')).toContainText(/up from|down from/i)
+    await expect(first.locator('.liz-change__meta')).toContainText(/seen/i)
+
+    /* Single products moving are not inflation, and the page has to say
+       so where a reader could confuse the two. */
+    await expect(page.getByText(/that is not inflation/i)).toBeVisible()
+  })
+
+  test('the simulator is a way in, not the product', async ({ page }) => {
+    await open(page, '/')
+
+    /* "Open the Simulator" told the reader to go and operate machinery.
+       The front page offers the job instead, and the engine stays under
+       it where it belongs. */
+    const body = await page.evaluate(() => document.body.innerText)
+    expect(body).not.toMatch(/open the simulator/i)
+    await expect(page.locator('.liz-vhero').getByText(/tell us about your life|see your month/i)).toBeVisible()
+  })
 })
 
 test('a plan says what is driving the cost and what would change it', async ({ page }) => {

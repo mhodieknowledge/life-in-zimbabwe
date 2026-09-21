@@ -1,10 +1,10 @@
 [
   {
     "file": "cities/bulawayo.webp",
-    "title": "Garden in suburban Bulawayo.jpg",
-    "artist": "JackyR",
-    "licence": "CC BY 2.5",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Garden_in_suburban_Bulawayo.jpg"
+    "title": "Mership House and Mimosa House.jpg",
+    "artist": "Stillmejj",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Mership_House_and_Mimosa_House.jpg"
   },
   {
     "file": "cities/chinhoyi.webp",
@@ -29,10 +29,10 @@
   },
   {
     "file": "cities/harare.webp",
-    "title": "Harare, Zimbabwe. 05.JPG",
-    "artist": "Suesen",
-    "licence": "CC BY-SA 3.0",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Harare,_Zimbabwe._05.JPG"
+    "title": "Harare - Harare3492.jpg",
+    "artist": "lumoplank",
+    "licence": "CC0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Harare_-_Harare3492.jpg"
   },
   {
     "file": "cities/kadoma.webp",
@@ -65,9 +65,16 @@
   {
     "file": "cities/victoria-falls.webp",
     "title": "Natural wonders topic image Victoria falls.jpg",
-    "artist": "Victoriaf\u00e4lle.jpg: John Walker derivative work: Pbsouthwood",
+    "artist": "Victoriafälle.jpg: John Walker derivative work: Pbsouthwood",
     "licence": "Public domain",
     "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Natural_wonders_topic_image_Victoria_falls.jpg"
+  },
+  {
+    "file": "hero/bulawayo-street.webp",
+    "title": "Bulawayo Street view.jpg",
+    "artist": "Sputniktilt",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Bulawayo_Street_view.jpg"
   },
   {
     "file": "hero/harare-skyline.webp",
@@ -75,6 +82,13 @@
     "artist": "Agororo1",
     "licence": "CC BY-SA 4.0",
     "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Harare_CBD.jpg"
+  },
+  {
+    "file": "hero/market-day.webp",
+    "title": "2010 market Harare Zimbabwe 5866073403.jpg",
+    "artist": "Shack Dwellers International",
+    "licence": "CC BY 2.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:2010_market_Harare_Zimbabwe_5866073403.jpg"
   },
   {
     "file": "lifestyle/food.webp",
@@ -85,10 +99,10 @@
   },
   {
     "file": "lifestyle/housing.webp",
-    "title": "Zim Homestead 2.jpg",
-    "artist": "JackyR",
-    "licence": "CC BY-SA 3.0",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Zim_Homestead_2.jpg"
+    "title": "Mbare's maze.jpg",
+    "artist": "Yann Macherez",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Mbare%27s_maze.jpg"
   },
   {
     "file": "lifestyle/landscape.webp",
@@ -119,6 +133,13 @@
     "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Kariba_dam.jpg"
   },
   {
+    "file": "lifestyle/shopping.webp",
+    "title": "Bulawayo Centre Out door plaza.jpg",
+    "artist": "Stillmejj",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Bulawayo_Centre_Out_door_plaza.jpg"
+  },
+  {
     "file": "lifestyle/transport.webp",
     "title": "Tenda Bus \"baba acho\".jpg",
     "artist": "Tappzman",
@@ -127,17 +148,17 @@
   },
   {
     "file": "scenarios/arrival.webp",
-    "title": "Sunday Best Beitbridge.jpg",
-    "artist": "Macvivo at English Wikipedia (Original text: Samwise Gamgee)",
-    "licence": "CC BY-SA 3.0",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Sunday_Best_Beitbridge.jpg"
+    "title": "Harare Roadport.jpg",
+    "artist": "Tappzman",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Harare_Roadport.jpg"
   },
   {
     "file": "scenarios/family.webp",
-    "title": "Tonga Family Time.jpg",
-    "artist": "Fidelis Manyange aka manfidza",
+    "title": "Schooling.jpg",
+    "artist": "MakaLeanne",
     "licence": "CC BY-SA 4.0",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Tonga_Family_Time.jpg"
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Schooling.jpg"
   },
   {
     "file": "scenarios/professional.webp",
@@ -148,23 +169,23 @@
   },
   {
     "file": "scenarios/retire.webp",
-    "title": "Garden in suburban Bulawayo.jpg",
-    "artist": "JackyR",
-    "licence": "CC BY 2.5",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Garden_in_suburban_Bulawayo.jpg"
+    "title": "Bulawayo City Hall.jpg",
+    "artist": "Scott.wheeler",
+    "licence": "CC BY 3.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Bulawayo_City_Hall.jpg"
   },
   {
     "file": "scenarios/student.webp",
-    "title": "Uz geology fieldschool2002.jpg",
-    "artist": "Babakathy",
-    "licence": "Public domain",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Uz_geology_fieldschool2002.jpg"
+    "title": "Harare 2024 1.jpg",
+    "artist": "Peter in s",
+    "licence": "CC BY-SA 4.0",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Harare_2024_1.jpg"
   },
   {
     "file": "scenarios/two-cities.webp",
-    "title": "City of Bulawayo.jpg",
-    "artist": "G0d13",
+    "title": "9th Avenue.jpg",
+    "artist": "Stillmejj",
     "licence": "CC BY-SA 4.0",
-    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:City_of_Bulawayo.jpg"
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:9th_Avenue.jpg"
   }
 ]

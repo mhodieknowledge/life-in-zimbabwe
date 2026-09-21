@@ -37,13 +37,30 @@ type Slot = {
   prefer?: RegExp
   width: number
   alt: string
+  /**
+   * An exact Commons filename, chosen by a person who looked at it.
+   *
+   * Category search plus a filename regex is a good way to fill twenty
+   * slots at once and a bad way to fill the four a reader actually looks
+   * at. It gave the scenario headed "Student" a photograph of a geology
+   * field trip, and "Family with children" a rural homestead — both real
+   * Zimbabwe, neither the life the card is about. Where the picture
+   * carries meaning, it is named here and the search is skipped. The
+   * licence is still read from Commons and still has to pass ALLOWED;
+   * naming a file chooses it, it does not exempt it.
+   */
+  file?: string
 }
 
 const SLOTS: Slot[] = [
   { group: 'hero', name: 'harare-skyline', categories: ['Buildings in Harare', 'Streets in Harare', 'Harare'], prefer: /skyline|cbd|aerial|avenue|street|tower|centre|center|building/i, width: 1600, alt: 'The city of Harare' },
 
-  { group: 'cities', name: 'harare', categories: ['Harare'], prefer: /harare/i, width: 900, alt: 'Harare' },
-  { group: 'cities', name: 'bulawayo', categories: ['Bulawayo'], prefer: /bulawayo/i, width: 900, alt: 'Bulawayo' },
+  /* Harare and Bulawayo are the two cities most readers are choosing
+     between, so their cards are named rather than searched. A category
+     search gave Harare the inside of a curio shop and Bulawayo somebody's
+     garden fence — both in those cities, neither a picture of them. */
+  { group: 'cities', name: 'harare', file: 'Harare - Harare3492.jpg', categories: ['Harare'], width: 900, alt: 'A jacaranda-lined street in Harare' },
+  { group: 'cities', name: 'bulawayo', file: 'Mership House and Mimosa House.jpg', categories: ['Bulawayo'], width: 900, alt: 'A cyclist crossing a wide avenue in central Bulawayo' },
   { group: 'cities', name: 'mutare', categories: ['Mutare'], prefer: /mutare/i, width: 900, alt: 'Mutare' },
   { group: 'cities', name: 'gweru', categories: ['Gweru'], prefer: /gweru/i, width: 900, alt: 'Gweru' },
   { group: 'cities', name: 'masvingo', categories: ['Masvingo', 'Masvingo Province'], prefer: /masvingo|great zimbabwe/i, width: 900, alt: 'Masvingo' },
@@ -53,24 +70,52 @@ const SLOTS: Slot[] = [
   { group: 'cities', name: 'kadoma', categories: ['Kadoma, Zimbabwe', 'Mashonaland West Province'], prefer: /kadoma|mashonaland/i, width: 900, alt: 'Kadoma' },
   { group: 'cities', name: 'chitungwiza', categories: ['Chitungwiza', 'Housing in Zimbabwe', 'Harare Province'], prefer: /chitungwiza|township|housing|suburb|street|road/i, width: 900, alt: 'Chitungwiza' },
 
-  /* Scenario cards. These need to show the person, not the country:
-     a card headed "Family with children" over a photograph of twenty
-     people in a vegetable field is worse than no photograph, because the
-     reader concludes the pictures are decoration. */
-  { group: 'scenarios', name: 'arrival', categories: ['Beitbridge', 'Airports in Zimbabwe', 'Transport in Zimbabwe'], prefer: /border|beitbridge|airport|terminal|arrival|luggage|bus/i, width: 900, alt: 'Arriving in Zimbabwe' },
-  { group: 'scenarios', name: 'professional', categories: ['Streets in Harare', 'Business in Zimbabwe', 'Buildings in Harare'], prefer: /office|business|street|avenue|worker|cbd/i, width: 900, alt: 'Working in a Zimbabwean city' },
-  { group: 'scenarios', name: 'family', categories: ['Children in Zimbabwe', 'People of Zimbabwe', 'Women of Zimbabwe'], prefer: /family|mother|father|child|children|baby|parent|siblings/i, width: 900, alt: 'A family in Zimbabwe' },
-  { group: 'scenarios', name: 'student', categories: ['University of Zimbabwe', 'Education in Zimbabwe', 'Schools in Zimbabwe'], prefer: /universit|student|school|campus|classroom|librar/i, width: 900, alt: 'Students in Zimbabwe' },
-  { group: 'scenarios', name: 'retire', categories: ['Houses in Zimbabwe', 'Buildings in Bulawayo', 'Parks in Zimbabwe'], prefer: /house|home|veranda|cottage|bungalow|park|garden/i, width: 900, alt: 'A quiet home in Zimbabwe' },
-  { group: 'scenarios', name: 'two-cities', categories: ['Bulawayo', 'Streets in Bulawayo'], prefer: /street|avenue|city|centre|building/i, width: 900, alt: 'A street in Bulawayo' },
-
   { group: 'lifestyle', name: 'market', categories: ['Markets in Zimbabwe', 'Mbare', 'Economy of Zimbabwe'], prefer: /market|mbare|vendor|stall|produce/i, width: 900, alt: 'A market in Zimbabwe' },
   { group: 'lifestyle', name: 'transport', categories: ['Buses in Zimbabwe', 'Road transport in Zimbabwe', 'Transport in Zimbabwe'], prefer: /bus|kombi|minibus|taxi|commut|terminus|rank/i, width: 900, alt: 'Getting around in Zimbabwe' },
-  { group: 'lifestyle', name: 'housing', categories: ['Buildings in Zimbabwe', 'Buildings in Harare', 'Buildings in Bulawayo'], prefer: /house|home|residen|suburb|flat|apartment|roof|cottage/i, width: 900, alt: 'Homes in Zimbabwe' },
   { group: 'lifestyle', name: 'food', categories: ['Food of Zimbabwe', 'Cuisine of Zimbabwe', 'Agriculture in Zimbabwe'], prefer: /food|maize|sadza|meal|crop|vegetab/i, width: 900, alt: 'Food in Zimbabwe' },
   { group: 'lifestyle', name: 'people', categories: ['People of Zimbabwe', 'Women of Zimbabwe'], prefer: /people|woman|man|family|child|student/i, width: 900, alt: 'People in Zimbabwe' },
   { group: 'lifestyle', name: 'power', categories: ['Kariba Dam', 'Power stations in Zimbabwe', 'Electric power in Zimbabwe'], prefer: /kariba|dam|station|turbine|pylon|transmission|solar|panel/i, width: 900, alt: 'Where Zimbabwe\'s power comes from' },
   { group: 'lifestyle', name: 'landscape', categories: ['Landscapes of Zimbabwe', 'Nature of Zimbabwe'], prefer: /landscape|hills|msasa|savanna|balancing/i, width: 1600, alt: 'The Zimbabwean landscape' },
+
+  /* ---------------------------------------------------------------- */
+  /* Named files, below                                                */
+  /*                                                                   */
+  /* Everything above is chosen by category and filename. Everything   */
+  /* below is chosen by a person, because the reader reads these as a  */
+  /* claim: a photograph under "Getting around" is an assertion about  */
+  /* how people get around. Each one is an ordinary, current, urban    */
+  /* Zimbabwean scene — which is what this product is about, and what  */
+  /* a category search reliably fails to find.                         */
+  /* ---------------------------------------------------------------- */
+
+  /* The hero rotates through three. One skyline is a postcard; a
+     skyline, a working street and a market is a country. */
+  { group: 'hero', name: 'bulawayo-street', file: 'Bulawayo Street view.jpg', categories: ['Streets in Bulawayo'], width: 1600, alt: 'A street in central Bulawayo, shops along both sides' },
+  { group: 'hero', name: 'market-day', file: '2010 market Harare Zimbabwe 5866073403.jpg', categories: ['Mbare'], width: 1600, alt: 'Traders at a produce market in Harare' },
+
+  /* Scenario cards, second attempt.
+
+     The first attempt reached for a photograph OF the person — a family,
+     a student — and Commons answered with somebody's rural homestead and
+     a geology field trip. Worse, one search returned a portrait of a
+     named individual outside his house, which is not a stock photograph
+     of "housing" whatever the licence says.
+
+     The honest framing is the place, not the person. A card headed
+     "Family with children" over a Zimbabwean school claims only that
+     school is part of what a family pays for, which is true and is the
+     point of the card. */
+  { group: 'scenarios', name: 'professional', file: 'First Street, Harare, Zimbabwe.jpg', categories: ['Streets in Harare'], width: 900, alt: 'First Street, the pedestrian mall in central Harare' },
+  { group: 'scenarios', name: 'family', file: 'Schooling.jpg', categories: ['Schools in Zimbabwe'], width: 900, alt: 'A Zimbabwean school under the national flag' },
+  { group: 'scenarios', name: 'student', file: 'Harare 2024 1.jpg', categories: ['Harare'], width: 900, alt: 'A tree-lined avenue in Harare' },
+  { group: 'scenarios', name: 'arrival', file: 'Harare Roadport.jpg', categories: ['Buses in Zimbabwe'], width: 900, alt: 'Coaches at Harare Roadport, where cross-border buses arrive' },
+  { group: 'scenarios', name: 'retire', file: 'Bulawayo City Hall.jpg', categories: ['Buildings in Bulawayo'], width: 900, alt: 'Bulawayo City Hall behind palms and flowerbeds' },
+  { group: 'scenarios', name: 'two-cities', file: '9th Avenue.jpg', categories: ['Streets in Bulawayo'], width: 900, alt: 'Ninth Avenue in Bulawayo at dusk' },
+
+  /* Everyday shopping: the section that turns collected prices into a
+     basket needs a picture of somewhere people actually shop. */
+  { group: 'lifestyle', name: 'shopping', file: 'Bulawayo Centre Out door plaza.jpg', categories: ['Buildings in Bulawayo'], width: 900, alt: 'Shoppers in the outdoor plaza at Bulawayo Centre' },
+  { group: 'lifestyle', name: 'housing', file: "Mbare's maze.jpg", categories: ['Mbare'], width: 900, alt: 'Washing lines strung between flats in Mbare, Harare' },
 ]
 
 type Credit = {
@@ -145,6 +190,36 @@ async function candidates(category: string, width: number): Promise<Candidate[]>
   return out
 }
 
+/** One named file, with the same licence check the category search applies. */
+async function byFile(title: string, width: number): Promise<Candidate | null> {
+  const json = await api({
+    action: 'query',
+    titles: `File:${title}`,
+    prop: 'imageinfo',
+    iiprop: 'url|extmetadata|size|mime',
+    iiurlwidth: String(width),
+  })
+  const page = Object.values<any>(json?.query?.pages ?? {})[0]
+  const info = page?.imageinfo?.[0]
+  if (!info) return null
+
+  const meta = info.extmetadata ?? {}
+  const licence = stripHtml(meta.LicenseShortName?.value ?? meta.License?.value ?? '')
+  if (!ALLOWED.test(licence)) {
+    console.log(`    "${title}" is ${licence || 'unlicensed'} — not redistributable, skipped`)
+    return null
+  }
+
+  return {
+    title: String(page.title).replace(/^File:/, ''),
+    url: info.thumburl ?? info.url,
+    width: info.thumbwidth ?? info.width ?? 0,
+    artist: stripHtml(meta.Artist?.value ?? 'Unknown'),
+    licence,
+    descriptionUrl: info.descriptionurl ?? '',
+  }
+}
+
 async function exists(path: string): Promise<boolean> {
   try { await access(path); return true } catch { return false }
 }
@@ -183,7 +258,14 @@ async function main() {
     }
 
     let picked: Candidate | null = null
-    for (const category of slot.categories) {
+    if (slot.file) {
+      try {
+        picked = await byFile(slot.file, slot.width)
+      } catch (e) {
+        console.log(`    ${slot.file}: ${e instanceof Error ? e.message : e}`)
+      }
+    }
+    for (const category of picked ? [] : slot.categories) {
       let list: Candidate[] = []
       try {
         list = await candidates(category, slot.width)

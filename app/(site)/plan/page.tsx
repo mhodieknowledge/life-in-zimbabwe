@@ -12,6 +12,8 @@ import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
 import { Field, FieldGrid, TextInput, Select, ChoiceCards, CheckCards, StepActions, CarryForward } from '@/components/form'
 import { BudgetResult } from '@/components/data/BudgetResult'
 import { computeLevers, biggestVariable } from '@/lib/calc/levers'
+import { RememberSituation } from '@/components/home/RememberSituation'
+import { encodeSituation, situationFrom } from '@/lib/situation'
 
 export const dynamic = 'force-dynamic'
 
@@ -176,6 +178,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </>
           }
         />
+
+        {/* Having worked this out once, the front page should open on it
+            next time rather than asking the same questions again. One
+            cookie, written client-side; with scripting off the plan is
+            unaffected and nothing is remembered, which is the right
+            thing to lose. */}
+        <RememberSituation value={encodeSituation(situationFrom(profile))} />
 
         <div style={{ marginTop: 22 }}>
           <BudgetResult

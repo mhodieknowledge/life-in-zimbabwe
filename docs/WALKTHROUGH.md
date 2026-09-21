@@ -26,46 +26,124 @@ shelf shows one price for bread rather than making you compare four shops.
 
 ## Arriving: the home page
 
-It reads as a sequence rather than a menu. In order:
+It reads as a sequence rather than a menu, and the sequence is an argument:
+this is Zimbabwe → which question did you arrive with → here is a month,
+worked out → here are lives like yours → here is what a month is made of →
+here is what has moved and whether it touches you → here is where you might
+live → ask us anything → here is where the numbers come from → help keep
+them true.
 
-**1. This is Zimbabwe.** A photograph and a single promise: know what life
-here will really cost. Underneath, a box to type a question and a button
-into the Simulator.
+**1. This is Zimbabwe.** Three photographs of ordinary places — the centre
+of Harare, a Bulawayo street, a Harare market — cross-fading slowly, and a
+single promise: know what life here will really cost. The button says *Tell
+us about your life*. Under it, quieter, a box to ask a question in your own
+words.
 
-**2. Start with a situation like yours.** Four cards — moving back to
-Zimbabwe, young professional, family with children, and so on. Each one
-opens the Simulator with that household already filled in, so nobody starts
-from a blank form.
+> **Why the button no longer says "Open the Simulator".** Because that is an
+> instruction to go and operate machinery. The engine is what makes the
+> answer trustworthy; it is not what anyone came for. It is still there, at
+> `/plan`, reached by saying what your life looks like.
 
-**3. The month's shopping.** One real figure: what two adults and two
+**2. What are you trying to figure out?** Four questions people actually
+arrive with — moving here, planning a household budget, choosing between
+cities, or just wanting to know what things cost. Each lands somewhere that
+can already answer it. None is a heading over a dead end.
+
+**3. Your life. Your numbers.** The section the rest of the page exists to
+reach. A household, a city, and what that costs: housing, food, transport,
+electricity, mobile and the everyday rest, each with a line saying what it
+rests on, then the total as a band with the grade it earned.
+
+It runs the same engine the Simulator runs, so the front page and a plan can
+never disagree. Two chips let you change the city or the household and watch
+the month change — that is the whole demonstration, and it is deliberately
+two questions and not twenty.
+
+Three things it will not do. It will not call a demonstration *your* month:
+until you have told the Simulator about yourself it is headed **An
+example**, and tapping a chip does not change that, because tapping a chip
+tells us nothing about you. Once you have, it opens on your household — and
+if you then switch the city it becomes **A what-if**, with the rent and
+suburb you gave for somewhere else dropped rather than quietly carried
+across. And it never shows a total without printing what the total leaves
+out: water and home internet are not collected, and it says so under the
+figure.
+
+**4. Start with a life like yours.** Six cards you can swipe — young
+professional, family with children, moving back, student, retiring, Harare
+or Bulawayo. Each opens the Simulator with that household already answered,
+so nobody starts from a blank form.
+
+The photographs are of *places*, not of people standing in for a stranger's
+family. An earlier attempt reached for a photograph of the person and got a
+geology field trip under "Student" and somebody's rural homestead under
+"Family with children" — both real Zimbabwe, neither the life the card is
+about. A school under "Family with children" claims only that school is part
+of what a family pays for, which is true.
+
+**5. What does a month in Zimbabwe look like?** The four things that move a
+household total more than everything else put together, in human terms —
+"what you will need for the place you call home", not "housing (COICOP 04)".
+Electricity is folded in here as a sentence about keeping a home running,
+with the appliance calculator a tap away; wattage stays in the calculator,
+where someone has gone looking for it.
+
+**6. The month's shopping.** One real figure: what two adults and two
 children eat and wash with, priced from this week's shelves. It names how
-many items of the basket are actually priced, because a total built from
-half a basket is not the same fact.
+many basket items were actually priced, when the most recent price was seen
+and who collected it, because a total built from half a basket is not the
+same fact.
 
-> **Why there is no "cost of living by city" here.** There was, twice —
-> first as photographs of each town, then as a bar chart. Both came down.
-> The figure was two-thirds rent, and every rent figure on this platform is
-> a compiled estimate rather than an observed listing: property portals
-> block automated collection, so we hold 306 reference bands and not one
-> real advert. A front page is the worst place to hand someone an estimate
-> wearing the confidence of a measurement. The ranking comes back when the
-> rent inside it is real. You can still compare cities — see below — where
-> the page has room to say what the number is made of.
+**7. What's changing.** Recent price moves, filtered to things a household
+budgets around — a novelty mug going up 40% is not news, and neither filter
+alone was enough: the old one dropped diesel and petrol, which are not
+groceries by any test and are very much a household cost.
 
-**4. What will shape your monthly budget.** Tiles for the parts of a month
-that move the total most — housing, food, transport, power, connectivity.
+Every card carries what the thing costs now, what it cost before and when,
+which shop, which town and which source. Where the item is a basket staple
+the card also does the arithmetic: how much of it your household gets
+through in a month, and what the move does to that month in dollars. Where
+it cannot work that out, it says nothing rather than something. And the
+section says in as many words that single products moving is not inflation.
 
-**5. What's changing.** Recent price moves, filtered to things a household
-actually budgets around. A novelty mug going up 40% is not news.
+**8. Thinking about where to live?** Every major city we hold a photograph
+for, ordered by size and never by price, your own city first.
 
-**6. Let us work out your number.** Into the Simulator.
+> **Why there is still no "cost of living by city" total here.** There was,
+> twice — first as photographs of each town, then as a bar chart. Both came
+> down, and the reason has not changed: the figure was two-thirds rent, and
+> every rent figure on this platform is a compiled band rather than an
+> observed listing, because property portals block collection. So the cards
+> carry the rent band and label it as compiled, plus how many prices we hold
+> tied to that place, and no monthly total. Food, fares and the tariff are
+> national figures — they would read the same under all ten photographs, and
+> printing them ten times would claim a comparison nobody measured. The
+> total lives on `/compare`, which has room to say what it is made of.
 
-**7. Ask.** Example questions, straight into the chat.
+**9. Ask.** Example questions, straight into the chat.
 
-**8. What a normal home pays ZESA.** A real bill for an ordinary house,
-priced through the published tariff.
+**10. Real Zimbabwe data, turned into something you can use.** ZIMSTAT and
+the community, named, with how much is held and when it was last collected.
+Quiet, and near the bottom, because it is the foundation rather than the
+product.
 
-**9. Help keep it true.** Contribute a price.
+**11. Help keep it true.** Contribute a price. No account. Every submission
+is checked before it changes a figure, and stays labelled a community price
+afterwards.
+
+---
+
+### Being remembered
+
+Tell the Simulator about your household once and the front page opens on it
+next time — your city, your household, and the rent you said you pay.
+
+That is one cookie and nothing else: no account, no profile, no tracking.
+The planner already keeps a whole plan in its URL, which is why a plan can
+be shared and bookmarked; this only lets the front page recall where the
+last visit got to. If the cookie is missing or malformed, the page shows the
+example instead of breaking. There is a *Not you?* link next to your
+household that clears it.
 
 ---
 
@@ -73,7 +151,9 @@ priced through the published tariff.
 
 **The menu** is a floating card, not a side panel — twelve destinations as
 a grid you read at a glance, in two groups: *Work it out* and *Prices and
-data*. It fits on a phone screen without scrolling, and it closes when you
+data*. The names are jobs rather than machinery — *My costs*, *Compare
+cities*, *What's changing* — over the same routes as before, so every
+existing link and shared plan still resolves. It fits on a phone screen without scrolling, and it closes when you
 tap something. (It used to stay open over the page it had just been asked
 to show.)
 

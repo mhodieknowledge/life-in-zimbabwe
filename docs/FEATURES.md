@@ -39,23 +39,72 @@ the feature says so rather than estimating.
 
 ## 1.1 Home (`/`)
 
-Nine sections in a fixed order: hero → household situation cards → the
-month's shopping → budget drivers → what's changing → into the Simulator →
-Ask prompts → a typical ZESA bill → contribute.
+Eleven sections in a fixed order: hero → intent routing → **your life, your
+numbers** → lives like yours → what a month is made of → the month's
+shopping → what's changing → where to live → Ask prompts → where the data
+comes from → contribute.
 
-**The month's shopping** is the only figure on the page. It is
-`foodBasketCost + essentialsCost` for two adults and two children, priced
-from current shop data, and it prints how many basket items were actually
-priced (e.g. "15 of 19").
+**Hero.** Three photographs cross-fading on a pure-CSS 27-second loop (no
+timer, no state, no client JavaScript); only the first is preloaded, and
+`prefers-reduced-motion` pins it. The primary action is *Tell us about your
+life* → `/plan`. A question box sits under it as a secondary way in →
+`/ask`.
 
-**No cost-of-living-by-city figure appears here.** It was removed: rent is
-~63% of any such total and all 306 rent rows are editorial estimates with
-zero observations. City comparison lives on `/compare`, which has room to
-state what the number rests on.
+**Your life. Your numbers.** The section the page exists to reach. It runs
+`computeBudget()` — the same engine `/plan` runs — and renders the category
+lines, the total as a band, and the engine's own confidence grade. It has
+three states, and the distinction is load-bearing:
 
-**What's changing** filters `priceMovers()` to ≥1% moves on items the
-product classifier recognises as household goods, so novelty items do not
-appear as news.
+| Mode | When | Heading |
+|---|---|---|
+| `example` | nothing known about the reader | "An example · A month in *city*" |
+| `yours` | a situation was remembered from `/plan` | "Your situation · Your month in *city*" |
+| `whatif` | a remembered situation with a chip changed here | "A what-if · A month in *city*" |
+
+Switching the city or household chip **never** promotes an example into
+"your month" — tapping a demonstration says nothing about the reader. The
+chips are links, so each state has its own URL and the section works with
+scripting off. Switching away from the remembered city drops the remembered
+suburb and rent from both the calculation and the link out of it, since
+both belong to the city they were given for.
+
+`completeness.missing` is printed under the figure, so a total never
+quietly omits water, internet or rent.
+
+**Personalisation** is one cookie, `liz-situation` — city, suburb,
+household, lifestyle, rent — written client-side by `/plan`'s result screen
+and read server-side here. No store, no context, no provider: the planner
+already keeps the plan in the URL, and this only lets the front page recall
+where the last visit got to. Parsing is total (`lib/situation.ts`); a
+malformed cookie is treated as absent.
+
+**The month's shopping** is `foodBasketCost + essentialsCost` for two adults
+and two children, priced from current shop data, printing how many basket
+items were actually priced (e.g. "16 of 19"), the most recent observation
+date and the source.
+
+**What's changing** filters `priceMovers()` to ≥1% moves that are either in
+an essential category or recognised by the product classifier — the second
+test alone dropped diesel and petrol, which are not groceries by any
+heuristic and are very much a household cost. Movers whose effect on a
+monthly shop can be derived are sorted first. Each card carries the current
+price, the previous month's, the shop, the place, the date and the source;
+where the item is a food-basket staple it also states what the move does to
+that household's monthly spend (`basketImpact()`, §2). The section says in
+as many words that single products moving is not inflation.
+
+**Where to live** shows every major city we hold a photograph for, ordered
+by size of city and never by cost, with the reader's current city first.
+Each card carries the **rent band only** — the one line that genuinely
+differs between Zimbabwean cities — explicitly labelled as compiled rather
+than observed, plus how many prices we hold tied to that place. Food, fares
+and the tariff are national figures and would read identically under every
+photograph, so they are not repeated per card.
+
+**Still no monthly cost-of-living total per city on the front page.** The
+reason has not changed: rent is ~63% of any such total and all 306 rent
+rows are compiled bands with zero observations. `/compare` has room to put
+a total next to what it rests on; a card on a front page does not.
 
 ---
 
@@ -215,6 +264,7 @@ comes through here, so the two cannot disagree.
 | `range.ts` | Ranges and confidence grading |
 | `levers.ts` | The biggest available savings for a household |
 | `profile.ts` | Household archetypes |
+| `basket-impact.ts` | What a price movement costs one household's monthly shop |
 
 **The live-price floor.** Only observations from the current year count
 toward a current price. Older readings are kept — they are real records and
@@ -236,6 +286,24 @@ basket, it is a wrong one.
 **Lifestyle presets** (`budget.ts`): `essential` (0.8× food, no extra
 appliances, 1GB, $15/adult discretionary), `balanced` (1.0×, geyser, 5GB,
 $30), `premium` (1.35×, geyser + aircon, 10GB, $60, car).
+
+**What a price movement means** (`basket-impact.ts`). A percentage is a fact
+about a product, not about a month. Where the moved item is one of the
+`FOOD_BASKET` staples, the basket already says how much of it a household of
+a given size gets through, and the mover carries the old and new price in
+the same normalised unit — so the monthly effect is arithmetic on figures
+already computed elsewhere. It returns `null`, and the card says nothing,
+when the item is not in the basket, when the price unit and the basket unit
+differ (a per-packet price times a quantity in kilograms is a wrong number,
+not a cheap one), or when the effect rounds below a cent.
+
+**What is remembered about the reader** (`lib/situation.ts`, outside
+`lib/calc/`). City, suburb, adults, children, lifestyle and rent, in one
+pipe-separated cookie. `parseSituation()` is total — every field is
+range-checked and anything malformed returns `null` rather than throwing
+inside a render or producing a household nobody described.
+`budgetProfileFor()` feeds it straight back into `computeBudget()`, so the
+front page and the planner cannot disagree.
 
 ---
 
@@ -474,7 +542,7 @@ changed.
 blocking remote dependency that renders the word `shopping_basket` while it
 loads.
 
-**Testing.** ~173 unit tests (`vitest`) plus Playwright end-to-end suites at
+**Testing.** ~205 unit tests (`vitest`) plus Playwright end-to-end suites at
 desktop and mobile viewports, covering every public route for render errors
 and horizontal overflow.
 

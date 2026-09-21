@@ -13,23 +13,23 @@ import { Suspense } from 'react'
 import { RouteFeedback } from './RouteFeedback'
 
 /**
- * Five destinations, each answering a different question: what will this
- * cost me, how does it compare, can I just ask, what do things cost, and
- * here is what I paid. Everything else — trends, tariffs, sources, the
- * calculators — lives under Explore, where someone goes deliberately.
- */
-/**
- * Four destinations, in the order the product works.
+ * Five destinations, named after jobs rather than after machinery.
  *
- * Plan is the product: tell us how you live, get what it costs. Compare
- * and Ask are the two ways of interrogating that answer. Explore is the
- * evidence underneath — shops, market data, categories, trends — and it
- * comes last because the database is what makes the answer credible, not
- * what the visitor came for.
+ * "Simulator" is what the thing is; "My costs" is what it does for you,
+ * and it is the only one of the two a first-time visitor can act on. The
+ * routes are unchanged — every existing link, bookmark and shared plan
+ * still resolves — only the words above them are.
+ *
+ * My costs is the product: tell us how you live, get what it costs.
+ * What's changing and Ask are the two ways of interrogating that answer.
+ * Explore is the evidence underneath, and comes last because the
+ * database is what makes the answer credible, not what the visitor came
+ * for.
  */
 const PRIMARY_NAV = [
-  { href: '/plan', label: 'Simulator', icon: 'tune' },
-  { href: '/compare', label: 'Compare', icon: 'compare_arrows' },
+  { href: '/plan', label: 'My costs', icon: 'tune' },
+  { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
+  { href: '/trends', label: "What's changing", icon: 'trending_up' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
   { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
 ]
@@ -40,7 +40,7 @@ const PRIMARY_NAV = [
    where there is room for them. */
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'Simulator', icon: 'tune' },
+  { href: '/plan', label: 'My costs', icon: 'tune' },
   { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
@@ -56,10 +56,10 @@ const FOOTER_COLUMNS = [
   {
     title: 'Work it out',
     links: [
-      { href: '/plan', label: 'Simulator' },
+      { href: '/plan', label: 'My costs' },
       { href: '/compare', label: 'Compare cities' },
       { href: '/calculators', label: 'Calculators' },
-      { href: '/ask', label: 'Ask' },
+      { href: '/ask', label: 'Ask Life in Zim' },
     ],
   },
   {
@@ -84,9 +84,9 @@ const FOOTER_COLUMNS = [
 /** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
   { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
-  { href: '/products', label: 'Products & prices', icon: 'storefront' },
+  { href: '/products', label: 'What things cost', icon: 'storefront' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
-  { href: '/trends', label: 'Trends', icon: 'trending_up' },
+  { href: '/trends', label: "What's changing", icon: 'trending_up' },
   { href: '/cities', label: 'Cities', icon: 'location_on' },
   { href: '/calculators', label: 'Calculators', icon: 'calculate' },
   { href: '/contribute', label: 'Contribute a price', icon: 'add_circle' },
