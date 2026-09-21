@@ -4,7 +4,7 @@ import { db, schema } from '@/lib/db'
 import { eq } from 'drizzle-orm'
 import { provincialInflation, itemsAtLocation } from '@/lib/db/queries'
 import { computeHouseholdAffordability } from '@/lib/calc/household'
-import { archetypeProfile, ARCHETYPES, profileToQuery } from '@/lib/calc/profile'
+import { archetypeProfile, ARCHETYPES } from '@/lib/calc/profile'
 import { fmtMoney, relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, EmptyState } from '@/components/ui'
 import { MetricWidget, PriceRow, PriceList, StatusChip, Meta } from '@/components/data'
@@ -23,6 +23,26 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: `Cost of living in ${loc.name}`,
     description: `Household costs, provincial inflation and local prices for ${loc.name}.`,
   }
+}
+
+/**
+ * An archetype, as a planner link.
+ *
+ * The cards used to link into `/build`, which now redirects. Going
+ * straight to the planner saves the reader a hop and, more usefully,
+ * speaks the planner's vocabulary — its household shorthand and its
+ * three tiers — rather than relying on a translation.
+ */
+const ARCHETYPE_PLAN: Record<string, { household: string; lifestyle: string }> = {
+  single: { household: '1:0', lifestyle: 'balanced' },
+  family: { household: '2:2', lifestyle: 'essential' },
+  student: { household: '1:0', lifestyle: 'essential' },
+  couple: { household: '2:0', lifestyle: 'premium' },
+}
+
+function planHrefFor(archetypeId: string, cityId: string): string {
+  const a = ARCHETYPE_PLAN[archetypeId] ?? { household: '2:2', lifestyle: 'balanced' }
+  return `/plan?cityId=${cityId}&household=${a.household}&lifestyle=${a.lifestyle}&step=area`
 }
 
 export default async function CityPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -107,15 +127,15 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <SectionHeader
           title="Monthly household cost"
           subtitle="Four common households, priced with the data we hold."
-          action="Build your own"
-          actionHref="/build"
+          action="Work out your own"
+          actionHref={`/plan?cityId=${loc.id}&step=area`}
         />
 
         <div className="liz-grid-metrics">
           {archetypes.map((a) => {
             const gaps = a.cost.lines.filter((l) => l.amount === 0 && l.warnings.length)
             return (
-              <Card key={a.id} href={`/build?${profileToQuery(a.profile)}`} variant="outlined" padding={18}>
+              <Card key={a.id} href={planHrefFor(a.id, loc.id)} variant="outlined" padding={18}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
                   <span className="t-label">{a.label}</span>
                   <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />

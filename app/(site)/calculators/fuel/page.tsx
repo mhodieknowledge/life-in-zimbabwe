@@ -180,7 +180,7 @@ export default async function FuelCalc({
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 32 }}>
         <Button href="/cost-of-living/transport" variant="tonal" icon="local_gas_station">Fuel prices</Button>
-        <Button href="/build" variant="text" trailingIcon="arrow_forward">Add it to a household</Button>
+        <Button href="/plan?transportMode=car&step=city" variant="text" trailingIcon="arrow_forward">Add it to a household</Button>
       </div>
     </div>
   )

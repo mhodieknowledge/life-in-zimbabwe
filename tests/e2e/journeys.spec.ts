@@ -11,15 +11,21 @@ async function open(page: Page, path: string) {
 const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
-  '/cities', '/cities/harare-city', '/build', '/build?step=1', '/build?step=2',
-  '/build?step=3', '/build?step=4', '/simulate', '/compare', '/compare?household=1:0', '/products', '/products?aisle=staples',
+  '/cities', '/cities/harare-city',
+  '/compare', '/compare?household=1:0', '/products', '/products?aisle=staples',
   '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
   // Every question in the planner, each of which is its own screen.
   '/plan', '/plan?step=area', '/plan?step=who', '/plan?step=food',
   '/plan?step=power', '/plan?step=travel', '/plan?step=phone', '/plan?step=bundle',
+  '/plan?transportMode=car&step=travelDetail', '/plan?transportMode=public&step=travelDetail',
 ]
+
+/* Routes that were pages and are now redirects. They keep resolving
+   because people have them bookmarked and shared; the destination is
+   asserted in "the two builders became one" below. */
+const REDIRECTED = ['/build', '/simulate']
 
 test.describe('every public page', () => {
   for (const path of PUBLIC_PAGES) {
@@ -46,7 +52,7 @@ test.describe('every public page', () => {
 })
 
 test('browsing requires no account anywhere', async ({ page }) => {
-  for (const path of ['/', '/build', '/data', '/ask', '/contribute']) {
+  for (const path of ['/', '/plan', '/data', '/ask', '/contribute']) {
     await open(page, path)
     await expect(page.locator('text=/sign in|log in|create an account/i')).toHaveCount(0)
   }
@@ -371,40 +377,74 @@ test('a budget missing a major category says so above the number', async ({ page
   }
 })
 
-test('the builder walks through its steps and keeps the answers', async ({ page }) => {
-  // The household comes first: it is what every later figure scales from.
-  await open(page, '/build?step=household')
+test('the planner walks through its steps and keeps the answers', async ({ page }) => {
+  await open(page, '/plan?step=who')
   await page.locator('input[name="adults"]').fill('2')
   await page.locator('input[name="children"]').fill('2')
-  await page.locator('button[type="submit"]').click()
-
-  await expect(page).toHaveURL(/step=place/)
-  await expect(page).toHaveURL(/adults=2/)
-  await expect(page.locator('select[name="locationId"]')).toBeVisible()
-
-  await page.locator('select[name="locationId"]').selectOption('bulawayo-city')
-  await page.locator('button[type="submit"]').click()
+  await page.locator('form.anim-rise button[type="submit"]').click()
 
   // Earlier answers ride along rather than being asked for again.
-  await expect(page).toHaveURL(/step=home/)
+  await expect(page).toHaveURL(/step=food/)
   await expect(page).toHaveURL(/adults=2/)
   await expect(page).toHaveURL(/children=2/)
-  await expect(page).toHaveURL(/locationId=bulawayo-city/)
 })
 
-test('building a household produces a traceable breakdown', async ({ page }) => {
-  await open(page, '/build?step=result&adults=2&children=2&incomeMonthly=800&incomeCurrency=USD&appliances=fridge,lights,tv,stove&transportMode=car&vehicleType=saver&tripDistance=medium&tripFrequency=daily-return&lifestyle=modest')
+test('a plan produces a traceable breakdown', async ({ page }) => {
+  await open(page, '/plan?cityId=harare-city&adults=2&children=2&incomeMonthly=800'
+    + '&appliances=fridge,lights,tv,stove&transportMode=car&vehicleType=saver'
+    + '&tripDistance=medium&tripFrequency=daily-return&lifestyle=balanced&step=result')
 
-  await expect(page.locator('text=/monthly cost/i').first()).toBeVisible()
-
-  // Gaps are declared, not hidden.
-  await expect(page.locator('text=/unpriced|not in this total|no data/i').first()).toBeVisible()
+  /* Gaps are declared, not hidden. Scoped to the heading: the same
+     words also appear inside a closed disclosure, which is not visible
+     and is not the assertion being made. */
+  await expect(page.getByRole('heading', { name: 'Not included' })).toBeVisible()
+  await expect(page.getByText(/Municipal water tariffs are not currently collected/i)).toBeVisible()
 
   // Every calculation can be expanded into its steps.
   const details = page.locator('details')
   expect(await details.count()).toBeGreaterThan(0)
   await details.first().locator('summary').click()
   await expect(details.first().locator('li').first()).toBeVisible()
+})
+
+test.describe('the two builders became one', () => {
+  /* There were two flows answering the same question on two different
+     engines, which is not a duplicate page but a correctness problem:
+     they could disagree about the same household. /build and /simulate
+     now translate their answers into the planner's vocabulary and
+     forward them, so old bookmarks and shared links still resolve. */
+  for (const path of REDIRECTED) {
+    test(`${path} lands in the planner`, async ({ page }) => {
+      await open(page, path)
+      expect(new URL(page.url()).pathname).toBe('/plan')
+    })
+  }
+
+  test('a builder deep link arrives with its household intact', async ({ page }) => {
+    await open(page, '/build?step=result&adults=2&children=2&locationId=bulawayo-city&lifestyle=modest')
+
+    const url = new URL(page.url())
+    expect(url.pathname).toBe('/plan')
+    expect(url.searchParams.get('adults')).toBe('2')
+    expect(url.searchParams.get('children')).toBe('2')
+    // Renamed to the planner's key, and its tier translated.
+    expect(url.searchParams.get('cityId')).toBe('bulawayo-city')
+    expect(url.searchParams.get('lifestyle')).toBe('balanced')
+    expect(url.searchParams.get('step')).toBe('result')
+  })
+
+  test('a simulate deep link keeps the household and drops the deltas', async ({ page }) => {
+    await open(page, '/simulate?adults=2&children=2&incomeMonthly=800&rentChange=50&fuelPriceChangePct=20')
+
+    const url = new URL(page.url())
+    expect(url.pathname).toBe('/plan')
+    expect(url.searchParams.get('adults')).toBe('2')
+    expect(url.searchParams.get('incomeMonthly')).toBe('800')
+    /* A delta is not an answer to a planner question, so it is dropped
+       rather than silently reinterpreted as one. */
+    expect(url.searchParams.get('rentChange')).toBeNull()
+    expect(url.searchParams.get('fuelPriceChangePct')).toBeNull()
+  })
 })
 
 test('changing the household changes what compare reports', async ({ page }) => {
@@ -424,12 +464,12 @@ test('changing the household changes what compare reports', async ({ page }) => 
   expect(family).not.toBe(alone)
 })
 
-test('simulating a change reports which lines moved', async ({ page }) => {
-  await open(page, '/simulate?adults=2&children=2&incomeMonthly=800&electricityKwh=300&rentChange=50')
-  await expect(page.locator('text=/lines that moved/i')).toBeVisible()
-  await expect(page.locator('text=/before/i').first()).toBeVisible()
-  await expect(page.locator('text=/applied as entered|rent change/i').first()).toBeVisible()
-})
+/* The page that answered "change one thing, see what moves" is gone; the
+   question is not. It is answered on the planner's result, by levers that
+   each state the month they would produce — covered by "a plan says what
+   is driving the cost and what would change it" above — and by the
+   assistant's `simulate` tool, whose engine is covered directly in
+   tests/calc.test.ts. */
 
 test('the assistant answers from data', async ({ page }) => {
   // A question in the URL opens the thread with it already asked.
@@ -493,7 +533,7 @@ test('charts carry text alternatives for screen readers', async ({ page }) => {
 })
 
 test('form controls all have labels', async ({ page }) => {
-  for (const path of ['/contribute', '/build?step=1', '/build?step=3', '/build?step=4', '/calculators/fuel', '/admin/login']) {
+  for (const path of ['/contribute', '/plan?step=who', '/plan?step=travel', '/plan?step=food', '/calculators/fuel', '/admin/login']) {
     await open(page, path)
     const controls = page.locator('input:not([type="hidden"]), select, textarea')
     const n = await controls.count()
@@ -513,7 +553,7 @@ test('form controls all have labels', async ({ page }) => {
 
 test('nothing overflows at the narrowest supported phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const path of ['/', '/cost-of-living/government-fees', '/build?step=2', '/compare', '/ask', '/data']) {
+  for (const path of ['/', '/cost-of-living/government-fees', '/plan?step=area', '/compare', '/ask', '/data']) {
     await open(page, path)
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -600,16 +640,14 @@ test.describe('appearance', () => {
  * setting query parameters — and check that irrelevant questions are never
  * asked.
  */
-test.describe('the builder adapts to the answers', () => {
+test.describe('the planner adapts to the answers', () => {
+  /* These walk the flow the way a person would — clicking cards, not
+     setting query parameters — and check that irrelevant questions are
+     never asked. They were written against /build; that flow is now a
+     redirect, and everything it did that the planner could not do was
+     ported across before it became one. */
   async function startInterview(page: Page, adults = 2, children = 2) {
-    await open(page, '/build?step=household')
-    await page.locator('input[name=adults]').fill(String(adults))
-    await page.locator('input[name=children]').fill(String(children))
-    await next(page)
-    await page.locator('select[name=locationId]').selectOption('bulawayo-city')
-    await next(page)
-    await pick(page, 'tenure', 'rent')
-    await page.locator('input[name=housingMonthly]').fill('320')
+    await open(page, `/plan?cityId=bulawayo-city&adults=${adults}&children=${children}&step=food`)
     await next(page)
   }
 
@@ -626,8 +664,16 @@ test.describe('the builder adapts to the answers', () => {
 
   const stepOf = (page: Page) => new URL(page.url()).searchParams.get('step')
 
+  /** food -> power -> travel. */
+  async function toTravel(page: Page, adults = 2, children = 2) {
+    await startInterview(page, adults, children)
+    expect(stepOf(page)).toBe('power')
+    await next(page)
+    expect(stepOf(page)).toBe('travel')
+  }
+
   test('a car owner is asked about the car and never about fares', async ({ page }) => {
-    await startInterview(page)
+    await toTravel(page)
     await pick(page, 'transportMode', 'car')
     await next(page)
 
@@ -637,7 +683,7 @@ test.describe('the builder adapts to the answers', () => {
   })
 
   test('a kombi rider is asked the fare and never about a car', async ({ page }) => {
-    await startInterview(page)
+    await toTravel(page)
     await pick(page, 'transportMode', 'public')
     await next(page)
 
@@ -646,124 +692,172 @@ test.describe('the builder adapts to the answers', () => {
     await expect(page.locator('select[name=vehicleType]')).toHaveCount(0)
   })
 
-  test('someone who walks skips the travel questions entirely', async ({ page }) => {
-    await startInterview(page)
+  test('someone who walks skips the travel follow-up entirely', async ({ page }) => {
+    await toTravel(page)
     await pick(page, 'transportMode', 'walk')
     await next(page)
 
-    // Not merely hidden — the step is never reached.
+    // Not merely hidden — the question redirects straight past itself.
+    expect(stepOf(page)).toBe('phone')
+  })
+
+  test('the fare a rider gives is the fare that gets priced', async ({ page }) => {
+    /* Nobody publishes kombi fares, so the reader is the only source
+       there is. A question whose answer changed nothing would be worse
+       than not asking. */
+    const transportAt = async (fare: string) => {
+      await open(page, '/plan?cityId=harare-city&adults=2&children=2&transportMode=public'
+        + `&tripDistance=medium&tripFrequency=daily-return&farePerTrip=${fare}&step=result`)
+      return page.locator('.liz-list > div', { hasText: 'Transport' }).first().innerText()
+    }
+
+    const cheap = await transportAt('0.5')
+    const dear = await transportAt('1.5')
+    expect(cheap).not.toBe(dear)
+  })
+
+  test('the home arrives plausibly furnished, and every hour is editable', async ({ page }) => {
+    /* The builder ticked a list of appliances; the planner asks when
+       each one is actually on, which is the question that decides a
+       stepped-tariff bill. A fridge starts at 24 hours and a router at
+       nothing, because that is what an ordinary home looks like — and
+       every one of them can be set to "Not used". */
+    await startInterview(page, 2, 2)
     expect(stepOf(page)).toBe('power')
+
+    const hours = page.locator('select[name=applianceHours]')
+    expect(await hours.count()).toBeGreaterThan(5)
+
+    const values = await Promise.all((await hours.all()).map((h) => h.inputValue()))
+    expect(values.some((v) => v.endsWith(':0'))).toBe(true)
+    expect(values.some((v) => !v.endsWith(':0'))).toBe(true)
+
+    // Every appliance offers "not used" as an answer.
+    for (const sel of await hours.all()) {
+      const off = await sel.locator('option[value$=":0"]').count()
+      expect(off).toBe(1)
+    }
   })
 
-  test('appliances arrive pre-ticked and scale with the household', async ({ page }) => {
-    await startInterview(page, 1, 0)
-    await pick(page, 'transportMode', 'walk')
-    await next(page)
-    const single = await page.locator('input[name=appliances]:checked').count()
+  test('a bigger household costs more to run on the same appliances', async ({ page }) => {
+    /* Which appliances a home owns barely depends on headcount — nobody
+       buys a second fridge for a third child. What the household does
+       change is how much cooking those appliances do, and the engine
+       scales that rather than the tick list. */
+    const billFor = async (adults: number, children: number) => {
+      await open(page, `/plan?cityId=bulawayo-city&adults=${adults}&children=${children}`
+        + '&appliances=fridge,lights,stove&transportMode=walk&step=result')
+      return page.locator('.liz-list > div', { hasText: 'Electricity' }).first().innerText()
+    }
 
-    await startInterview(page, 2, 3)
-    await pick(page, 'transportMode', 'walk')
-    await next(page)
-    const family = await page.locator('input[name=appliances]:checked').count()
-
-    expect(single).toBeGreaterThan(0)
-    expect(family).toBeGreaterThan(single)
+    expect(await billFor(1, 0)).not.toBe(await billFor(2, 3))
   })
 
-  test('one phone row per adult, and the estimate names the bundle', async ({ page }) => {
-    await startInterview(page, 2, 0)
-    await pick(page, 'transportMode', 'walk')
-    await next(page)
-    await next(page)
+  test('a bundle is bought once per adult, not once per household', async ({ page }) => {
+    /* Choosing a bundle used to replace the engine's one-per-adult
+       default with a single phone, so answering the question made a
+       couple's bill go DOWN. */
+    const mobileFor = async (adults: number) => {
+      await open(page, `/plan?cityId=harare-city&adults=${adults}&children=0`
+        + '&network=econet&bundleItemId=private-wifi-10gb&step=result')
+      return page.locator('.liz-list > div', { hasText: 'Mobile' }).first().innerText()
+    }
 
-    expect(stepOf(page)).toBe('connect')
-    await expect(page.locator('.liz-personrow')).toHaveCount(2)
+    const alone = await mobileFor(1)
+    const couple = await mobileFor(2)
+    expect(alone).not.toBe(couple)
+  })
+
+  test('the result names the bundle it priced', async ({ page }) => {
+    /* "Each person is priced at the bundle they chose" is not traceable
+       unless the page says which one. */
+    await open(page, '/plan?cityId=harare-city&adults=1&children=0&network=econet'
+      + '&bundleItemId=private-wifi-10gb&step=result')
+    const mobile = page.locator('.liz-list > div', { hasText: 'Mobile' }).first()
+    await mobile.locator('summary').click()
+    await expect(mobile.getByText('Private WiFi 10GB')).toBeVisible()
   })
 
   test('the electricity line is built from appliances, not a kWh box', async ({ page }) => {
     await startInterview(page, 2, 2)
-    await pick(page, 'transportMode', 'walk')
-    await next(page)
 
-    // The old builder asked for kilowatt-hours outright.
+    // Neither flow ever asked for kilowatt-hours outright.
     await expect(page.locator('input[name=electricityKwh]')).toHaveCount(0)
-    await expect(page.locator('input[name=appliances]').first()).toBeAttached()
+    await expect(page.locator('select[name=applianceHours]').first()).toBeAttached()
 
-    await pick(page, 'appliances', 'geyser')
-    // connect -> bundles -> basket -> result
-    await next(page)
-    await next(page)
-    await next(page)
-    await next(page)
+    /* And a geyser has to cost what a geyser costs: it is the single
+       largest thing on a Zimbabwean bill. */
+    const billFor = async (appliances: string) => {
+      await open(page, '/plan?cityId=bulawayo-city&adults=2&children=2'
+        + `&appliances=${appliances}&transportMode=walk&step=result`)
+      return page.locator('.liz-list > div', { hasText: 'Electricity' }).first().innerText()
+    }
 
-    expect(stepOf(page)).toBe('result')
-    // Named in the donut, its legend and the line list, so take the first.
-    await expect(page.getByText('Electricity').first()).toBeVisible()
+    const plain = await billFor('fridge,lights')
+    const withGeyser = await billFor('fridge,lights,geyser')
+    expect(plain).not.toBe(withGeyser)
   })
 
   test('every line on the result can be adjusted', async ({ page }) => {
-    await open(page, '/build?step=result&adults=2&children=1&locationId=harare-city&tenure=rent&housingMonthly=300&appliances=fridge,lights,tv&transportMode=public&farePerTrip=0.5&mobileNetwork0=econet&mobileTier0=moderate')
-    const adjust = page.locator('a:has-text("Adjust"), a:has-text("Add it")')
+    await open(page, '/plan?cityId=harare-city&adults=2&children=1&housingMonthly=300'
+      + '&appliances=fridge,lights,tv&transportMode=public&farePerTrip=0.5'
+      + '&network=econet&bundleItemId=private-wifi-10gb&step=result')
+    const adjust = page.locator('a:has-text("Adjust"), a:has-text("Add")')
     expect(await adjust.count()).toBeGreaterThan(0)
   })
 
   test('a household shortcut sets who lives there and nothing else', async ({ page }) => {
-    await open(page, '/build')
-    await page.locator('a:has-text("Family of four")').click()
-    await page.waitForURL(/step=place/)
+    await open(page, '/plan?household=2:2&step=city')
 
     // It must not land on a finished total for a household nobody described.
     const url = new URL(page.url())
-    expect(url.searchParams.get('step')).toBe('place')
-    expect(url.searchParams.get('adults')).toBe('2')
-    expect(url.searchParams.get('children')).toBe('2')
-    for (const assumed of ['appliances', 'transportMode', 'housingMonthly', 'mobilePeople', 'lifestyle']) {
+    expect(url.searchParams.get('step')).toBe('city')
+    for (const assumed of ['appliances', 'transportMode', 'housingMonthly', 'foodItems']) {
       expect(url.searchParams.get(assumed)).toBeNull()
     }
   })
 
   test('bundles are shown as real offers with names and prices', async ({ page }) => {
-    await open(page, '/build?adults=1&children=0&phoneCount=1&mobileNetwork0=econet&step=bundles')
+    await open(page, '/plan?adults=1&children=0&network=econet&step=bundle')
 
-    const rows = page.locator('.liz-bundle')
+    const rows = page.locator('label.liz-choice')
     expect(await rows.count()).toBeGreaterThan(5)
 
     // A named offer, its size and its price — not an abstract tier.
     const first = await rows.first().innerText()
     expect(first).toMatch(/GB|MB/)
     expect(first).toMatch(/\$/)
-    await expect(page.getByText('Private WiFi 10GB', { exact: true })).toBeVisible()
-  })
-
-  test('a chosen bundle is what gets priced', async ({ page }) => {
-    await open(page, '/build?adults=1&children=0&phoneCount=1&mobileNetwork0=econet&mobileBundle0=private-wifi-10gb&step=result')
-
-    // The bundle is named in the communications breakdown, which lives
-    // behind the line's "View calculation" disclosure.
-    const comms = page.locator('details', { hasText: 'Private WiFi 10GB' }).first()
-    await comms.locator('summary').click()
     await expect(page.getByText('Private WiFi 10GB').first()).toBeVisible()
   })
 
   test('groceries can be searched and added from the database', async ({ page }) => {
-    await open(page, '/build?adults=2&children=0&step=basket&q=potato')
+    /* The aisles carry the three hundred things most households buy.
+       Anything else in the catalogue is reachable by name — which is
+       what /build had and the planner did not, and the main reason two
+       flows existed. */
+    await open(page, '/plan?cityId=harare-city&adults=2&children=0&step=food&q=matemba')
 
-    const add = page.locator('.liz-basket__add')
-    expect(await add.count()).toBeGreaterThan(0)
-    await add.first().click()
-    await page.waitForURL(/basketExtra=/)
+    await expect(page.getByText(/Found for/i)).toBeVisible()
+    const hit = page.locator('label.liz-pick', { hasText: /matemba/i }).first()
+    await expect(hit).toBeVisible()
 
-    // The added item comes back with its own quantity control.
-    await expect(page.locator('input[name^=extraQty_]').first()).toBeVisible()
+    await hit.click()
+    await next(page)
+    await expect(page).toHaveURL(/foodItems=[^&]*kapenta-matemba/)
   })
 
-  test('an unpriceable search result says so instead of vanishing', async ({ page }) => {
-    /* Plenty of items are held with no current price behind them — a
-       source that has gone quiet, or a currency era that has closed.
-       Returning nothing would read as a broken search rather than a data
-       gap, so the row appears and says why it carries no figure. */
-    await open(page, '/build?adults=1&step=basket&q=matemba')
-    await expect(page.getByText(/matemba/i).first()).toBeVisible()
+  test('searching does not empty the basket already ticked', async ({ page }) => {
+    await open(page, '/plan?cityId=harare-city&adults=2&step=food&foodItems=sugar&foodItems=rice&q=oil')
+
+    const carried = page.locator('form.liz-picksearch input[name=foodItems]')
+    await expect(carried).toHaveCount(2)
+  })
+
+  test('an unfindable search says so instead of returning silence', async ({ page }) => {
+    await open(page, '/plan?cityId=harare-city&adults=1&step=food&q=zzzqqq')
+    await expect(page.getByText(/Nothing in the catalogue matches/i)).toBeVisible()
+    // And it points at the one thing that would fix it.
+    await expect(page.getByRole('link', { name: /tell us what it cost/i })).toBeVisible()
   })
 
   test('government fees lead with documents, not fine schedules', async ({ page }) => {

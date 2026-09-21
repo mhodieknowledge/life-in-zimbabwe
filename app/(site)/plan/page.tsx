@@ -1,11 +1,13 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import { computeBudget, LIFESTYLES, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
 import { suburbsOf, suggestHome } from '@/lib/calc/housing'
 import { PROPERTY_TYPES } from '@/data/housing'
 import { APPLIANCES, DEFAULT_PATTERN, USAGE_PATTERN_MAP, patternsFor, type ApplianceId } from '@/lib/calc/appliances'
-import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
+import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, DEFAULT_FARE_USD, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
+import { VEHICLE_CATEGORIES } from '@/lib/calc/vehicle'
 import { NETWORKS, bundlesForNetwork, hasOwnPrices, type Network } from '@/lib/calc/mobile'
-import { locations, shoppableItems } from '@/lib/db/queries'
+import { locations, shoppableItems, searchGroceryItems } from '@/lib/db/queries'
 import { groupByAisle, aisleFor, type AisleId } from '@/lib/taxonomy/aisles'
 import { ProductPick } from '@/components/shop/ProductTile'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
@@ -66,10 +68,24 @@ function readProfile(sp: SP): BudgetProfile {
   const network = one(sp, 'network') as Network | undefined
   const bundleItemId = one(sp, 'bundleItemId')
 
+  const adults = one(sp, 'adults') ? Math.max(1, Math.min(12, num(sp, 'adults', 1))) : shortcut?.adults ?? 1
+
+  /* How many phones the household buys for.
+   *
+   * Defaults to one per adult, which is what the budget engine assumes
+   * when nobody has chosen a bundle. Picking a bundle used to replace
+   * that with a single phone for the whole household — so answering the
+   * question made the bill go DOWN for a couple, which is the wrong way
+   * round and is not what anybody meant by "which bundle do you buy".
+   */
+  const phoneCount = one(sp, 'phoneCount')
+    ? Math.max(0, Math.min(12, num(sp, 'phoneCount', adults)))
+    : adults
+
   return {
     cityId: one(sp, 'cityId') ?? 'bulawayo-city',
     suburbId: one(sp, 'suburbId') || null,
-    adults: one(sp, 'adults') ? Math.max(1, Math.min(12, num(sp, 'adults', 1))) : shortcut?.adults ?? 1,
+    adults,
     children: one(sp, 'children') ? Math.max(0, Math.min(12, num(sp, 'children', 0))) : shortcut?.children ?? 0,
     lifestyle: LIFESTYLES.some((l) => l.id === lifestyle) ? lifestyle : 'balanced',
     /* Present but empty means "I have none of these", which is different
@@ -79,7 +95,12 @@ function readProfile(sp: SP): BudgetProfile {
     transportMode: (one(sp, 'transportMode') as TransportMode) || undefined,
     tripDistance: (one(sp, 'tripDistance') as TripDistance) || undefined,
     tripFrequency: (one(sp, 'tripFrequency') as TripFrequency) || undefined,
-    phones: network && bundleItemId ? [{ network, bundleItemId }] : undefined,
+    vehicleType: (one(sp, 'vehicleType') as BudgetProfile['vehicleType']) || undefined,
+    farePerTrip: one(sp, 'farePerTrip') ? num(sp, 'farePerTrip', DEFAULT_FARE_USD) : undefined,
+    phones:
+      network && bundleItemId
+        ? Array.from({ length: phoneCount }, () => ({ network, bundleItemId }))
+        : undefined,
     includeEssentials: one(sp, 'essentials') === 'yes',
     /* Absent means they have not reached the step; present-and-empty
        means they cleared the list, which is a different answer. */
@@ -107,7 +128,7 @@ function parseHousehold(raw: string | undefined): { adults: number; children: nu
 }
 
 /** The questions, in order. The bar and the Back links both read this. */
-const STEPS = ['city', 'area', 'who', 'food', 'power', 'travel', 'phone', 'bundle'] as const
+const STEPS = ['city', 'area', 'who', 'food', 'power', 'travel', 'travelDetail', 'phone', 'bundle'] as const
 type Step = (typeof STEPS)[number]
 
 const STEP_TITLE: Record<Step, string> = {
@@ -117,8 +138,23 @@ const STEP_TITLE: Record<Step, string> = {
   food: 'How do you shop?',
   power: 'What do you run at home?',
   travel: 'How do you get around?',
+  travelDetail: 'A bit more about that journey',
   phone: 'Which network do you use?',
   bundle: 'Which bundle do you buy?',
+}
+
+/**
+ * Whether the follow-up travel question has anything to ask.
+ *
+ * A driver is asked what they drive, because a Vitz and a Hilux are not
+ * the same fuel bill. Somebody on kombis is asked the fare, because
+ * nobody publishes fares and the reader is the only source there is.
+ * Someone who walks is asked neither, and the step is skipped outright
+ * rather than shown empty — which is how the old builder behaved, and
+ * the reason this question exists at all.
+ */
+function travelDetailApplies(mode: TransportMode | undefined): boolean {
+  return mode === 'car' || mode === 'public' || mode === 'mixed'
 }
 
 /** Appliances a fairly ordinary home runs, offered as a shortcut. */
@@ -141,7 +177,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   const carried: Record<string, string> = {}
   for (const [k, v] of Object.entries(sp)) {
-    if (k === 'step' || v == null) continue
+    /* `q` is what the reader typed into the basket search a moment ago,
+       not an answer to a question. Carrying it forward would drag a
+       stale search term through every later step's URL. */
+    if (k === 'step' || k === 'q' || v == null) continue
     carried[k] = Array.isArray(v) ? v.join(',') : v
   }
   if (!profile.suburbId) delete carried.suburbId
@@ -298,18 +337,28 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     who: ['adults', 'children', 'household'],
     food: ['lifestyle', 'essentials', 'foodItems'],
     power: ['appliances'],
-    travel: ['transportMode', 'tripDistance', 'tripFrequency'],
+    travel: ['transportMode', 'tripDistance', 'tripFrequency', 'vehicleType', 'farePerTrip'],
+    travelDetail: ['vehicleType', 'farePerTrip'],
     phone: ['network', 'bundleItemId'],
-    bundle: ['bundleItemId'],
+    bundle: ['bundleItemId', 'phoneCount'],
   }
 
   const carryFor = (s: Step) =>
     Object.fromEntries(Object.entries(carried).filter(([k]) => !clears[s].includes(k)))
 
-  const frame = (body: React.ReactNode, opts: { submitLabel?: string; note?: string; skip?: string } = {}) => (
+  /* `aside` is rendered outside the step's form. The basket search is a
+     form of its own — a form cannot be nested inside another — and it
+     has to keep working with JavaScript off, so it submits back to this
+     same step carrying every answer so far. */
+  const frame = (
+    body: React.ReactNode,
+    opts: { submitLabel?: string; note?: string; skip?: string; aside?: React.ReactNode } = {},
+  ) => (
     <div className="page page-narrow" style={{ paddingBottom: 24 }}>
       <PageHeader eyebrow={`Question ${idx + 1} of ${STEPS.length}`} title={STEP_TITLE[step]} />
       <Progress pct={pct} />
+
+      {opts.aside}
 
       <form method="get" className="anim-rise">
         <CarryForward values={carryFor(step)} />
@@ -413,6 +462,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     const chosen = new Set(profile.foodItems ?? [])
     const aisles = groupByAisle(shoppable)
 
+    /* The aisles carry the three hundred things most households buy.
+       Everything else in the catalogue — matemba, a particular brand of
+       oil, whatever somebody actually eats — is reachable by name. The
+       builder at /build had this and the planner did not, which was the
+       main reason two flows existed. Anything found here prices through
+       exactly the same path as an aisle item. */
+    const query = (one(sp, 'q') ?? '').slice(0, 60)
+    const hits = query.trim().length >= 2 ? await searchGroceryItems(query, 12) : []
+
     /* Suggestions, not defaults. Tapping one fills the list in; it can
        then be edited item by item. Nothing is ticked until somebody
        taps something, because the whole complaint about the old flow was
@@ -463,6 +521,36 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             These only tick boxes for you — untick anything you do not buy.
           </p>
         </div>
+
+        {query.trim().length >= 2 && (
+          <div>
+            <p className="t-label" style={{ marginBottom: 8 }}>
+              {hits.length
+                ? `Found for “${query}”`
+                : `Nothing in the catalogue matches “${query}”`}
+            </p>
+            {hits.length > 0 ? (
+              <div className="liz-grid-products">
+                {hits.map((h) => (
+                  <ProductPick
+                    key={h.id}
+                    name={h.name}
+                    unit={h.unit}
+                    price={h.median}
+                    inputName="foodItems"
+                    value={h.id}
+                    checked={chosen.has(h.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="t-sm" style={{ color: 'var(--text-3)' }}>
+                We may simply not collect a price for it yet. Pick the nearest thing from the
+                aisles below, or <a className="liz-inline-link" href="/contribute">tell us what it cost</a>.
+              </p>
+            )}
+          </div>
+        )}
 
         <div>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
@@ -516,7 +604,34 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </div>
         </div>
       </div>,
-      { note: chosen.size ? `${chosen.size} chosen` : 'Pick what your household actually buys' },
+      {
+        note: chosen.size ? `${chosen.size} chosen` : 'Pick what your household actually buys',
+        aside: (
+          <form method="get" className="liz-picksearch" role="search">
+            {/* `carryFor('food')` drops the answers this screen owns, so
+                the lifestyle choice is put back explicitly — otherwise a
+                search would silently reset it to the default. A choice
+                changed but not yet submitted cannot survive this, which
+                is why the radio re-renders at the last known value. */}
+            <CarryForward values={{ ...carryFor('food'), lifestyle: profile.lifestyle }} />
+            {/* Everything ticked so far rides along, or searching would
+                empty the basket the reader has just filled. */}
+            {[...chosen].map((id) => (
+              <input key={id} type="hidden" name="foodItems" value={id} />
+            ))}
+            <input type="hidden" name="step" value="food" />
+            <input
+              type="search"
+              name="q"
+              defaultValue={query}
+              maxLength={60}
+              placeholder="Search for anything else — matemba, Mazoe, Sunlight…"
+              aria-label="Search the catalogue for an item to add"
+            />
+            <button type="submit" className="liz-picksearch__go">Search</button>
+          </form>
+        ),
+      },
     )
   }
 
@@ -609,6 +724,54 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     )
   }
 
+  if (step === 'travelDetail') {
+    /* Reached by submitting the travel step, which cannot know the mode
+       the reader has just chosen. So the skip happens here, on arrival,
+       exactly as the old builder did it. */
+    if (!travelDetailApplies(profile.transportMode)) {
+      redirect(hrefFor('phone'))
+    }
+
+    const drives = profile.transportMode === 'car' || profile.transportMode === 'mixed'
+    const rides = profile.transportMode === 'public' || profile.transportMode === 'mixed'
+
+    return frame(
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
+        {drives && (
+          <Field label="What do you drive?" hint="Consumption differs more than fuel prices do.">
+            <Select
+              name="vehicleType"
+              defaultValue={profile.vehicleType ?? 'saver'}
+              options={Object.entries(VEHICLE_CATEGORIES).map(([id, v]) => ({
+                value: id,
+                label: `${v.label} — ${v.examples}`,
+              }))}
+            />
+          </Field>
+        )}
+
+        {rides && (
+          <Field
+            label="What is one trip?"
+            hint="Nobody publishes kombi fares, so this is the one figure only you can tell us."
+          >
+            <TextInput
+              type="number"
+              name="farePerTrip"
+              min={0}
+              step="any"
+              defaultValue={profile.farePerTrip ?? ''}
+              placeholder={String(DEFAULT_FARE_USD)}
+              prefix="US$"
+              inputMode="decimal"
+            />
+          </Field>
+        )}
+      </div>,
+      { skip: hrefFor('phone') },
+    )
+  }
+
   if (step === 'phone') {
     return frame(
       <Field label="Your mobile network" group>
@@ -650,6 +813,20 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               label: b.name,
               sub: `US$${b.price.toFixed(2)} · ${formatData(b.gb)}`,
             }))}
+          />
+        </Field>
+
+        {/* A household buys this bundle more than once. The default is
+            one per adult; anyone with a teenager on airtime, or one
+            phone between two, can say so. */}
+        <Field label="How many phones buy it" hint="One for each adult unless you say otherwise.">
+          <TextInput
+            type="number"
+            name="phoneCount"
+            min={0}
+            max={12}
+            defaultValue={one(sp, 'phoneCount') ?? profile.adults}
+            inputMode="numeric"
           />
         </Field>
       </div>

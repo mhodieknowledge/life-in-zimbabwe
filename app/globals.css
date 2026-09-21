@@ -1036,7 +1036,10 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 .liz-input-wrap { position: relative; display: flex; align-items: center; }
-.liz-input-wrap .liz-input { padding-left: 38px; }
+/* Clear of the affix, which sits 14px in and is "US$" — about 30px at
+   this size and weight. At 38px the placeholder started underneath its
+   last character, so an empty rent box read "US$).5". */
+.liz-input-wrap .liz-input { padding-left: 50px; }
 .liz-input-affix {
   position: absolute;
   left: 14px;
@@ -3781,3 +3784,49 @@ table { border-collapse: collapse; width: 100%; }
   color: var(--text-3);
 }
 .liz-citycard__cost { font-size: 12.5px; }
+
+/* Searching the catalogue from inside the planner's basket step. It is
+   its own form — a form cannot nest — so it sits above the step and
+   carries the answers so far in hidden fields. */
+.liz-picksearch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 18px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.liz-picksearch input[type='search'] {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  padding: 10px 0;
+  color: var(--text);
+  outline: none;
+}
+.liz-picksearch input[type='search']::placeholder { color: var(--text-3); }
+.liz-picksearch__go {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  min-block-size: 38px;
+  padding-inline: 16px;
+  cursor: pointer;
+}
+.liz-picksearch__go:hover { background: var(--primary-hover); }
+.liz-picksearch:focus-within { border-color: var(--primary); }
+
+/* An item the catalogue knows the name of but holds no price for. It is
+   still tickable — the basket names what it could not price rather than
+   dropping it — so the tile has to say so instead of showing US$0.00. */
+.liz-ptile__unpriced { font-size: 12px; color: var(--text-3); font-weight: 500; }

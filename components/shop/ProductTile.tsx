@@ -46,6 +46,12 @@ export function ProductTile({
  *
  * The whole card is the target rather than a small box beside it, which
  * matters most on a phone.
+ *
+ * `price` may be null. The aisles only ever offer things we can price,
+ * but a search of the whole catalogue can turn up an item nobody has
+ * collected a price for yet — and the honest tile for that says so and
+ * still lets it be ticked. The basket names what it could not price
+ * rather than quietly leaving it out.
  */
 export function ProductPick({
   name,
@@ -58,7 +64,7 @@ export function ProductPick({
 }: {
   name: string
   unit?: string | null
-  price: number
+  price: number | null
   currency?: string
   inputName: string
   value: string
@@ -77,7 +83,11 @@ export function ProductPick({
         <span className="liz-ptile__name">{name}</span>
         {unit && <span className="liz-ptile__unit">per {unit}</span>}
         <span className="liz-ptile__prices">
-          <span className="liz-ptile__usd num">{currency}{price.toFixed(2)}</span>
+          {price != null ? (
+            <span className="liz-ptile__usd num">{currency}{price.toFixed(2)}</span>
+          ) : (
+            <span className="liz-ptile__unpriced">No price held yet</span>
+          )}
         </span>
       </span>
     </label>

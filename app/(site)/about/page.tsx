@@ -111,7 +111,7 @@ export default async function About() {
       </section>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 40 }}>
-        <Button href="/build" variant="text" trailingIcon="arrow_forward">Build your own cost</Button>
+        <Button href="/plan" variant="text" trailingIcon="arrow_forward">Work out what your month costs</Button>
       </div>
     </div>
   )

@@ -16,9 +16,8 @@ the feature says so rather than estimating.
 | Path | Feature |
 |---|---|
 | `/` | Home |
-| `/plan` | Life in Zimbabwe Simulator |
-| `/build` | Build your cost of living |
-| `/simulate` | Simulate a change |
+| `/plan` | My costs — the planner |
+| `/build` · `/simulate` | Redirects into `/plan` (see §1.3) |
 | `/calculators` | Calculator index |
 | `/calculators/electricity` | ZESA bill calculator |
 | `/calculators/fuel` | Fuel and trip cost |
@@ -108,26 +107,70 @@ a total next to what it rests on; a card on a front page does not.
 
 ---
 
-## 1.2 Simulator (`/plan`)
+## 1.2 My costs (`/plan`)
 
-One question per screen, state carried in the query string. Steps: `area`,
-`who`, `food`, `power`, `travel`, `phone`, `bundle`, then the result.
+One question per screen, state carried in the query string. Steps: `city`,
+`area`, `who`, `food`, `power`, `travel`, `travelDetail`, `phone`,
+`bundle`, then `result`, with `adjust` for the figures only the reader can
+know (rent, home internet, income).
 
 Each step writes its answer to the URL, so any state is linkable and the
 back button works. Nothing is assumed for a step the user has not passed
-through.
+through, and each step clears the answers it is about to ask for, so going
+back and changing one does not leave the old value in a hidden field.
 
-## 1.3 Build (`/build`)
+**`travelDetail` is asked only when it has something to ask.** A driver is
+asked what they drive, because a Vitz and a Hilux are not the same fuel
+bill; someone on kombis is asked the fare, because nobody publishes fares
+and the reader is the only source there is; someone who walks is redirected
+straight past it. The skip happens on arrival rather than when the travel
+step renders, because that step cannot know the mode the reader is about to
+choose on it.
 
-The same engine in a single adaptive flow, four steps. Asks only what a
-person knows from memory; never asks for kWh, data spend, or a transport
-budget.
+**The basket step searches the whole catalogue.** The aisles carry the ~300
+items `shoppableItems()` returns; anything else is reachable by name through
+`searchGroceryItems()`. The search is its own `<form>` rendered outside the
+step's (a form cannot nest), carrying every answer so far — including the
+items already ticked — in hidden fields, so searching never empties the
+basket. A hit with no current price is still offered and labelled *No price
+held yet*; `pickedBasketCost()` names what it could not price rather than
+dropping it.
 
-## 1.4 Simulate a change (`/simulate`)
+**A chosen bundle is bought once per adult**, overridable with
+`phoneCount`. It previously replaced the engine's one-per-adult default
+with a single phone for the whole household, so answering the question made
+a couple's bill go *down*. The result names the bundle it priced.
 
-Takes a baseline household plus a delta (add a geyser, rent up $50, income
-change) and reports which categories move and by how much. Backed by
-`lib/calc/scenario.ts` and exposed to the assistant as `simulate_change`.
+## 1.3 `/build` and `/simulate` → `/plan`
+
+Both are redirects. There were two flows answering the same question on two
+different engines — `/build` composed `computeHouseholdAffordability`, the
+planner composes `computeBudget` — which is not a duplicate page but a
+correctness problem: they could disagree about the same household.
+
+Everything `/build` did that the planner could not do was ported across
+first: catalogue search in the basket, the mode-specific travel question,
+and saying how many phones the bundle is for.
+
+`/simulate` answered "change one thing, see which lines move" and was
+reachable from exactly one place, `/build`'s result. The planner's result
+answers it with `computeLevers`, which produces priced alternatives that
+each state the month they would produce.
+
+Deep links are translated rather than dropped: `locationId` → `cityId`,
+`mobileNetwork0` → `network`, `mobileBundle0` → `bundleItemId`, and the
+builder's tiers (`lean`/`modest`/`comfortable`) into the planner's
+(`essential`/`balanced`/`premium`). A builder step maps to the planner
+question that asks the same thing. `/simulate`'s deltas have no planner
+equivalent — the planner prices a household, it does not apply a change to
+one — so they are dropped rather than silently reinterpreted as answers. A
+bare `/build` or `/simulate` returns 308; one carrying answers returns 307,
+because the translation differs per link.
+
+**Neither engine was deleted.** `lib/calc/household.ts` still backs the
+assistant's household tool and the city pages; `lib/calc/scenario.ts` still
+backs the assistant's `simulate_change`, which is where arbitrary deltas
+are still answerable, in the place a person would naturally ask for them.
 
 ---
 

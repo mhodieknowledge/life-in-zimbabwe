@@ -12,8 +12,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages = [
     ['', 1.0, 'daily'],
     ['/cost-of-living', 0.9, 'daily'],
-    ['/build', 0.9, 'weekly'],
-    ['/simulate', 0.8, 'weekly'],
+    /* /build and /simulate are gone from here deliberately: both now
+       redirect into /plan, and listing a redirect in a sitemap asks
+       search engines to keep the old URL alive. */
+    ['/plan', 0.9, 'weekly'],
     ['/compare', 0.8, 'weekly'],
     ['/cities', 0.8, 'weekly'],
     ['/trends', 0.8, 'daily'],

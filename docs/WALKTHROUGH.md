@@ -167,11 +167,11 @@ appearing, so a page that arrives instantly does not flash one.
 
 ## Working out your own month
 
-### The Simulator (`/plan`)
+### My costs (`/plan`)
 
-One question per screen: where you live, who is with you, how you get
-around, what you run, which bundle you buy. Each is asked separately and
-answered before the next appears.
+One question per screen: where you live, who is with you, how you shop,
+what you run, how you get around, which bundle you buy. Each is asked
+separately and answered before the next appears.
 
 What it deliberately does *not* do: an earlier version asked where and who,
 then computed an entire life from those two answers — appliances, fares,
@@ -179,16 +179,37 @@ bundles and shopping all decided by a preset nobody saw. It produced a
 confident number about somebody else. Now nothing is assumed on your behalf
 without you passing through the screen that decides it.
 
-### Build your cost of living (`/build`)
+Questions you have no use for are not asked. Say you walk everywhere and
+you are never asked what you drive or what a kombi costs. Say you drive and
+you are asked what you drive, because a Vitz and a Hilux are not the same
+fuel bill. Say you take kombis and you are asked the fare — nobody
+publishes Zimbabwean fares, so you are the only source there is.
 
-The same idea in one flow. It asks only what you can answer from memory and
-works out the rest. It never asks for kilowatt-hours, a monthly data spend
-or a transport budget — those are answers, not questions.
+The shopping question shows the aisles with the three hundred things most
+households buy, and a search box for everything else. If we hold no price
+for what you find, it says so and still lets you put it in the list; the
+total then names what it could not price rather than quietly leaving it
+out.
 
-### Simulate a change (`/simulate`)
+> **There used to be two of these.** `/build` asked overlapping questions
+> and ran a different engine, which meant two calculators could disagree
+> about the same household — on a platform whose whole claim is that its
+> numbers are traceable, that is worse than a duplicate page. It now
+> redirects here, carrying its answers across, and the few things it could
+> do that this could not were built in first. `/simulate` went the same
+> way; the question it answered is answered by the levers on your result,
+> and by asking Life in Zim.
 
-Change one thing, see which costs move. "We put in a geyser" costs what a
-geyser costs, from the same appliance model the calculator uses.
+### Change one thing
+
+On your result, under **Want to bring this down?**, each lever is a real
+alternative with the month it would produce: a different suburb, a smaller
+car, a cheaper bundle. Not advice — arithmetic, on the same prices as the
+figure above it.
+
+For anything a lever does not cover — "what if fuel goes up twenty per
+cent", "what if I lose ten per cent of my income" — ask Life in Zim. The
+same scenario engine answers it there, in the words you would use.
 
 ---
 

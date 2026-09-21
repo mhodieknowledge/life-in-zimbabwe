@@ -47,12 +47,12 @@ export default async function Calculators() {
       unit: spread ? 'spread' : 'no rates',
     },
     {
-      href: '/build',
+      href: '/plan',
       icon: 'tune',
-      name: 'Full household cost',
+      name: 'Your whole month',
       hint: 'Everything together',
       value: null,
-      unit: 'builder',
+      unit: 'my costs',
     },
   ]
 

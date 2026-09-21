@@ -394,12 +394,24 @@ async function mobileCategory(p: BudgetProfile, currency: string): Promise<Budge
   const r = await computeMobile(phones, currency)
   if (r.total <= 0) return empty('mobile', 'No current bundle prices are held.')
 
+  /* Name the bundle, not just the count. "Each person is priced at the
+     bundle they chose" is not traceable unless the page says which one
+     — and the reader has just chosen it, so it is the one line they can
+     check at a glance. Several different bundles in one household are
+     summarised by count rather than listed. */
+  const names = [...new Set(r.people.map((x) => x.bundle?.name).filter((n): n is string => !!n))]
+  const bundleLabel =
+    names.length === 1 ? names[0] : names.length > 1 ? `${names.length} different bundles` : null
+
   return {
     id: 'mobile', label: LABELS.mobile,
     range: bandAround(r.total, 'high'),
     confidence: 'high', missing: false, major: false,
     assumptions: r.assumptions, warnings: r.warnings, sources: r.sources,
-    detail: [{ label: 'Phones', value: String(phones.length) }],
+    detail: [
+      { label: 'Phones', value: String(phones.length) },
+      ...(bundleLabel ? [{ label: 'Bundle', value: bundleLabel }] : []),
+    ],
   }
 }
 
