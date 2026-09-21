@@ -170,26 +170,80 @@ function zodToJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> {
  * the grounding check has nothing to verify against and a stale number
  * can survive into a new answer.
  */
+/**
+ * What the reader is told while they wait.
+ *
+ * A grounded answer is ten to twenty seconds of looking things up, and
+ * for most of that the screen said nothing at all — which on a phone
+ * reads as a broken app rather than a considered answer. These events
+ * narrate the work.
+ *
+ * Note what is NOT streamed: the model's tokens as it writes them. Every
+ * numeral in an answer is checked against what the tools returned, and
+ * that check needs the finished sentence. Streaming tokens would put an
+ * invented figure on screen a second before the check could reject it,
+ * which trades the one guarantee this platform makes for the appearance
+ * of speed. So the work is streamed live and the answer is streamed once
+ * it has passed.
+ */
+export type AskEvent =
+  | { type: 'step'; label: string }
+  | { type: 'chunk'; text: string }
+  | { type: 'done'; answer: AssistantAnswer }
+
+export type OnEvent = (e: AskEvent) => void
+
+/** What a tool is doing, said the way a person would say it. */
+const TOOL_LABELS: Record<string, string> = {
+  search_items: 'Looking through the catalogue',
+  get_price: 'Checking the price',
+  get_shop_price: 'Checking the shops',
+  get_price_history: 'Reading the price history',
+  get_exchange_rates: 'Getting today\'s exchange rates',
+  convert_currency: 'Converting the currency',
+  get_housing_estimate: 'Looking up rent',
+  list_suburbs: 'Finding the suburbs',
+  compute_electricity: 'Working out the electricity bill',
+  get_tariff: 'Reading the ZESA tariff',
+  compute_fuel_cost: 'Working out the fuel cost',
+  compute_household_cost: 'Adding up the household',
+  simulate_change: 'Working out what changes',
+  get_official_statistics: 'Reading the official statistics',
+  search_web: 'Searching the web',
+  get_data_coverage: 'Checking what we hold',
+}
+
+export function labelForTool(name: string): string {
+  return TOOL_LABELS[name] ?? 'Looking that up'
+}
+
 export type Turn = { role: 'user' | 'assistant'; content: string }
 
 /** Enough for the thread to make sense, short enough to stay affordable. */
 const MAX_HISTORY = 8
 
-export async function ask(question: string, history: Turn[] = []): Promise<AssistantAnswer> {
+export async function ask(
+  question: string,
+  history: Turn[] = [],
+  onEvent?: OnEvent,
+): Promise<AssistantAnswer> {
   const started = Date.now()
   const providers = availableProviders()
   const prior = history.slice(-MAX_HISTORY)
 
   // No provider configured: the deterministic engine is the assistant.
   if (!providers.length) {
+    onEvent?.({ type: 'step', label: 'Working it out' })
     const a = await answerDeterministically(question)
     await record(question, a, Date.now() - started)
     return a
   }
 
+  onEvent?.({ type: 'step', label: 'Reading your question' })
+
   for (const provider of providers) {
     try {
-      const answer = await runWithProvider(provider.id, question, prior)
+      const answer = await runWithProvider(provider.id, question, prior, onEvent)
       if (answer) {
         await record(question, answer, Date.now() - started)
         return answer
@@ -206,6 +260,7 @@ export async function ask(question: string, history: Turn[] = []): Promise<Assis
     }
   }
 
+  onEvent?.({ type: 'step', label: 'Working it out from our own figures' })
   const fallback = await answerDeterministically(question)
   await record(question, fallback, Date.now() - started)
   return fallback
@@ -215,6 +270,7 @@ async function runWithProvider(
   providerId: string,
   question: string,
   history: Turn[] = [],
+  onEvent?: OnEvent,
 ): Promise<AssistantAnswer | null> {
   const provider = availableProviders().find((p) => p.id === providerId)
   if (!provider) return null
@@ -247,7 +303,12 @@ async function runWithProvider(
         })
       }
 
-      const res = await provider.chat(messages, last ? [] : await toolSpecs())
+      const res = await provider.chat(messages, last ? [] : await toolSpecs(), {
+        /* The provider may spend its budget on a model that stalls and
+           answer on the next one. Pass that up as a step, or the page
+           holds one caption for half a minute and reads as frozen. */
+        onNotice: (label) => onEvent?.({ type: 'step', label }),
+      })
       tokens += res.tokens ?? 0
       trace(`round ${round}${last ? ' (final)' : ''}: ${res.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.args)})`).join(' ') || `text ${JSON.stringify(res.text.slice(0, 200))}`}`)
 
@@ -262,6 +323,7 @@ async function runWithProvider(
         if (!grounding.grounded) trace(`rejected: ${JSON.stringify(grounding).slice(0, 300)}`)
 
         if (grounding.grounded) {
+          onEvent?.({ type: 'step', label: 'Writing the answer' })
           return {
             text: res.text,
             toolCalls: calls,
@@ -287,6 +349,7 @@ async function runWithProvider(
           res.toolCalls.map((c) => JSON.stringify({ tool: c.name, args: c.args })).join('\n'),
       })
       for (const call of res.toolCalls) {
+        onEvent?.({ type: 'step', label: labelForTool(call.name) })
         const result = await runTool(call.name, call.args)
         calls.push({ name: call.name, args: call.args, result })
         messages.push({

@@ -3313,3 +3313,19 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-msg__retry:disabled { opacity: 0.5; cursor: default; }
 .liz-msg__retry:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+
+/* What the assistant is doing, while it does it ------------------------
+   A grounded answer is ten to twenty seconds of lookups. Three dots for
+   that long is indistinguishable from a hang; naming the step is the
+   difference between waiting and giving up. */
+.liz-working { display: inline-flex; align-items: center; gap: 9px; }
+.liz-working__step {
+  font-size: 13px;
+  color: var(--text-3);
+  animation: liz-working-fade 220ms var(--ease, ease);
+}
+@keyframes liz-working-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .liz-working__step { animation: none; }
+}

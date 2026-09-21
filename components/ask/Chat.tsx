@@ -24,6 +24,8 @@ type Msg = {
   content: string
   pending?: boolean
   error?: boolean
+  /** What the assistant is doing right now, while it is doing it. */
+  step?: string
   /** The question this failed on, so it can be sent again. */
   retry?: string
   meta?: { provider: string; grounded: boolean; tools: number }
@@ -69,7 +71,7 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
    */
   async function ask(question: string, history: { role: string; content: string }[], attempt = 0): Promise<Response> {
     try {
-      return await fetch('/api/ask', {
+      return await fetch('/api/ask?stream=1', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question, history }),
@@ -107,33 +109,84 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
     try {
       const res = await ask(q, history)
 
-      /* An error page is not JSON. A dropped request on a weak connection
-         comes back as a gateway page or as nothing at all, and calling
-         .json() on that throws — which is how a slow answer became
-         "check your connection" even when the connection was fine. */
-      const data = await res.json().catch(() => null as { text?: string; error?: string } | null)
+      if (!res.ok || !res.body) {
+        /* An error page is not JSON. A dropped request on a weak
+           connection comes back as a gateway page or as nothing at all,
+           and calling .json() on that throws — which is how a slow
+           answer became "check your connection" when the connection was
+           fine. */
+        const data = await res.json().catch(() => null as { error?: string } | null)
+        setMessages((m) => {
+          const next = [...m]
+          next[next.length - 1] = {
+            role: 'assistant',
+            content: data?.error ?? 'The assistant answered with something I could not read. Try again.',
+            error: true,
+            retry: q,
+          }
+          return next
+        })
+        return
+      }
 
-      setMessages((m) => {
-        const next = [...m]
-        const i = next.length - 1
-        next[i] = res.ok && data?.text
-          ? {
-              role: 'assistant',
-              content: data.text,
-              meta: {
-                provider: data.provider,
-                grounded: data.grounded,
-                tools: Array.isArray(data.tools) ? data.tools.length : 0,
-              },
+      /* Newline-delimited JSON, read as it arrives. A chunk can split
+         across reads, so the tail is carried into the next one. */
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let text = ''
+      let meta: Msg['meta'] | undefined
+      let failed: string | null = null
+
+      const put = (patch: Partial<Msg>) =>
+        setMessages((m) => {
+          const next = [...m]
+          next[next.length - 1] = { ...next[next.length - 1], role: 'assistant', ...patch }
+          return next
+        })
+
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          if (!line.trim()) continue
+          let e: { type?: string; label?: string; text?: string; error?: string; provider?: string; grounded?: boolean; tools?: unknown[] }
+          try {
+            e = JSON.parse(line)
+          } catch {
+            continue
+          }
+
+          if (e.type === 'step') put({ pending: true, step: e.label, content: text })
+          else if (e.type === 'chunk') {
+            text += e.text ?? ''
+            put({ pending: false, step: undefined, content: text })
+          } else if (e.type === 'done') {
+            meta = {
+              provider: e.provider ?? 'unknown',
+              grounded: e.grounded ?? false,
+              tools: Array.isArray(e.tools) ? e.tools.length : 0,
             }
-          : {
-              role: 'assistant',
-              content: data?.error ?? 'The assistant answered with something I could not read. Try again.',
-              error: true,
-              retry: q,
-            }
-        return next
-      })
+          } else if (e.type === 'error') failed = e.error ?? 'Something went wrong.'
+        }
+      }
+
+      if (failed || !text.trim()) {
+        put({
+          pending: false,
+          step: undefined,
+          content: failed ?? 'The assistant answered with something I could not read. Try again.',
+          error: true,
+          retry: q,
+        })
+      } else {
+        put({ pending: false, step: undefined, content: text.trim(), meta })
+      }
     } catch (e) {
       /* Say which failure it was. "Check your connection" is unhelpful
          when the connection is fine and the answer simply took longer
@@ -195,8 +248,15 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
           <div key={i} className={`liz-msg liz-msg--${m.role}`}>
             <div className={`liz-msg__bubble${m.error ? ' liz-msg__bubble--error' : ''}`}>
               {m.pending ? (
-                <span className="liz-typing" aria-label="Thinking">
-                  <span /><span /><span />
+                /* Say what it is doing, not merely that it is doing
+                   something. Three dots for twenty seconds is the same
+                   as a blank screen; "Searching the web" is a reason to
+                   keep waiting. */
+                <span className="liz-working">
+                  <span className="liz-typing" aria-hidden>
+                    <span /><span /><span />
+                  </span>
+                  <span className="liz-working__step">{m.step ?? 'Thinking'}</span>
                 </span>
               ) : m.role === 'assistant' ? (
                 <Markdownish text={m.content} />

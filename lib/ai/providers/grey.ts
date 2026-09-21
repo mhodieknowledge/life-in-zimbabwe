@@ -22,7 +22,7 @@
  * loop that runs the tools and the check that every numeral in the answer
  * came from one, is unchanged and unaware.
  */
-import type { ChatMessage, LLMProvider, ProviderResponse, ToolSpec } from './index'
+import type { ChatMessage, ChatOpts, LLMProvider, ProviderResponse, ToolSpec } from './index'
 import { envPositiveInt } from '../../env'
 
 const ENDPOINT = process.env.GREY_API_URL?.trim() || 'https://grey-api.vercel.app/v1/chat/completions'
@@ -187,7 +187,7 @@ export class GreyProvider implements LLMProvider {
   async chat(
     messages: ChatMessage[],
     tools: ToolSpec[],
-    opts: { maxTokens?: number } = {},
+    opts: ChatOpts = {},
   ): Promise<ProviderResponse> {
     const deadline = Date.now() + TOTAL_BUDGET_MS
 
@@ -207,6 +207,17 @@ export class GreyProvider implements LLMProvider {
 
     const failures: string[] = []
 
+    /* Record the failure for the error message, and — because this
+       rotation can burn eighteen seconds on one model before the next
+       one answers — tell the caller something is still happening. The
+       reader is not told which model; that is our plumbing, not their
+       business. What they need to know is that the wait is work, not a
+       hang. */
+    const drop = (why: string) => {
+      failures.push(why)
+      if (failures.length === 1) opts.onNotice?.('Taking another run at it')
+    }
+
     for (const model of this.models) {
       if (Date.now() >= deadline) break
 
@@ -221,7 +232,7 @@ export class GreyProvider implements LLMProvider {
           signal: controller.signal,
         }).finally(() => clearTimeout(timer))
 
-        if (!res.ok) { failures.push(`${model}:${res.status}`); continue }
+        if (!res.ok) { drop(`${model}:${res.status}`); continue }
 
         const data = (await res.json()) as Completion
         const content = data.choices?.[0]?.message?.content ?? ''
@@ -229,7 +240,7 @@ export class GreyProvider implements LLMProvider {
         /* The failure mode that matters: 200 OK, well-formed JSON, and an
            empty message. Treating that as success would hand the caller a
            blank answer and never try a model that works. */
-        if (!content.trim()) { failures.push(`${model}:empty`); continue }
+        if (!content.trim()) { drop(`${model}:empty`); continue }
 
         const parsed = parseProtocol(content)
 
@@ -237,13 +248,13 @@ export class GreyProvider implements LLMProvider {
            answer is a model that cannot follow the protocol. Another one
            can. */
         if (tools.length && !parsed.toolCalls.length && !parsed.text) {
-          failures.push(`${model}:unparseable`)
+          drop(`${model}:unparseable`)
           continue
         }
 
         return { ...parsed, tokens: undefined }
       } catch (e) {
-        failures.push(`${model}:${e instanceof Error ? e.name : 'error'}`)
+        drop(`${model}:${e instanceof Error ? e.name : 'error'}`)
       }
     }
 

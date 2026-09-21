@@ -64,8 +64,72 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'A question between 2 and 500 characters is required.' }, { status: 400 })
   }
 
+  const { question, history = [] } = parsed.data
+
+  /* Streaming, when the client asks for it.
+     The wait is real — ten to twenty seconds of looking things up, longer
+     with a web search — and a blank screen for that long reads as a
+     broken app. So the work is narrated as it happens and the answer
+     follows in pieces.
+
+     The answer is only sent once the grounding check has passed on the
+     whole of it. Streaming the model's tokens as it writes would show an
+     invented figure a second before the check could reject it, which is
+     not a trade worth making for the appearance of speed. */
+  if (new URL(req.url).searchParams.get('stream') === '1') {
+    const encoder = new TextEncoder()
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (e: unknown) => {
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`))
+          } catch {
+            /* The reader has gone — someone closed the tab mid-answer. */
+          }
+        }
+
+        try {
+          const answer = await ask(question, history, (e) => {
+            if (e.type === 'step') send(e)
+          })
+
+          /* Sentence by sentence rather than character by character:
+             words appearing is the signal that it is alive, and a
+             half-written number on screen is not worth the extra
+             smoothness. */
+          for (const piece of answer.text.split(/(?<=[.!?])\s+/)) {
+            if (piece) send({ type: 'chunk', text: piece + ' ' })
+          }
+
+          send({
+            type: 'done',
+            provider: answer.provider,
+            grounded: answer.grounded,
+            sources: answer.sources,
+            assumptions: answer.assumptions,
+            tools: answer.toolCalls.map((c) => ({ name: c.name, ok: c.result.ok })),
+          })
+        } catch (e) {
+          console.error('ask failed', e)
+          send({ type: 'error', error: 'The assistant could not answer that right now.' })
+        }
+        controller.close()
+      },
+    })
+
+    return new Response(stream, {
+      headers: {
+        'content-type': 'application/x-ndjson; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+        /* Proxies that buffer a response defeat the entire point. */
+        'x-accel-buffering': 'no',
+      },
+    })
+  }
+
   try {
-    const answer = await ask(parsed.data.question, parsed.data.history ?? [])
+    const answer = await ask(question, history)
     return NextResponse.json({
       text: answer.text,
       provider: answer.provider,

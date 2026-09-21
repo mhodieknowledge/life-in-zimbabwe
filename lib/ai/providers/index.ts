@@ -19,10 +19,22 @@ export type ProviderResponse = {
   tokens?: number
 }
 
+/**
+ * What a provider may tell the caller while it is still working.
+ *
+ * `onNotice` exists for one honest reason: a provider that rotates
+ * between models can spend twenty seconds on an attempt that fails and
+ * then answer on the next one. Without a word from inside the call, the
+ * page shows the same step frozen for that whole time — which is the
+ * blank screen streaming was meant to remove, only with a caption on it.
+ * Providers that never retry simply ignore it.
+ */
+export type ChatOpts = { maxTokens?: number; onNotice?: (message: string) => void }
+
 export interface LLMProvider {
   id: string
   available(): boolean
-  chat(messages: ChatMessage[], tools: ToolSpec[], opts?: { maxTokens?: number }): Promise<ProviderResponse>
+  chat(messages: ChatMessage[], tools: ToolSpec[], opts?: ChatOpts): Promise<ProviderResponse>
 }
 
 const TIMEOUT_MS = 30_000
@@ -37,7 +49,7 @@ export class AnthropicProvider implements LLMProvider {
     return !!this.key
   }
 
-  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: ChatOpts = {}): Promise<ProviderResponse> {
     const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
     const rest = messages.filter((m) => m.role !== 'system')
 
@@ -96,7 +108,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     return !!this.key || !!process.env.OPENAI_BASE_URL
   }
 
-  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: { maxTokens?: number } = {}): Promise<ProviderResponse> {
+  async chat(messages: ChatMessage[], tools: ToolSpec[], opts: ChatOpts = {}): Promise<ProviderResponse> {
     const body = {
       model: this.model,
       max_tokens: opts.maxTokens ?? 1200,
