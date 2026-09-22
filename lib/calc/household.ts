@@ -22,6 +22,7 @@ import { genericPrice } from '../db/queries'
 import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
+import { estimateHousing } from './housing'
 import type { CostLine, HouseholdCost, HouseholdProfile, SourceRef } from './types'
 
 /**
@@ -94,6 +95,33 @@ export const HOUSING_TYPES = {
   'house-3': { label: 'Three-bedroom house', bedrooms: 3 },
   'house-4': { label: 'Four-bedroom house', bedrooms: 4 },
 } as const
+
+/**
+ * This engine's housing vocabulary, in the shape `housingRanges` uses.
+ *
+ * "shared" has no band of its own — a room in a shared house is priced
+ * as a room, which is what it is.
+ */
+const HOUSING_SHAPE: Record<
+  keyof typeof HOUSING_TYPES,
+  { propertyType: 'room' | 'flat' | 'house' | 'cottage'; bedrooms: number }
+> = {
+  room: { propertyType: 'room', bedrooms: 1 },
+  shared: { propertyType: 'room', bedrooms: 1 },
+  'flat-1': { propertyType: 'flat', bedrooms: 1 },
+  'flat-2': { propertyType: 'flat', bedrooms: 2 },
+  'house-2': { propertyType: 'house', bedrooms: 2 },
+  'house-3': { propertyType: 'house', bedrooms: 3 },
+  'house-4': { propertyType: 'house', bedrooms: 4 },
+}
+
+/** This engine scores confidence 0–1; the newer one grades it in words. */
+const CONFIDENCE_VALUE: Record<string, number> = {
+  high: 0.85,
+  moderate: 0.6,
+  low: 0.35,
+  none: 0,
+}
 
 async function sourceRef(id: string): Promise<SourceRef | null> {
   const s = (await refSourceMap()).get(id)
@@ -413,11 +441,64 @@ async function housingLine(p: HouseholdProfile, currency: string): Promise<CostL
     .filter((e) => e.itemId === `rent-${p.housingType}` && (e.locationId === p.locationId || e.locationId == null))
     .sort((a, b) => (a.locationId === p.locationId ? -1 : 1))[0]
 
+  /* Nothing in `estimates`, so ask where the rest of the platform asks.
+   *
+   * This branch used to return "rent is not included" and every caller
+   * of this engine took it at face value — because the `estimates`
+   * table is empty and always has been. The city pages therefore
+   * published a family of four at US$356 a month in Harare, Bulawayo
+   * and Mutare alike, three identical rent-free totals presented as a
+   * cost of living, while the planner said US$810 for the same
+   * household from the same database.
+   *
+   * `housingRanges` is where the rent bands actually live — 306 rows,
+   * ten cities, the table `computeBudget` has been reading all along.
+   * Reading it here makes the two engines agree on the line that
+   * decides the answer. */
   if (!est) {
-    return await emptyLine(
-      'housing',
-      'Rent is not included — we hold no rent figure for this home. Add yours to complete the total.',
-    )
+    const shape = HOUSING_SHAPE[p.housingType]
+    const band = shape
+      ? await estimateHousing({
+          cityId: p.locationId,
+          propertyType: shape.propertyType,
+          bedrooms: shape.bedrooms,
+        })
+      : null
+
+    if (!band) {
+      return await emptyLine(
+        'housing',
+        'Rent is not included — we hold no rent band for this kind of home here. Add yours to complete the total.',
+      )
+    }
+
+    let amount = band.range.typical
+    const warnings: string[] = []
+    if (band.currency !== currency) {
+      const c = await tryConvert(amount, band.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+      if (c) amount = c.value
+      else warnings.push(`Could not convert rent from ${band.currency} to ${currency}.`)
+    }
+
+    const ref = await sourceRef(band.sourceKind === 'community' ? 'community' : 'editorial')
+    return {
+      categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
+      amount: Number(amount.toFixed(2)), currency,
+      basis: band.sourceKind === 'community' ? 'community' : 'estimate',
+      confidence: CONFIDENCE_VALUE[band.confidence], asOf: band.observedAt, sources: ref ? [ref] : [],
+      steps: [{
+        label: 'Rent',
+        detail: `${HOUSING_TYPES[p.housingType].label}, band ${Math.round(band.range.low)}–${Math.round(band.range.high)} ${band.currency}`,
+        value: Number(amount.toFixed(2)),
+        unit: currency,
+      }],
+      assumptions: [band.basisNote],
+      warnings: [
+        ...warnings,
+        ...band.warnings,
+        'Rent is the least certain figure here. Rental listings cannot be collected, so this rests on a compiled band rather than observed lettings.',
+      ],
+    }
   }
 
   const mid = (est.valueMin + est.valueMax) / 2

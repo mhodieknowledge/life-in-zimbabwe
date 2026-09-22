@@ -3,11 +3,12 @@ import { notFound } from 'next/navigation'
 import { db, schema } from '@/lib/db'
 import { eq } from 'drizzle-orm'
 import { provincialInflation, itemsAtLocation } from '@/lib/db/queries'
-import { computeHouseholdAffordability } from '@/lib/calc/household'
-import { archetypeProfile, ARCHETYPES } from '@/lib/calc/profile'
-import { fmtMoney, relativeAge } from '@/lib/format'
-import { PageHeader, SectionHeader, Card, Chip, Button, Icon, EmptyState } from '@/components/ui'
-import { MetricWidget, PriceRow, PriceList, StatusChip, Meta } from '@/components/data'
+import { computeBudget, type Budget, type Lifestyle } from '@/lib/calc/budget'
+import { estimateHousing, suggestHome } from '@/lib/calc/housing'
+import { formatRange, CONFIDENCE_LABEL, type Confidence } from '@/lib/calc/range'
+import { fmtMoney, fmtDate } from '@/lib/format'
+import { PageHeader, SectionHeader, Card, Chip, Button, Icon, EmptyState, type ChipTone } from '@/components/ui'
+import { MetricWidget, PriceRow, PriceList, StatusChip } from '@/components/data'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
    run at most daily, so serving a five-minute-old page costs nothing in
@@ -26,23 +27,50 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * An archetype, as a planner link.
+ * The households this page prices, and the engine it prices them with.
  *
- * The cards used to link into `/build`, which now redirects. Going
- * straight to the planner saves the reader a hop and, more usefully,
- * speaks the planner's vocabulary — its household shorthand and its
- * three tiers — rather than relying on a translation.
+ * It used to run `computeHouseholdAffordability` while the planner and
+ * the comparison ran `computeBudget`. Two engines for one question is
+ * not a duplicate page, it is a correctness problem, and this one had
+ * gone wrong in the worst available way: for a family of four it
+ * reported US$356 a month in Harare, in Bulawayo and in Mutare — the
+ * same figure in three cities, because its housing line returned zero
+ * with a warning attached, and the page rendered the total as its
+ * headline and dropped the warning on the floor.
+ *
+ * The planner says US$810 for that household in Harare. A reader who
+ * found this page from a search had no way to know which of the two
+ * numbers their own platform meant, and the cheaper one was the one
+ * with the rent missing.
+ *
+ * So: one engine, bands rather than point figures, the confidence grade
+ * each band earned, and a total that says what it leaves out.
  */
-const ARCHETYPE_PLAN: Record<string, { household: string; lifestyle: string }> = {
-  single: { household: '1:0', lifestyle: 'balanced' },
-  family: { household: '2:2', lifestyle: 'essential' },
-  student: { household: '1:0', lifestyle: 'essential' },
-  couple: { household: '2:0', lifestyle: 'premium' },
+const HOUSEHOLDS: { id: string; label: string; adults: number; children: number; lifestyle: Lifestyle }[] = [
+  { id: 'single', label: 'Single adult', adults: 1, children: 0, lifestyle: 'balanced' },
+  { id: 'couple', label: 'Couple, no children', adults: 2, children: 0, lifestyle: 'balanced' },
+  { id: 'family', label: 'Family of four', adults: 2, children: 2, lifestyle: 'essential' },
+  { id: 'student', label: 'Student', adults: 1, children: 0, lifestyle: 'essential' },
+]
+
+function planHrefFor(h: (typeof HOUSEHOLDS)[number], cityId: string): string {
+  return `/plan?cityId=${cityId}&household=${h.adults}:${h.children}&lifestyle=${h.lifestyle}&step=area`
 }
 
-function planHrefFor(archetypeId: string, cityId: string): string {
-  const a = ARCHETYPE_PLAN[archetypeId] ?? { household: '2:2', lifestyle: 'balanced' }
-  return `/plan?cityId=${cityId}&household=${a.household}&lifestyle=${a.lifestyle}&step=area`
+const CONFIDENCE_TONE: Record<Confidence, ChipTone> = {
+  high: 'positive',
+  moderate: 'neutral',
+  low: 'caution',
+  none: 'critical',
+}
+
+/** A budget's band, formatted the way the rest of the site formats one. */
+function money(b: Budget): string {
+  return formatRange(
+    b.total,
+    (v) => fmtMoney(v, b.currency, { decimals: 0 }),
+    (v) => Math.round(v).toLocaleString('en-US'),
+  )
 }
 
 export default async function CityPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -72,16 +100,36 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const local = await itemsAtLocation(localIds, 18)
   const localCount = local.reduce((s, i) => s + i.n, 0)
 
-  const archetypes = await Promise.all(
-    ARCHETYPES.map(async (a) => {
-      const profile = archetypeProfile(a.id, { locationId: loc.id })
-      const { cost } = await computeHouseholdAffordability(profile, 'USD')
-      return { ...a, profile, cost }
-    }),
+  const households = await Promise.all(
+    HOUSEHOLDS.map(async (h) => ({
+      ...h,
+      budget: await computeBudget({
+        cityId: loc.id,
+        adults: h.adults,
+        children: h.children,
+        lifestyle: h.lifestyle,
+      }),
+    })),
   )
 
   // The headline figure is the household everyone recognises.
-  const family = archetypes.find((a) => a.id === 'family') ?? archetypes[0]
+  const family = households.find((h) => h.id === 'family') ?? households[0]
+
+  /* What the rent here actually rests on.
+   *
+   * Rent is roughly two-thirds of every figure below it, and in
+   * Zimbabwe it is the one line nobody can observe — property portals
+   * do not permit collection. A page that leads with four monthly
+   * totals and never mentions where their largest component came from
+   * is four confident claims resting on one unexamined number. */
+  const familyComplete = family.budget.completeness.complete
+
+  const home = suggestHome(2, 2)
+  const rent = await estimateHousing({
+    cityId: loc.id,
+    propertyType: home.propertyType,
+    bedrooms: home.bedrooms,
+  })
 
   return (
     <div className="page" style={{ paddingBottom: 40 }}>
@@ -89,10 +137,27 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         breadcrumb={[{ label: 'Cities', href: '/cities' }, { label: loc.name, href: `/cities/${loc.id}` }]}
         eyebrow={loc.kind}
         title={loc.name}
-        metric={fmtMoney(family.cost.total, family.cost.currency, { decimals: 0 })}
-        metricUnit="per month · family of four"
+        /* No headline figure when the figure has a hole in it.
+           A band across the top of the page is read as the answer, and
+           the platform's own rule is that a total is never presented as
+           complete when a major category is missing. Correcting it two
+           blocks down is not the same as not claiming it. */
+        metric={familyComplete ? money(family.budget) : undefined}
+        metricUnit={familyComplete ? 'a month · family of four' : undefined}
         chips={
           <>
+            {familyComplete ? (
+              <Chip tone={CONFIDENCE_TONE[family.budget.confidence]} icon="shield">
+                {CONFIDENCE_LABEL[family.budget.confidence]}
+              </Chip>
+            ) : (
+              <Chip tone="critical" icon="warning">
+                No monthly total — {family.budget.completeness.missing
+                  .filter((m) => m.major)
+                  .map((m) => m.label.toLowerCase())
+                  .join(' and ')} not held
+              </Chip>
+            )}
             {(zwg ?? usd) && (zwg ?? usd)!.name !== loc.name && (
               <Chip icon="public">{(zwg ?? usd)!.name} province</Chip>
             )}
@@ -106,6 +171,47 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </Button>
         }
       />
+
+      {/* What the figures rest on, before the figures ---------------
+          Rent is most of every total below and the one line nobody in
+          Zimbabwe can observe, so it is stated first rather than left
+          for whoever expands a disclosure. */}
+      <section style={{ marginTop: 24 }}>
+        <Card variant="filled" padding={18}>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Icon name="home_work" size={18} style={{ color: 'var(--text-3)', flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <p className="t-sm" style={{ fontWeight: 650 }}>
+                {rent
+                  ? `Rent for a ${home.bedrooms}-bedroom ${home.propertyType} here: ${formatRange(rent.range, (v) => fmtMoney(v, rent.currency, { decimals: 0 }), (v) => Math.round(v).toLocaleString())} a month`
+                  : `No rent band is held for ${loc.name}`}
+              </p>
+              <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+                {rent ? (
+                  <>
+                    {rent.basisNote}{' '}
+                    {rent.sourceKind === 'editorial'
+                      ? 'That is a compiled reference range rather than observed lettings, so it is the weakest number on this page and the largest.'
+                      : `Based on ${rent.observations} ${rent.observations === 1 ? 'listing' : 'listings'}${rent.observedAt ? `, most recent ${fmtDate(rent.observedAt)}` : ''}. An asking price is not a rent paid.`}{' '}
+                    Every total below moves with it.
+                  </>
+                ) : (
+                  <>
+                    The totals below leave housing out entirely rather than guessing at it, so they
+                    are not a cost of living — they are everything except the biggest part of one.
+                  </>
+                )}{' '}
+                <a href="/contribute" className="liz-link">Know what a place here lets for?</a>
+              </p>
+              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 8 }}>
+                {localCount > 0
+                  ? `${localCount.toLocaleString()} price${localCount === 1 ? '' : 's'} recorded in ${loc.name} itself. Everything else on this page is a national figure.`
+                  : `No price has ever been recorded in ${loc.name} itself, so every figure here except the rent band is national.`}
+              </p>
+            </div>
+          </div>
+        </Card>
+      </section>
 
       {(zwg || usd) && (
         <section style={{ marginTop: 28 }}>
@@ -126,29 +232,31 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
       <section style={{ marginTop: 52 }}>
         <SectionHeader
           title="Monthly household cost"
-          subtitle="Four common households, priced with the data we hold."
+          subtitle="Four common households, through the same engine as the planner. Bands, because our data is thinner than a single figure implies."
           action="Work out your own"
           actionHref={`/plan?cityId=${loc.id}&step=area`}
         />
 
         <div className="liz-grid-metrics">
-          {archetypes.map((a) => {
-            const gaps = a.cost.lines.filter((l) => l.amount === 0 && l.warnings.length)
+          {households.map((h) => {
+            const missing = h.budget.completeness.missing.filter((m) => m.major)
             return (
-              <Card key={a.id} href={planHrefFor(a.id, loc.id)} variant="outlined" padding={18}>
+              <Card key={h.id} href={planHrefFor(h, loc.id)} variant="outlined" padding={18}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-                  <span className="t-label">{a.label}</span>
+                  <span className="t-label">{h.label}</span>
                   <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />
                 </div>
-                <p className="t-metric num" style={{ marginTop: 10 }}>
-                  {fmtMoney(a.cost.total, a.cost.currency, { decimals: 0 })}
+                <p className="t-metric num" style={{ marginTop: 10 }}>{money(h.budget)}</p>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>
+                  typically {fmtMoney(h.budget.total.typical, h.budget.currency, { decimals: 0 })}
                 </p>
-                <Meta
-                  parts={[
-
-                  ]}
-                  className="mt-1"
-                />
+                {/* An incomplete total is a correction, not a footnote —
+                    which is the whole reason this page was rebuilt. */}
+                {missing.length > 0 && (
+                  <p className="t-xs" style={{ color: 'var(--caution)', fontWeight: 600, marginTop: 6 }}>
+                    Excludes {missing.map((m) => m.label.toLowerCase()).join(' and ')} — the real cost is higher
+                  </p>
+                )}
               </Card>
             )
           })}
