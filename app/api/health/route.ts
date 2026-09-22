@@ -14,10 +14,33 @@ export const dynamic = 'force-dynamic'
  * Reports not just "is the process up" but "is the data still true": stale
  * collection is a real failure mode for a platform whose whole claim is
  * that its figures are current and dated.
+ *
+ * Two kinds of wrong, kept apart.
+ *
+ * `down` means this deployment cannot serve correct pages: the database
+ * is unreachable, or the reference data it renders from is missing. That
+ * is the only case that answers 503, because 503 is an instruction —
+ * platforms and uptime checks read it as "take this out of rotation".
+ *
+ * `degraded` means the site works and some of its data has gone off: a
+ * collector failed last night, the exchange rate is three days old, the
+ * grocery prices are ageing. Every one of those used to answer 503 too,
+ * which meant a failed overnight fuel scrape could pull a perfectly
+ * healthy site out of rotation, and meant nobody could tell the two
+ * situations apart from the status code. Degraded answers 200 and says
+ * so in the body; `status` and `severity` are both there so an existing
+ * check that only looked at `status` still sees something other than
+ * "ok".
  */
+type Severity = 'ok' | 'degraded' | 'down'
+
 export async function GET() {
   const checks: Record<string, unknown> = {}
-  let healthy = true
+
+  /* Raised by the checks the site cannot serve without. */
+  let fatal = false
+  /* Raised by the checks that mean the data has gone off. */
+  let degraded = false
 
   /* Which commit is actually serving this.
      Worth a line because "is my fix live yet" was guesswork, and guessing
@@ -31,7 +54,7 @@ export async function GET() {
     const obs = await db.select({ n: sql<number>`count(*)` }).from(schema.priceObservations).get()
     checks.database = { ok: true, observations: Number(obs?.n ?? 0) }
   } catch (e) {
-    healthy = false
+    fatal = true
     checks.database = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
@@ -59,9 +82,9 @@ export async function GET() {
       housingRanges: bands,
       ...(ok ? {} : { fix: 'Run the "Set up the database" workflow — the seed is missing or incomplete.' }),
     }
-    if (!ok) healthy = false
+    if (!ok) fatal = true
   } catch (e) {
-    healthy = false
+    fatal = true
     checks.referenceData = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
@@ -86,9 +109,9 @@ export async function GET() {
 
     const failing = collectors.filter((c) => c.status === 'failed')
     checks.ingestion = { ok: failing.length === 0, collectors, failing: failing.map((c) => c.collector) }
-    if (failing.length) healthy = false
+    if (failing.length) degraded = true
   } catch (e) {
-    healthy = false
+    degraded = true
     checks.ingestion = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
@@ -108,9 +131,55 @@ export async function GET() {
     // every converted figure on the site is drifting.
     const ok = ageDays <= 3
     checks.exchangeRates = { ok, latest: latestRate?.observedAt ?? null, ageDays: Math.round(ageDays) }
-    if (!ok) healthy = false
+    if (!ok) degraded = true
   } catch (e) {
+    degraded = true
     checks.exchangeRates = { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+
+  /* Are the prices themselves still current?
+   *
+   * Every other check here asks whether a mechanism is running. This one
+   * asks whether the output is any good, which is the question the site's
+   * claim actually rests on: a collector that runs nightly and writes
+   * nothing leaves every check green and every figure a year old.
+   *
+   * Reported as the age of the median observation rather than the newest.
+   * The newest is always today — one collector is enough for that — and
+   * it tells you nothing about the nine hundred prices behind it. */
+  try {
+    const rows = await db
+      .select({ observedAt: schema.priceObservations.observedAt })
+      .from(schema.priceObservations)
+      .where(sql`${schema.priceObservations.currency} != 'ZWL'`)
+      .all()
+
+    const days = rows
+      .map((r) => (Date.now() - new Date(r.observedAt).getTime()) / 86_400_000)
+      .filter((d) => Number.isFinite(d))
+      .sort((a, b) => a - b)
+
+    if (!days.length) {
+      degraded = true
+      checks.prices = { ok: false, held: 0, note: 'No observations in a current currency.' }
+    } else {
+      const median = Math.round(days[Math.floor(days.length / 2)])
+      const freshShare = days.filter((d) => d <= 90).length / days.length
+      /* Half the shelf inside ninety days is the floor. Below that the
+         site is quoting a market that has moved on. */
+      const ok = freshShare >= 0.5
+      checks.prices = {
+        ok,
+        held: days.length,
+        medianAgeDays: median,
+        withinNinetyDays: Number((freshShare * 100).toFixed(1)),
+        ...(ok ? {} : { note: 'Most held prices are older than ninety days. Figures will read low.' }),
+      }
+      if (!ok) degraded = true
+    }
+  } catch (e) {
+    degraded = true
+    checks.prices = { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
   /* A configured key that cannot actually reach its model looks exactly
@@ -174,8 +243,24 @@ export async function GET() {
     fallback: 'deterministic',
   }
 
+  const severity: Severity = fatal ? 'down' : degraded ? 'degraded' : 'ok'
+
   return NextResponse.json(
-    { status: healthy ? 'ok' : 'degraded', checks, timestamp: new Date().toISOString() },
-    { status: healthy ? 200 : 503 },
+    {
+      status: severity === 'ok' ? 'ok' : 'degraded',
+      severity,
+      /* What a reader of this endpoint most wants to know, in one line,
+         without reading five nested objects. */
+      summary: SUMMARY[severity],
+      checks,
+      timestamp: new Date().toISOString(),
+    },
+    { status: fatal ? 503 : 200 },
   )
+}
+
+const SUMMARY: Record<Severity, string> = {
+  ok: 'Serving, and the data behind it is current.',
+  degraded: 'Serving normally. Some data has gone off — see the checks that report ok: false.',
+  down: 'Cannot serve correct pages: the database or its reference data is unavailable.',
 }

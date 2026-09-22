@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
-import { sourceCatalogue } from '@/lib/db/queries'
+import { sourceHealth, type SourceState } from '@/lib/db/queries'
 import { db, schema } from '@/lib/db'
 import { desc, eq } from 'drizzle-orm'
 import { relativeAge, fmtDate } from '@/lib/format'
-import { PageHeader, SectionHeader, Card, Chip, Button, Disclosure } from '@/components/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, Disclosure, type ChipTone } from '@/components/ui'
 import { KeyValue, StatusChip } from '@/components/data'
 
 export const dynamic = 'force-dynamic'
@@ -25,11 +25,18 @@ export default async function AdminSources() {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
 
-  const sources = await sourceCatalogue()
+  const sources = await sourceHealth()
   const runs = await db.select().from(schema.ingestionRuns).orderBy(desc(schema.ingestionRuns.startedAt)).limit(20).all()
   const blocked = await db.select().from(schema.fetches).where(eq(schema.fetches.robotsAllowed, false)).limit(20).all()
 
-  const active = sources.filter((s) => s.isActive).length
+  /* Worst first. A page that lists twelve sources alphabetically makes
+     whoever is on call read all twelve to find the one that broke. */
+  const ranked = [...sources].sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state])
+  const counts = ranked.reduce<Record<string, number>>((acc, s) => {
+    acc[s.state] = (acc[s.state] ?? 0) + 1
+    return acc
+  }, {})
+  const wrong = ranked.filter((s) => s.state !== 'healthy' && s.state !== 'inactive').length
 
   return (
     <div className="page" style={{ paddingBottom: 44 }}>
@@ -38,29 +45,52 @@ export default async function AdminSources() {
         title="Sources & ingestion"
         chips={
           <>
-            <Chip tone="positive" icon="check_circle">{active} active</Chip>
-            {sources.length - active > 0 && <Chip icon="close">{sources.length - active} inactive</Chip>}
+            {(Object.keys(STATE_ORDER) as SourceState[])
+              .filter((st) => counts[st])
+              .map((st) => (
+                <Chip key={st} tone={STATE_TONE[st]} icon={STATE_ICON[st]}>
+                  {counts[st]} {STATE_LABEL[st].toLowerCase()}
+                </Chip>
+              ))}
             {blocked.length > 0 && <Chip icon="shield">{blocked.length} robots-blocked</Chip>}
           </>
         }
       />
 
       <section style={{ marginTop: 28 }}>
-        <SectionHeader title="Sources" subtitle="Deactivating stops the collector on its next run. Collected data is never deleted." />
+        <SectionHeader
+          title="Sources"
+          subtitle={
+            wrong === 0
+              ? 'Every active source is fetching, writing and current. Deactivating stops a collector on its next run; collected data is never deleted.'
+              : `${wrong} source${wrong === 1 ? '' : 's'} need${wrong === 1 ? 's' : ''} attention. Deactivating stops a collector on its next run; collected data is never deleted.`
+          }
+        />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {sources.map((s) => (
+          {ranked.map((s) => (
             <Card key={s.id} variant="outlined" padding={16}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 }}>
                 <div style={{ minWidth: 0 }}>
                   <p className="t-body" style={{ fontWeight: 650 }}>{s.name}</p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                     <StatusChip status={s.kind === 'official' ? 'official' : s.kind === 'community' ? 'community' : 'estimate'} />
-                    <Chip size="sm" tone={s.isActive ? 'positive' : 'critical'}>{s.isActive ? 'active' : 'inactive'}</Chip>
+                    <Chip size="sm" tone={STATE_TONE[s.state]} icon={STATE_ICON[s.state]}>
+                      {STATE_LABEL[s.state]}
+                    </Chip>
                     {s.robotsPolicy && <Chip size="sm" icon="shield">{s.robotsPolicy}</Chip>}
                   </div>
+
+                  {/* The diagnosis, not just the colour. */}
+                  <p className="t-xs" style={{ color: 'var(--text-2)', marginTop: 7, maxWidth: '62ch' }}>
+                    {s.reason}
+                  </p>
+
                   <p className="t-xs num" style={{ color: 'var(--text-3)', marginTop: 6 }}>
                     {s.fetches.toLocaleString()} requests
                     {s.lastFetch ? ` · last ${ago(s.lastFetch)}` : ''}
+                    {s.recentFetches > 0 && ` · ${s.recentFetches} in 30 days`}
+                    {s.recentErrors > 0 && `, ${s.recentErrors} failed`}
+                    {s.flagged > 0 && ` · ${s.flagged.toLocaleString()} flagged`}
                   </p>
                   {s.licenceNote && (
                     <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>{s.licenceNote}</p>
@@ -68,7 +98,7 @@ export default async function AdminSources() {
                 </div>
 
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <p className="t-metric-sm num">{(s.observations + s.statistics).toLocaleString()}</p>
+                  <p className="t-metric-sm num">{s.rows.toLocaleString()}</p>
                   {s.latestObserved && (
                     <p className="t-xs num" style={{ color: 'var(--text-3)' }}>to {fmtDate(s.latestObserved)}</p>
                   )}
@@ -141,4 +171,51 @@ export default async function AdminSources() {
       </div>
     </div>
   )
+}
+
+/* ------------------------------------------------------------------ */
+/* Source states                                                       */
+/* ------------------------------------------------------------------ */
+
+/* Worst first, which is also the order they are listed in. "Inactive"
+   sits at the end rather than the top because it is a decision somebody
+   made, not a fault. */
+const STATE_ORDER: Record<SourceState, number> = {
+  failing: 0,
+  silent: 1,
+  flagged: 2,
+  stale: 3,
+  blocked: 4,
+  healthy: 5,
+  inactive: 6,
+}
+
+const STATE_LABEL: Record<SourceState, string> = {
+  failing: 'Failing',
+  silent: 'Silent',
+  flagged: 'Mostly flagged',
+  stale: 'Stale',
+  blocked: 'Robots-blocked',
+  healthy: 'Healthy',
+  inactive: 'Inactive',
+}
+
+const STATE_TONE: Record<SourceState, ChipTone> = {
+  failing: 'critical',
+  silent: 'critical',
+  flagged: 'caution',
+  stale: 'caution',
+  blocked: 'neutral',
+  healthy: 'positive',
+  inactive: 'neutral',
+}
+
+const STATE_ICON: Record<SourceState, string> = {
+  failing: 'error',
+  silent: 'volume_off',
+  flagged: 'flag',
+  stale: 'schedule',
+  blocked: 'shield',
+  healthy: 'check_circle',
+  inactive: 'pause',
 }

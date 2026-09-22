@@ -1052,3 +1052,174 @@ export async function genericPrice(
     }
   })
 }
+
+/**
+ * What state each source is actually in.
+ *
+ * The admin page showed one bit — active or inactive — which put four
+ * unrelated situations behind the same green chip. A source can be:
+ * switched off on purpose; switched on and erroring on every request;
+ * switched on, fetching fine, and writing nothing; writing plenty, all
+ * of it months old; or writing plenty and having most of it flagged by
+ * validation. Those need four different responses from whoever is
+ * looking, and "active" tells them apart from none of them.
+ *
+ * The states are ordered by what a person should deal with first, and
+ * each carries the evidence that put it there, because a diagnosis
+ * without its reason is just a different colour of green.
+ */
+export type SourceState = 'inactive' | 'failing' | 'blocked' | 'silent' | 'stale' | 'flagged' | 'healthy'
+
+export type SourceHealth = {
+  state: SourceState
+  /** Why, in a sentence, from the numbers below. */
+  reason: string
+  recentFetches: number
+  recentErrors: number
+  robotsBlocked: number
+  flagged: number
+  /** How old the newest thing this source gave us is, in days. */
+  ageDays: number | null
+  /** Everything it has written, across all five tables it can write to. */
+  rows: number
+}
+
+export async function sourceHealth(): Promise<(Awaited<ReturnType<typeof sourceCatalogue>>[number] & SourceHealth)[]> {
+  const sources = await sourceCatalogue()
+
+  /* A month is long enough to cover a weekly collector and short enough
+     that a failure from last spring does not still read as "failing". */
+  const since = Math.floor(Date.now() / 1000) - 30 * 86_400
+
+  const recent = await db
+    .select({
+      sourceId: schema.fetches.sourceId,
+      n: sql<number>`count(*)`,
+      errors: sql<number>`sum(case when ${schema.fetches.error} is not null or ${schema.fetches.httpStatus} >= 400 then 1 else 0 end)`,
+      blocked: sql<number>`sum(case when ${schema.fetches.robotsAllowed} = 0 then 1 else 0 end)`,
+    })
+    .from(schema.fetches)
+    .where(sql`${schema.fetches.requestedAt} >= ${since}`)
+    .groupBy(schema.fetches.sourceId)
+    .all()
+
+  const flags = await db
+    .select({ sourceId: schema.priceObservations.sourceId, n: sql<number>`count(*)` })
+    .from(schema.priceObservations)
+    .where(sql`${schema.priceObservations.qualityFlags} is not null`)
+    .groupBy(schema.priceObservations.sourceId)
+    .all()
+
+  /* Not every source writes prices.
+   *
+   * `sourceCatalogue` counts observations and statistics, which are two
+   * of the five things a source can write. Judged on those alone the
+   * exchange-rate feeds, the ZETDC tariff and the editorial rent bands
+   * all read as "active and has never written a record" — a false alarm
+   * on four of the twelve sources, and the fastest way to teach whoever
+   * is on call to ignore this page. */
+  const [rates, tariffRows, housing] = await Promise.all([
+    db
+      .select({
+        sourceId: schema.exchangeRates.sourceId,
+        n: sql<number>`count(*)`,
+        latest: sql<string>`max(${schema.exchangeRates.observedAt})`,
+      })
+      .from(schema.exchangeRates)
+      .groupBy(schema.exchangeRates.sourceId)
+      .all(),
+    db
+      .select({
+        sourceId: schema.tariffs.sourceId,
+        n: sql<number>`count(*)`,
+        latest: sql<string>`max(${schema.tariffs.validFrom})`,
+      })
+      .from(schema.tariffs)
+      .groupBy(schema.tariffs.sourceId)
+      .all(),
+    db
+      .select({
+        sourceId: schema.housingRanges.sourceId,
+        n: sql<number>`count(*)`,
+        latest: sql<string>`max(${schema.housingRanges.observedAt})`,
+      })
+      .from(schema.housingRanges)
+      .where(sql`${schema.housingRanges.sourceId} is not null`)
+      .groupBy(schema.housingRanges.sourceId)
+      .all(),
+  ])
+
+  const otherWrites = new Map<string, { n: number; latest: string | null }>()
+  for (const set of [rates, tariffRows, housing]) {
+    for (const r of set) {
+      if (!r.sourceId) continue
+      const prev = otherWrites.get(r.sourceId)
+      otherWrites.set(r.sourceId, {
+        n: (prev?.n ?? 0) + Number(r.n),
+        latest: !prev?.latest || (r.latest && r.latest > prev.latest) ? r.latest : prev.latest,
+      })
+    }
+  }
+
+  return sources.map((s) => {
+    const r = recent.find((x) => x.sourceId === s.id)
+    const recentFetches = Number(r?.n ?? 0)
+    const recentErrors = Number(r?.errors ?? 0)
+    const robotsBlocked = Number(r?.blocked ?? 0)
+    const flagged = Number(flags.find((x) => x.sourceId === s.id)?.n ?? 0)
+    const other = otherWrites.get(s.id)
+    const rows = s.observations + s.statistics + (other?.n ?? 0)
+
+    const newest = [s.latestObserved, other?.latest]
+      .filter((d): d is string => !!d)
+      .sort()
+      .pop() ?? null
+    const ageDays = newest
+      ? Math.round((Date.now() - new Date(newest).getTime()) / 86_400_000)
+      : null
+
+    let state: SourceState = 'healthy'
+    /* Not everything healthy is a collector. The editorial rent bands are
+       written by hand and fetched from nowhere, and telling an
+       administrator they are "fetching normally" is a small lie that
+       makes the rest of this page less believable. */
+    let reason =
+      s.fetches === 0
+        ? 'Maintained by hand rather than collected, and current.'
+        : 'Fetching, writing, and current.'
+
+    if (!s.isActive) {
+      state = 'inactive'
+      reason = 'Switched off. Its collector is skipped and nothing it gave us was deleted.'
+    } else if (robotsBlocked > 0 && robotsBlocked >= recentFetches) {
+      state = 'blocked'
+      reason = `Every request in the last month was declined by robots.txt. The policy is working; this source is simply not collectable.`
+    } else if (recentFetches > 0 && recentErrors >= recentFetches) {
+      state = 'failing'
+      reason = `All ${recentFetches} request${recentFetches === 1 ? '' : 's'} in the last month errored or returned 4xx/5xx.`
+    } else if (recentFetches > 0 && recentErrors > recentFetches / 2) {
+      state = 'failing'
+      reason = `${recentErrors} of ${recentFetches} requests in the last month failed.`
+    } else if (recentFetches > 0 && rows === 0) {
+      state = 'silent'
+      reason = 'Fetching successfully and writing nothing — the parser is probably reading a page that changed.'
+    } else if (rows > 0 && flagged > rows / 4) {
+      state = 'flagged'
+      reason = `${flagged} of ${rows} records carry a validation flag, so most of what this writes is not usable as-is.`
+    } else if (ageDays != null && ageDays > 120) {
+      state = 'stale'
+      reason = `Nothing newer than ${ageDays} days. Active, but no longer contributing current figures.`
+    } else if (rows === 0) {
+      state = 'silent'
+      /* Never tried and tried-but-empty are different problems: one is
+         a collector nobody wired up, the other is a collector that runs
+         and brings nothing home. */
+      reason =
+        s.fetches === 0
+          ? 'Configured, but no collector has ever fetched from it. Anything credited to it is coming from somewhere else.'
+          : 'Has fetched before and never written a record.'
+    }
+
+    return { ...s, state, reason, recentFetches, recentErrors, robotsBlocked, flagged, ageDays, rows }
+  })
+}
