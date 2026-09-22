@@ -123,8 +123,8 @@ export default async function CategoryPage({
 
   // Trend for the longest series held here.
   const trendItem = allItems.slice().sort((a, b) => b.n - a.n)[0]
-  const series = trendItem ? await getSeries(trendItem.id) : []
-  const chartData = series.map((s) => ({
+  const series = trendItem ? await getSeries(trendItem.id) : null
+  const chartData = (series?.points ?? []).map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,
     era: seriesEra(s.currency, `${s.period}-01`),
@@ -417,9 +417,17 @@ export default async function CategoryPage({
               data={chartData}
               format={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
             />
-            {chartData.some((d) => d.era === 'ZWL') && chartData.some((d) => d.era !== 'ZWL') && (
-              <Meta parts={[`Currency changed ${REDENOMINATION.date}`]} />
-            )}
+            <Meta
+              parts={[
+                ...(series?.currency ? [`${series.currency}${series.unit ? ` per ${unitName(series.unit)}` : ''}`] : []),
+                ...(chartData.some((d) => d.era === 'ZWL') && chartData.some((d) => d.era !== 'ZWL')
+                  ? [`Currency changed ${REDENOMINATION.date}`]
+                  : []),
+                ...(series?.otherBases.length
+                  ? [`${series.otherBases.length} other measure${series.otherBases.length === 1 ? '' : 's'} held, not plotted`]
+                  : []),
+              ]}
+            />
           </ChartCard>
         </section>
       )}

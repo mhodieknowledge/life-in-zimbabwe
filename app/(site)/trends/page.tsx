@@ -31,7 +31,7 @@ export default async function TrendsPage({
   const inflation = await headlineInflation()
   const movers = await priceMovers(8)
 
-  const data = series.map((s) => ({
+  const data = series.points.map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,
     era: seriesEra(s.currency, `${s.period}-01`),
@@ -39,12 +39,19 @@ export default async function TrendsPage({
   }))
 
   const crossesEra = new Set(data.map((d) => d.era)).size > 1
-  const first = series[0]
-  const last = series[series.length - 1]
+  const first = series.points[0]
+  const last = series.points[series.points.length - 1]
   const changePct =
     first && last && first.currency === last.currency && first.value
       ? ((last.value - first.value) / first.value) * 100
       : null
+
+  /* What this chart is a series OF. A price per kilogram and a price per
+     packet are not the same measurement, so the page says which one it
+     plotted and what else is held rather than blending them. */
+  const basis = [series.currency, series.unit ? `per ${unitName(series.unit)}` : null]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <div className="page" style={{ paddingBottom: 40 }}>
@@ -61,6 +68,12 @@ export default async function TrendsPage({
               </Chip>
             )}
             {crossesEra && <Chip tone="caution" icon="history">Crosses currency change</Chip>}
+            {basis && <Chip icon="straighten">{basis}</Chip>}
+            {series.otherBases.length > 0 && (
+              <Chip tone="caution" icon="info">
+                {series.otherBases.length} other measure{series.otherBases.length === 1 ? '' : 's'} held
+              </Chip>
+            )}
           </>
         }
       />
@@ -89,6 +102,15 @@ export default async function TrendsPage({
               format={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
               height={300}
             />
+            {series.otherBases.length > 0 && (
+              <p className="t-xs liz-sec__note" style={{ marginTop: 10 }}>
+                Plotted in {basis}. This item is also held as{' '}
+                {series.otherBases
+                  .map((o) => `${o.currency}${o.unit ? ` per ${unitName(o.unit)}` : ''} (${o.months} month${o.months === 1 ? '' : 's'})`)
+                  .join(', ')}
+                . Those are a different measurement, not a different price, so they are not drawn on this line.
+              </p>
+            )}
             {crossesEra && (
               <Meta parts={[`ZWL and ZiG values are not comparable · changed ${REDENOMINATION.date}`]} />
             )}
@@ -120,11 +142,11 @@ export default async function TrendsPage({
         </section>
       )}
 
-      {series.length > 0 && (
+      {series.points.length > 0 && (
         <section style={{ marginTop: 44 }}>
           <Disclosure label="The underlying points" tone="quiet">
             <Card variant="filled" padding={18}>
-              {series.slice(-14).reverse().map((s) => (
+              {series.points.slice(-14).reverse().map((s) => (
                 <KeyValue
                   key={`${s.period}-${s.currency}`}
                   label={fmtMonth(s.period)}

@@ -251,11 +251,14 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const { item_id, from, to } = a as { item_id: string; from?: string; to?: string }
       const s = await getSeries(item_id, { from, to })
-      if (!s.length) return { ok: false, error: `No price history for "${item_id}".` }
+      if (!s.points.length) return { ok: false, error: `No price history for "${item_id}".` }
       return wrap({
-        points: s.map((p) => ({ period: p.period, value: Number(p.value.toFixed(4)), currency: p.currency, observations: p.n })),
-        currencies: [...new Set(s.map((p) => p.currency))],
-        note: s.some((p) => p.currency === 'ZWL')
+        /* The series is one currency and one unit by construction, so the
+           assistant cannot read a change of measure as a change of price. */
+        measured_in: { currency: s.currency, unit: s.unit },
+        points: s.points.map((p) => ({ period: p.period, value: Number(p.value.toFixed(4)), observations: p.n })),
+        other_bases_held: s.otherBases.length ? s.otherBases : undefined,
+        note: s.points.some((p) => p.currency === 'ZWL')
           ? 'This series spans the April 2024 redenomination. ZWL and ZiG values must not be compared directly.'
           : undefined,
       })

@@ -234,10 +234,37 @@ async function priceLookup(
  * only observations with a severe validation flag — data that is wrong,
  * rather than merely old.
  */
+/**
+ * One item's price over time, in ONE currency and ONE unit.
+ *
+ * Bucketing by period and currency alone was not enough. A pack price
+ * and a per-kilogram price are both normalised, but they are normalised
+ * into DIFFERENT units — so milk quoted per litre and milk quoted per
+ * packet landed in the same monthly bucket and were medianed together.
+ * The chart then showed a price movement that was really a change in
+ * what was being measured. On this dataset 38 of the 40 trendable items
+ * mix units or currency eras, so this was close to universal.
+ *
+ * A series is now keyed by currency AND unit, and only the best-covered
+ * pair is returned — the one with the most months behind it, then the
+ * most observations. What was left out is reported rather than silently
+ * dropped, so the page can say "also held in ZWL per packet" instead of
+ * quietly blending it in.
+ */
+export type SeriesPoint = { period: string; value: number; currency: string; unit: string | null; n: number }
+
+export type Series = {
+  points: SeriesPoint[]
+  currency: string | null
+  unit: string | null
+  /** Other (currency, unit) pairs held for this item, not plotted. */
+  otherBases: { currency: string; unit: string | null; months: number }[]
+}
+
 export async function getSeries(
   itemId: string,
   opts: { from?: string; to?: string; includeFlagged?: boolean } = {},
-): Promise<{ period: string; value: number; currency: string; n: number }[]> {
+): Promise<Series> {
   const rows = (await db
     .select()
     .from(schema.priceObservations)
@@ -255,26 +282,63 @@ export async function getSeries(
     .filter((r) => (opts.from ? r.observedAt >= opts.from : true))
     .filter((r) => (opts.to ? r.observedAt <= opts.to : true))
 
-  const buckets = new Map<string, { values: number[]; currency: string }>()
+  /* Keyed by what is being measured as well as when: currency, unit and
+     period. Two rows only share a bucket when they are the same kind of
+     figure. */
+  type Bucket = { values: number[]; currency: string; unit: string | null }
+  const buckets = new Map<string, Bucket>()
   for (const r of rows) {
     const period = r.observedAt.slice(0, 7)
-    const key = `${period}|${r.currency}`
-    const b = buckets.get(key) ?? { values: [], currency: r.currency }
     // Prefer the normalised per-unit value where the row has one, so a
     // pack price and a per-kg price are not averaged together.
     const useNorm = r.normValueMin != null && r.normValueMax != null
+    const unit = useNorm ? r.normUnit ?? null : null
+    const key = `${period}|${r.currency}|${unit ?? ''}`
+    const b = buckets.get(key) ?? { values: [], currency: r.currency, unit }
     b.values.push(useNorm ? ((r.normValueMin ?? 0) + (r.normValueMax ?? 0)) / 2 : (r.valueMin + r.valueMax) / 2)
     buckets.set(key, b)
   }
 
-  return [...buckets.entries()]
+  const all: SeriesPoint[] = [...buckets.entries()]
     .map(([key, b]) => ({
       period: key.split('|')[0],
       value: representative(b.values).median,
       currency: b.currency,
+      unit: b.unit,
       n: b.values.length,
     }))
     .sort((a, b) => a.period.localeCompare(b.period))
+
+  if (!all.length) return { points: [], currency: null, unit: null, otherBases: [] }
+
+  /* Group into (currency, unit) bases and plot the best-covered one.
+     Months first, because a long run of one measure is more informative
+     than a dense cluster of another. */
+  const bases = new Map<string, SeriesPoint[]>()
+  for (const pt of all) {
+    const k = `${pt.currency}|${pt.unit ?? ''}`
+    bases.set(k, [...(bases.get(k) ?? []), pt])
+  }
+
+  const ranked = [...bases.entries()].sort((a, b) => {
+    const months = b[1].length - a[1].length
+    if (months !== 0) return months
+    return b[1].reduce((s, p) => s + p.n, 0) - a[1].reduce((s, p) => s + p.n, 0)
+  })
+
+  const [chosenKey, points] = ranked[0]
+  const [currency, unitRaw] = chosenKey.split('|')
+
+  return {
+    points,
+    currency,
+    unit: unitRaw || null,
+    otherBases: ranked.slice(1).map(([k, pts]) => ({
+      currency: k.split('|')[0],
+      unit: k.split('|')[1] || null,
+      months: pts.length,
+    })),
+  }
 }
 
 

@@ -174,3 +174,49 @@ describe('the basket the planner was actually given', () => {
     expect(food.warnings.join(' ')).toMatch(/could not be found/i)
   })
 })
+
+describe('a price series measures one thing', () => {
+  /* Bucketing by period and currency alone let a per-litre price and a
+     per-packet price share a monthly bucket and be medianed together, so
+     the chart showed a price movement that was really a change in what
+     was being measured. 38 of the 40 trendable items mix units or
+     currency eras, so this was close to universal. */
+  it('never mixes units or currencies within the plotted points', async () => {
+    const { getSeries } = await import('../lib/calc/prices')
+    const { trendCandidates } = await import('../lib/db/queries')
+
+    const candidates = (await trendCandidates(4)).slice(0, 12)
+    expect(candidates.length).toBeGreaterThan(0)
+
+    for (const c of candidates) {
+      const s = await getSeries(c.id)
+      if (!s.points.length) continue
+      expect(new Set(s.points.map((p) => p.currency)).size).toBe(1)
+      expect(new Set(s.points.map((p) => p.unit)).size).toBe(1)
+      // And the series says which measure it chose.
+      expect(s.currency).toBe(s.points[0].currency)
+      expect(s.unit).toBe(s.points[0].unit)
+    }
+  })
+
+  it('reports the measures it left out rather than blending them in', async () => {
+    const { getSeries } = await import('../lib/calc/prices')
+    const { trendCandidates } = await import('../lib/db/queries')
+
+    const candidates = (await trendCandidates(4)).slice(0, 25)
+    const withOthers = []
+    for (const c of candidates) {
+      const s = await getSeries(c.id)
+      if (s.otherBases.length) withOthers.push({ id: c.id, s })
+    }
+    // This dataset has items held in more than one measure; each must
+    // declare the ones it is not plotting.
+    expect(withOthers.length).toBeGreaterThan(0)
+    for (const { s } of withOthers) {
+      for (const o of s.otherBases) {
+        expect(o.months).toBeGreaterThan(0)
+        expect(`${o.currency}|${o.unit ?? ''}`).not.toBe(`${s.currency}|${s.unit ?? ''}`)
+      }
+    }
+  })
+})
