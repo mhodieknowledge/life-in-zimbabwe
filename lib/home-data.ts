@@ -30,6 +30,7 @@ import { dataCoverage, priceMovers, locations, observationCountsByLocation } fro
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { rankCitiesByCost } from './calc/cities'
 import { compareCities, type CityComparison, type CompareHousehold } from './calc/compare'
+import { compareSummary } from './ai/compare-summary'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
 import { essentialsBasket } from './calc/staples'
@@ -270,3 +271,55 @@ export const homeEssentials = unstable_cache(
   [V, 'home:essentials'],
   { revalidate: 6 * 60 * 60, tags: [TAG] },
 )
+
+/**
+ * How many times a summary has come back empty for a given question.
+ *
+ * The number is part of the cache key, which is the point. A summary
+ * that fails — the free endpoint times out, or the draft quotes a
+ * figure the grounding check will not accept — must not be remembered
+ * as "this comparison has no summary" for the next six hours; the
+ * comparison is fine, the one attempt was not. Bumping the count moves
+ * the next reader onto a fresh key, so they get a fresh attempt, while
+ * a summary that did work stays cached under its stable key.
+ *
+ * In memory rather than in the data cache, deliberately: a deploy
+ * should forget every failure and start again.
+ */
+const summaryAttempt = new Map<string, number>()
+const ATTEMPT_CAP = 500
+
+/**
+ * The comparison's summary, cached alongside the comparison itself.
+ *
+ * Writing it costs a model call of up to half a minute on the free
+ * endpoint. Doing that once per pair of cities is reasonable; doing it
+ * once per reader is not, and the summary does not change between two
+ * people asking the same question of the same figures.
+ */
+export async function comparisonSummary(
+  cityIdA: string,
+  cityIdB: string,
+  household: CompareHousehold,
+): Promise<{ text: string; provider: string } | null> {
+  const key = JSON.stringify([cityIdA, cityIdB, Object.entries(household).sort()])
+  const attempt = summaryAttempt.get(key) ?? 0
+
+  const result = await unstable_cache(
+    async () => {
+      const cmp = await compareCities(cityIdA, cityIdB, household)
+      if (!cmp) return null
+      return compareSummary(cmp)
+    },
+    [V, 'compare:summary', key, String(attempt)],
+    { revalidate: 6 * 60 * 60, tags: [TAG] },
+  )()
+
+  if (result) {
+    summaryAttempt.delete(key)
+  } else {
+    if (summaryAttempt.size >= ATTEMPT_CAP) summaryAttempt.clear()
+    summaryAttempt.set(key, attempt + 1)
+  }
+  return result
+}

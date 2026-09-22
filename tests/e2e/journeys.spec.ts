@@ -8,11 +8,19 @@ async function open(page: Page, path: string) {
   return res
 }
 
+/* The assistant is the only thing in this suite that waits on a model.
+   The free endpoint answers a tool-using question in anything from ten
+   seconds to a minute, so the tests that wait on one set their own
+   deadline; the suite's 45-second default would cut them off on the
+   clock rather than on the product. */
+const MODEL_WAIT = 150_000
+
 const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city',
-  '/compare', '/compare?from=harare-city&to=kadoma&household=1:0', '/products', '/products?aisle=staples',
+  '/compare', '/compare?from=harare-city&to=kadoma&household=1:0',
+  '/compare/harare-city/kadoma?household=1:0', '/products', '/products?aisle=staples',
   '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
@@ -74,9 +82,20 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
      the four answers that matter now live here. */
   await expect(page.locator('.liz-vhero a[href="#start"]')).toBeVisible()
 
-  /* And that form is a real one: four fields and a submit that produces
-     a budget, not a card that links somewhere else. */
+  /* The questions wait behind a button. Four selects sitting open on
+     arrival read as a form to fill in before the page will talk to you;
+     as a button they read as an offer. It is a <details>, so it works
+     with no JavaScript at all. */
   const starter = page.locator('#start form[action="/plan"]')
+  const opener = page.locator('.liz-starter__open')
+  await expect(opener).toBeVisible()
+  await expect(opener).toContainText(/simulate your life in zim/i)
+  await expect(starter.locator('select[name=cityId]')).toBeHidden()
+
+  await opener.click()
+
+  /* And what opens is a real form: four fields and a submit that
+     produces a budget, not a card that links somewhere else. */
   await expect(starter.locator('select[name=cityId]')).toBeVisible()
   await expect(starter.locator('select[name=household]')).toBeVisible()
   await expect(starter.locator('select[name=tenure]')).toBeVisible()
@@ -303,18 +322,51 @@ test('the shopping step suggests but never chooses', async ({ page }) => {
   await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(ticked - 1)
 })
 
-test('compare sets two chosen cities against each other, line by line', async ({ page }) => {
-  /* Two pages ago this was a matrix of rate-basis columns over COICOP
-     rows. One page ago it was every city ranked cheapest first, which
+test('choosing two cities opens a comparison with an address of its own', async ({ page }) => {
+  /* Three pages ago this was a matrix of rate-basis columns over COICOP
+     rows. Two pages ago it was every city ranked cheapest first, which
      answered a question almost nobody arrives with and answered it in
      the most confident format available — a league table built on rent
-     bands. Now the reader names both places. */
-  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
+     bands. Then it was a form with the answer underneath it, which put
+     the thing the reader came for halfway down the screen and gave the
+     comparison no URL to send to anybody.
+
+     Now: /compare asks, /compare/a/b answers. */
+  await open(page, '/compare')
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/here, or there/i)
 
-  // Both cities are the reader's choice, and both are named in the result.
-  await expect(page.locator('select[name=from]')).toHaveValue('harare-city')
-  await expect(page.locator('select[name=to]')).toHaveValue('bulawayo-city')
+  await page.selectOption('select[name=from]', 'harare-city')
+  await page.selectOption('select[name=to]', 'bulawayo-city')
+  await page.selectOption('select[name=household]', '2:2')
+  await page.getByRole('button', { name: 'Compare these two' }).click()
+
+  await page.waitForURL(/\/compare\/harare-city\/bulawayo-city/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Harare.*Bulawayo/i)
+
+  /* The ranking survives, but not as the answer: it stays behind a
+     disclosure on the asking page, under its own caveat. */
+  await open(page, '/compare')
+  await expect(page.getByText(/every city we can price/i)).toBeVisible()
+})
+
+test('an old compare link still lands on the answer', async ({ page }) => {
+  /* Every link already in the wild — from a city page, from the front
+     page, from a two-year-old message — is a query string on /compare.
+     Those must resolve, not 404. */
+  await open(page, '/compare?from=harare-city&to=kadoma&household=2:2')
+  await expect(page).toHaveURL(/\/compare\/harare-city\/kadoma/)
+
+  // And the household the link carried survives the redirect.
+  await expect(page.getByText('Family with children')).toBeVisible()
+})
+
+test('the comparison is a table, read line by line', async ({ page }) => {
+  await open(page, '/compare/harare-city/bulawayo-city?household=2:2')
+
+  // Both cities head their own column.
+  const head = page.locator('.liz-cmptable__head')
+  await expect(head).toContainText('Harare')
+  await expect(head).toContainText('Bulawayo')
 
   // The lines a person weighs, named in words rather than codes.
   for (const line of ['Housing', 'Food', 'Transport']) {
@@ -322,9 +374,16 @@ test('compare sets two chosen cities against each other, line by line', async ({
   }
   await expect(page.getByText(/COICOP|rate basis/i)).toHaveCount(0)
 
-  /* The ranking survives, but not as the answer: it is behind a
-     disclosure, under its own caveat. */
-  await expect(page.getByText(/every city we can price/i)).toBeVisible()
+  // Swapping the two is a link, so it has a URL as well.
+  await page.getByRole('link', { name: /swap them round/i }).click()
+  await page.waitForURL(/\/compare\/bulawayo-city\/harare-city/)
+})
+
+test('a city nobody holds prices for is not a comparison', async ({ page }) => {
+  /* Rather than an empty table or a page of dashes: the route does not
+     exist, and says so. */
+  const res = await page.goto('/compare/harare-city/atlantis')
+  expect(res?.status()).toBe(404)
 })
 
 test('compare never turns a missing category into a difference of zero', async ({ page }) => {
@@ -332,10 +391,10 @@ test('compare never turns a missing category into a difference of zero', async (
      A comparison that showed them as "US$0 difference" would be
      claiming the two cities charge alike for something we have never
      priced — the exact failure the whole page exists to avoid. */
-  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
+  await open(page, '/compare/harare-city/bulawayo-city?household=2:2')
 
-  const water = page.locator('.liz-cmpline').filter({ hasText: 'Water' })
-  await expect(water.getByText('Not comparable')).toBeVisible()
+  const water = page.locator('.liz-cmptable__row').filter({ hasText: 'Water' })
+  await expect(water.getByText('Not held', { exact: true })).toBeVisible()
   await expect(water.getByText('Not shown')).toBeVisible()
 
   /* And a line that IS identical on both sides says why it is identical,
@@ -363,12 +422,13 @@ test('Ask is a conversation, and the composer is one line until it needs more', 
   await expect.poll(async () => (await composer.boundingBox())!.height).toBeGreaterThan(resting)
 
   // A question puts a user bubble in the thread and an answer after it.
+  test.setTimeout(MODEL_WAIT + 30_000)
   await page.locator('.liz-chat__input').fill('What is the exchange rate?')
   await page.locator('.liz-chat__send').click()
   await expect(page.locator('.liz-msg--user')).toHaveCount(1)
   await expect.poll(
     async () => page.locator('.liz-typing').count(),
-    { timeout: 90_000 },
+    { timeout: MODEL_WAIT },
   ).toBe(0)
   await expect(page.locator('.liz-msg--assistant')).toHaveCount(1)
 })
@@ -504,11 +564,11 @@ test('changing the household changes what compare reports', async ({ page }) => 
      cash rate is an engine question, not the question someone choosing a
      city is asking. What must still hold is that the answer responds to
      the household. */
-  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=1:0')
-  const alone = await page.locator('.liz-cmp-totals__value').first().innerText()
+  await open(page, '/compare/harare-city/bulawayo-city?household=1:0')
+  const alone = await page.locator('.liz-verdict__figure').first().innerText()
 
-  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
-  const family = await page.locator('.liz-cmp-totals__value').first().innerText()
+  await open(page, '/compare/harare-city/bulawayo-city?household=2:2')
+  const family = await page.locator('.liz-verdict__figure').first().innerText()
 
   expect(family).not.toBe(alone)
 })
@@ -521,12 +581,17 @@ test('changing the household changes what compare reports', async ({ page }) => 
    tests/calc.test.ts. */
 
 test('the assistant answers from data', async ({ page }) => {
+  test.setTimeout(MODEL_WAIT + 30_000)
+
   // A question in the URL opens the thread with it already asked.
   await open(page, '/ask?q=' + encodeURIComponent('How much will 350 units of electricity cost?'))
-  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: 90_000 }).toBe(0)
+  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: MODEL_WAIT }).toBe(0)
 
-  // The engine's exact figure for 350 units including the 6% REA levy.
-  await expect(page.locator('text=/63\\.60/').first()).toBeVisible()
+  /* The engine's exact figure for 350 units including the 6% REA levy.
+     Written either way — the grounding check compares values, not
+     strings, so "63.6" and "63.60" are the same number and only one of
+     them is a test failure. */
+  await expect(page.locator('.liz-msg--assistant').first()).toContainText(/\b63\.60?\b/)
   // And it is not flagged as ungrounded.
   await expect(page.locator('text=/could not be traced/i')).toHaveCount(0)
 })
@@ -538,9 +603,24 @@ test('the assistant declines when it has no data', async ({ page }) => {
      for the best possible reason — the assistant had an answer. Kombi
      fares are the durable gap: nobody publishes them and they are not
      collectable, which is why the coverage tool names them. */
+  test.setTimeout(MODEL_WAIT + 30_000)
+
   await open(page, '/ask?q=' + encodeURIComponent('What is the kombi fare from Mbare to town?'))
-  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: 90_000 }).toBe(0)
-  await expect(page.locator('text=/do not hold|not held|no current price|will not guess|do not have|no data/i').first()).toBeVisible()
+  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: MODEL_WAIT }).toBe(0)
+
+  /* Matched loosely on purpose. There are a dozen ways to say "we do
+     not know this", and pinning the test to six of them makes it fail
+     when the model picks a seventh — which is a change of wording, not
+     a change of behaviour. What must hold is that it says it cannot
+     give the figure. */
+  const declines =
+    /do(?:es)? not (?:hold|have|track|know)|don'?t (?:hold|have|track|know)|not held|no current price|no data|will not guess|cannot (?:provide|look up|give|tell|confirm)|can'?t (?:provide|look up|give|tell|confirm)|unable to/i
+  await expect(page.locator('.liz-msg--assistant').first()).toContainText(declines)
+
+  /* And the decline is a real one: nothing in it was flagged as a
+     figure the grounding check could not trace, because there is no
+     figure in it to trace. */
+  await expect(page.locator('text=/could not be traced/i')).toHaveCount(0)
 })
 
 test('admin is protected', async ({ page }) => {
