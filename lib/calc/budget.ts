@@ -75,6 +75,24 @@ const PRESETS: Record<Lifestyle, Preset> = {
 /* Profile                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * How the household holds its home.
+ *
+ * The engine priced everybody as a tenant, because rent was the only
+ * housing figure it had a field for. Somebody who owns outright, or who
+ * lives with family and pays nothing, was handed a compiled rent band
+ * for a home they are not renting — a wrong number, not a missing one,
+ * and the largest line in the budget.
+ */
+export type Tenure = 'rent' | 'own' | 'family' | 'other'
+
+export const TENURES: { id: Tenure; label: string; hint: string }[] = [
+  { id: 'rent', label: 'I rent', hint: 'Paying a landlord each month' },
+  { id: 'own', label: 'I own it', hint: 'A bond, or nothing but upkeep' },
+  { id: 'family', label: 'With family', hint: 'No rent of my own' },
+  { id: 'other', label: 'Something else', hint: 'Lodging, tied housing, other' },
+]
+
 export type BudgetProfile = {
   cityId: string
   suburbId?: string | null
@@ -85,6 +103,9 @@ export type BudgetProfile = {
   /* Everything below is an override. Absent means "use the preset". */
   propertyType?: PropertyType
   bedrooms?: number
+  /** Absent means "I have not said", which still defaults to renting. */
+  tenure?: Tenure
+  /** Rent, bond or upkeep — whatever this household actually pays. */
   housingMonthly?: number
   appliances?: ApplianceId[]
   /**
@@ -100,6 +121,23 @@ export type BudgetProfile = {
   farePerTrip?: number
   phones?: { network: Network; bundleItemId: string }[]
   internetMonthly?: number
+  /**
+   * Household expenses nobody collects prices for, and which the
+   * household is the only authority on.
+   *
+   * No municipal water tariff is held for anywhere in Zimbabwe, school
+   * fees vary by school rather than by city, and healthcare is a medical
+   * aid subscription or nothing. These were absent from the engine
+   * entirely, so a budget for a family with two children at school left
+   * out one of its largest lines and still called itself a cost of
+   * living. They are the reader's figures, graded as such.
+   */
+  waterMonthly?: number
+  schoolMonthly?: number
+  healthMonthly?: number
+  extraMonthly?: number
+  /** What the reader called their "anything else" line. */
+  extraLabel?: string
   /**
    * Whether to price soap, washing powder and toothpaste.
    *
@@ -122,6 +160,7 @@ export type BudgetProfile = {
 export type BudgetCategoryId =
   | 'housing' | 'food' | 'essentials' | 'transport' | 'electricity'
   | 'water' | 'internet' | 'mobile' | 'other'
+  | 'school' | 'health' | 'extra'
 
 export type CategoryScope = 'city' | 'national' | 'yours'
 
@@ -186,6 +225,9 @@ const LABELS: Record<BudgetCategoryId, string> = {
   internet: 'Internet',
   mobile: 'Mobile',
   other: 'Other essentials',
+  school: 'School fees',
+  health: 'Healthcare',
+  extra: 'Anything else',
 }
 
 /** Categories whose absence makes a total misleading rather than merely low. */
@@ -202,15 +244,58 @@ function empty(id: BudgetCategoryId, why: string, scope: CategoryScope = 'nation
 /* Categories                                                          */
 /* ------------------------------------------------------------------ */
 
+/** What the housing line is called, given how the home is held. */
+const HOUSING_WORD: Record<Tenure, string> = {
+  rent: 'Rent',
+  own: 'Bond and upkeep',
+  family: 'Housing',
+  other: 'Housing',
+}
+
 async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
+  const tenure: Tenure = p.tenure ?? 'rent'
+
+  /* Living with family is a real answer, and it is not the same answer
+     as "we could not find a rent". A compiled band handed to somebody
+     who pays nothing is a wrong number in the largest line of their
+     budget; zero, stated, is a right one. */
+  if (tenure === 'family' && (p.housingMonthly == null || p.housingMonthly === 0)) {
+    return {
+      id: 'housing', label: LABELS.housing,
+      range: ZERO_RANGE,
+      confidence: 'high', missing: false, major: true, scope: 'yours',
+      assumptions: ['You said you live with family and pay no rent of your own.'],
+      warnings: ['This budget carries no housing cost. If you contribute to the household, add it as rent.'],
+      sources: [], detail: [{ label: 'Housing', value: 'None paid' }],
+    }
+  }
+
   if (p.housingMonthly != null && p.housingMonthly > 0) {
+    const word = HOUSING_WORD[tenure]
     return {
       id: 'housing', label: LABELS.housing,
       range: { low: p.housingMonthly, typical: p.housingMonthly, high: p.housingMonthly },
       confidence: 'high', missing: false, major: true, scope: 'yours',
-      assumptions: ['Rent is the figure you entered.'], warnings: [], sources: [],
-      detail: [{ label: 'Your rent', value: `${p.housingMonthly}` }],
+      assumptions: [`${word} is the figure you entered.`],
+      /* An owner's monthly outlay is not the whole cost of owning, and
+         saying so costs one line. */
+      warnings: tenure === 'own'
+        ? ['Rates, insurance and maintenance are not included unless you put them in this figure.']
+        : [],
+      sources: [],
+      detail: [{ label: `Your ${word.toLowerCase()}`, value: `${p.housingMonthly}` }],
     }
+  }
+
+  /* An owner with no figure entered cannot be priced from rental bands:
+     a bond repayment depends on what was borrowed and when, which
+     nothing here knows. Asking is the only honest option. */
+  if (tenure === 'own') {
+    return empty(
+      'housing',
+      'A bond repayment depends on what was borrowed and when, which we cannot know. Enter what you pay each month.',
+      'yours',
+    )
   }
 
   const home = p.propertyType && p.bedrooms
@@ -480,8 +565,46 @@ function internetCategory(p: BudgetProfile): BudgetCategory {
  * omitting it rather than inventing precision, so it is declared rather
  * than estimated.
  */
-function waterCategory(): BudgetCategory {
-  return empty('water', 'Municipal water tariffs are not currently collected.')
+function waterCategory(p: BudgetProfile): BudgetCategory {
+  if (p.waterMonthly != null && p.waterMonthly > 0) {
+    return userLine('water', p.waterMonthly, 'Water is the figure you entered.')
+  }
+  return empty(
+    'water',
+    'Municipal water tariffs are not collected for anywhere in Zimbabwe. Enter your bill to include it.',
+  )
+}
+
+/**
+ * A line the household is the only authority on.
+ *
+ * No school publishes a fee schedule we can collect, medical aid is a
+ * subscription rather than a price, and a municipal water bill depends
+ * on a tariff nobody publishes. These were simply absent from the
+ * engine, so a budget for a family with two children at school left out
+ * one of its largest costs and still presented itself as a cost of
+ * living. Now they are asked for, and graded as what they are: the
+ * reader's own figure, exact for them and evidence of nothing else.
+ */
+function userLine(
+  id: BudgetCategoryId,
+  amount: number,
+  assumption: string,
+  label?: string,
+): BudgetCategory {
+  return {
+    id,
+    label: label || LABELS[id],
+    range: { low: amount, typical: amount, high: amount },
+    confidence: 'high',
+    missing: false,
+    major: MAJOR.includes(id),
+    scope: 'yours',
+    assumptions: [assumption],
+    warnings: [],
+    sources: [],
+    detail: [],
+  }
 }
 
 /**
@@ -515,10 +638,19 @@ export async function computeBudget(p: BudgetProfile, currency = 'USD'): Promise
     ...(p.includeEssentials ? [await essentialsCategory(p, currency)] : []),
     await transportCategory(p, currency),
     await electricityCategory(p),
-    waterCategory(),
+    waterCategory(p),
     internetCategory(p),
     await mobileCategory(p, currency),
     otherCategory(p),
+    /* The lines nobody collects and the household knows exactly. They
+       appear only when the reader has told us, because a school-fees
+       row reading "not held" on the budget of somebody with no children
+       is noise, not honesty. */
+    ...(p.schoolMonthly ? [userLine('school', p.schoolMonthly, 'School fees, as you entered them.')] : []),
+    ...(p.healthMonthly ? [userLine('health', p.healthMonthly, 'Medical aid or healthcare, as you entered it.')] : []),
+    ...(p.extraMonthly
+      ? [userLine('extra', p.extraMonthly, 'An expense you added yourself.', p.extraLabel?.trim() || undefined)]
+      : []),
   ]
 
   const present = categories.filter((c) => !c.missing)
