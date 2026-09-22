@@ -1,13 +1,29 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { getSeries } from '@/lib/calc/prices'
-import { headlineInflation, itemNames, priceMovers, trendCandidates } from '@/lib/db/queries'
+import { headlineInflation, itemNames, priceMovers, trendCandidates, rateSpread } from '@/lib/db/queries'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
-import { fmtMonth, fmtMoney, unitName } from '@/lib/format'
+import { fmtMonth, fmtMoney, unitName, fmtDate } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure, EmptyState } from '@/components/ui'
 import { KeyValue, Trend, Meta, StatusChip } from '@/components/data'
 import { TrendChart, ChartCard, Sparkline } from '@/components/charts'
 
+/**
+ * Three different kinds of "things are changing", kept apart.
+ *
+ * The page showed one: individual products moving between two observed
+ * periods. It also fetched ZIMSTAT's inflation series and then never
+ * rendered it, which is the tidiest possible illustration of the
+ * problem — the official measure was one line of code away and the page
+ * was letting a rail of product moves stand in for it.
+ *
+ * They are not the same claim and cannot be read off one another. A
+ * product moving is one item at one set of shops. Inflation is a
+ * basket-wide index across the whole economy, published monthly by the
+ * statistics agency. An exchange-rate move changes what every ZiG
+ * figure on the site converts to without any price changing at all. So
+ * each gets its own section, its own basis, and its own period.
+ */
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
@@ -30,6 +46,7 @@ export default async function TrendsPage({
   const item = items.get(selected)
   const inflation = await headlineInflation()
   const movers = await priceMovers(8)
+  const spread = await rateSpread()
 
   const data = series.points.map((s) => ({
     label: fmtMonth(s.period),
@@ -122,9 +139,75 @@ export default async function TrendsPage({
         </section>
       )}
 
+      {/* ---- Inflation: the official, basket-wide measure ---------- */}
+      {inflation.length > 0 && (
+        <section style={{ marginTop: 48 }}>
+          <SectionHeader
+            title="Inflation"
+            subtitle={`ZIMSTAT's consumer price index — a basket across the whole economy, not the products above. Period ${inflation[0].period}.`}
+          />
+          <div className="liz-grid-metrics">
+            {inflation.map((i) => (
+              <Card key={i.series} variant="filled" padding={18}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="t-label">{i.label}</span>
+                  <StatusChip status="official" />
+                </div>
+                <p className="t-metric num" style={{ marginTop: 10 }}>
+                  {i.yoy != null ? `${i.yoy.toFixed(1)}%` : '—'}
+                </p>
+                <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>
+                  year on year{i.mom != null ? ` · ${i.mom.toFixed(1)}% on the month` : ''}
+                </p>
+              </Card>
+            ))}
+          </div>
+          <p className="t-xs liz-sec__note" style={{ marginTop: 12 }}>
+            Published by the Zimbabwe National Statistics Agency and reproduced here unchanged. It
+            measures a national basket over a month; nothing on this page above or below it is the
+            same measurement, and none of them explains another.
+          </p>
+        </section>
+      )}
+
+      {/* ---- The rate: a change with no price change in it ---------- */}
+      {spread && (
+        <section style={{ marginTop: 48 }}>
+          <SectionHeader
+            title="The exchange rate"
+            subtitle="A move here changes what every ZiG figure converts to without any price changing at all."
+          />
+          <Card variant="filled" padding={20}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px 40px' }}>
+              <div>
+                <span className="t-label">Official</span>
+                <p className="t-metric num" style={{ marginTop: 4 }}>{spread.official.toFixed(2)}</p>
+              </div>
+              <div>
+                <span className="t-label">Cash</span>
+                <p className="t-metric num" style={{ marginTop: 4 }}>{spread.cash.toFixed(2)}</p>
+              </div>
+              <div>
+                <span className="t-label">Apart</span>
+                <p className="t-metric num" style={{ marginTop: 4 }}>{spread.spreadPct.toFixed(0)}%</p>
+              </div>
+            </div>
+            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 14 }}>
+              Both are ZiG to one US dollar on {fmtDate(spread.observedAt)}. This site converts at
+              the official rate throughout;{' '}
+              <Link href="/data/currency">the rates page</Link> lets you read any figure at another
+              basis and says what each one is.
+            </p>
+          </Card>
+        </section>
+      )}
+
       {movers.length > 0 && (
         <section style={{ marginTop: 48 }}>
-          <SectionHeader title="Biggest moves" subtitle="Measured between two observed periods." />
+          <SectionHeader
+            title="Individual products that moved"
+            subtitle="One item at the shops we collect from, between two observed periods. Not inflation, and not the rate — those are above, measured differently."
+          />
           <div className="liz-grid-movers">
             {movers.map((m) => (
               <Card key={m.itemId} href={`/trends?item=${m.itemId}`} variant="outlined" padding={16}>
