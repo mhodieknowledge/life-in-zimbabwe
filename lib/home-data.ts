@@ -156,27 +156,43 @@ export async function homeBudget(p: BudgetProfile): Promise<Budget> {
 }
 
 /**
- * Every field the engine reads, in a stable order.
+ * The whole profile, canonically.
  *
- * It has to be every field. A key built from the six the front page
- * happens to vary would serve one reader's plan to another whose
- * answers differed only in the appliances they run — which is not a
- * stale figure, it is somebody else's. The front page never set those
- * fields, so the short key was harmless there and would have stopped
- * being harmless the moment the planner shared this cache.
+ * This was a hand-written list of the fields the engine reads, which is
+ * a correct key exactly until somebody adds a field — and somebody did,
+ * within the hour: tenure and the user-entered water, school and health
+ * lines went in, the list did not, and a household living rent-free with
+ * family was served the cached budget of a tenant. Same failure as the
+ * short key it replaced, one layer up.
+ *
+ * So nothing is listed. Every own property is sorted and serialised,
+ * which means a field added to `BudgetProfile` is in the key the moment
+ * it exists, with no second place to remember. Arrays that describe a
+ * set rather than a sequence are sorted too, so two readers who ticked
+ * the same appliances in a different order share an entry.
  */
+const SET_LIKE = new Set(['appliances', 'foodItems'])
+
 function profileKey(p: BudgetProfile): string {
-  return JSON.stringify([
-    p.cityId, p.suburbId ?? '', p.adults, p.children, p.lifestyle,
-    p.propertyType ?? '', p.bedrooms ?? '', p.housingMonthly ?? '',
-    [...(p.appliances ?? ['-'])].sort(), p.applianceHours ?? {},
-    p.transportMode ?? '', p.tripDistance ?? '', p.tripFrequency ?? '',
-    p.vehicleType ?? '', p.farePerTrip ?? '',
-    (p.phones ?? []).map((x) => `${x.network}:${x.bundleItemId}`).sort(),
-    p.includeEssentials ?? false,
-    p.foodItems === undefined ? '-' : [...p.foodItems].sort(),
-    p.internetMonthly ?? '', p.incomeMonthly ?? '',
-  ])
+  const canonical = (value: unknown, key?: string): unknown => {
+    if (Array.isArray(value)) {
+      const items = value.map((v) => canonical(v))
+      return key && SET_LIKE.has(key)
+        ? [...items].sort((a, b) => String(a).localeCompare(String(b)))
+        : items
+    }
+    if (value && typeof value === 'object') {
+      return Object.keys(value as object)
+        .sort()
+        .map((k) => [k, canonical((value as Record<string, unknown>)[k], k)])
+    }
+    /* undefined and null both mean "not answered", and JSON keeps only
+       one of them, so they are folded together deliberately rather than
+       by accident. */
+    return value ?? null
+  }
+
+  return JSON.stringify(canonical(p))
 }
 
 /**

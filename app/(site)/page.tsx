@@ -4,18 +4,17 @@ import Link from 'next/link'
 import { type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
 import { REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { basketImpact } from '@/lib/calc/basket-impact'
-import { formatRange } from '@/lib/calc/range'
 import {
-  homeCities, homeMovers, homeCoverage, homeLocalPrices,
-  homeShopping, homePower, cityRanking, homeBudget,
+  homeCities, homeMovers, homeCoverage,
+  homeShopping, homePower, homeBudget,
 } from '@/lib/home-data'
 import { fmtMoney } from '@/lib/format'
 import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Hero } from '@/components/home/Hero'
 import { MonthlyPicture, PictureSwitcher, type PictureMode } from '@/components/home/MonthlyPicture'
+import { BudgetStarter } from '@/components/home/BudgetStarter'
 import { PriceChange } from '@/components/home/PriceChange'
-import { ImageCard } from '@/components/home/ImageCard'
 import { productKeyFor } from '@/lib/taxonomy/product-images'
 
 /**
@@ -44,117 +43,14 @@ type SP = Record<string, string | string[] | undefined>
 const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
 
 const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
-const bare = (v: number) => Math.round(v).toLocaleString()
 
 /* ------------------------------------------------------------------ */
 /* The questions people actually arrive with                           */
 /* ------------------------------------------------------------------ */
 
 /**
- * Intent routing.
- *
- * Each one lands on something that exists and is already able to answer
- * it — a planner step with the household filled in, the city comparison,
- * the price catalogue. None of them is a heading over a dead end.
- */
-const INTENTS = [
-  {
-    label: 'I am moving to Zimbabwe',
-    sub: 'Work out the month before you land.',
-    href: '/plan?lifestyle=balanced&step=city',
-    icon: 'public',
-  },
-  {
-    label: 'I am planning a household budget',
-    sub: 'What two adults and two children really spend.',
-    href: '/plan?household=2:2&lifestyle=essential&step=city',
-    icon: 'savings',
-  },
-  {
-    label: 'I am choosing between cities',
-    sub: 'The same life, priced in each one.',
-    href: '/compare',
-    icon: 'compare_arrows',
-  },
-  {
-    label: 'I just want to know what things cost',
-    sub: 'Prices as the shops are charging them.',
-    href: '/products',
-    icon: 'storefront',
-  },
-]
-
-/* ------------------------------------------------------------------ */
-/* Lives like yours                                                    */
-/* ------------------------------------------------------------------ */
-
-/**
- * Scenario cards.
- *
- * Each opens the planner with that household already answered, so the
- * card is a shortcut into the real flow rather than a marketing tile.
- * The photographs are of places, not of people standing in for a
- * stranger's family: a card headed "Family with children" over a
- * Zimbabwean school claims only that school is part of what a family
- * pays for, which is true.
- */
-const SCENARIOS = [
-  {
-    label: 'Young professional',
-    sub: 'See what your month could look like in Harare.',
-    href: '/plan?household=1:0&lifestyle=balanced&step=city',
-    src: '/images/home/scenarios/professional.webp',
-    alt: 'First Street, the pedestrian mall in central Harare',
-  },
-  {
-    label: 'Family with children',
-    sub: 'Build a realistic picture of household costs.',
-    href: '/plan?household=2:2&lifestyle=essential&step=city',
-    src: '/images/home/scenarios/family.webp',
-    alt: 'A Zimbabwean school under the national flag',
-  },
-  {
-    label: 'Moving back to Zimbabwe',
-    sub: 'Know the numbers before you arrive.',
-    href: '/plan?household=2:0&lifestyle=balanced&step=city',
-    src: '/images/home/scenarios/arrival.webp',
-    alt: 'Coaches at Harare Roadport, where cross-border buses arrive',
-  },
-  {
-    label: 'Student',
-    sub: 'Shared rent, a small shop, a fare to class.',
-    href: '/plan?household=1:0&lifestyle=essential&step=city',
-    src: '/images/home/scenarios/student.webp',
-    alt: 'A tree-lined avenue in Harare',
-  },
-  {
-    label: 'Retiring here',
-    sub: 'Quieter, with room for the things you keep.',
-    href: '/plan?household=2:0&lifestyle=premium&step=city',
-    src: '/images/home/scenarios/retire.webp',
-    alt: 'Bulawayo City Hall behind palms and flowerbeds',
-  },
-  {
-    label: 'Harare or Bulawayo?',
-    sub: 'The same life, side by side.',
-    href: '/compare',
-    src: '/images/home/scenarios/two-cities.webp',
-    alt: 'Ninth Avenue in Bulawayo at dusk',
-  },
-]
-
-/* ------------------------------------------------------------------ */
-/* What a month is made of                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * The parts of a month, in human terms.
- *
- * Icons rather than photographs here on purpose. These sit at tile size
- * beside a category name, where a photograph is read as a claim about
- * the category, and the freely-licensed Zimbabwean photography that
- * exists for "power and water" is a picture of a dam wall — true about
- * the country, useless about your bill.
+ * The four lines that move a household total more than the rest put
+ * together, each linking to the evidence behind it.
  */
 const PARTS = [
   {
@@ -183,12 +79,43 @@ const PARTS = [
   },
 ]
 
-const ASK_PROMPTS = [
-  'Can a family of four live on US$1,500 a month?',
-  'How much should I budget for food?',
-  'Is Bulawayo cheaper than Harare for my situation?',
-  'What would running a car cost me each month?',
+/**
+ * The journeys that are not a budget.
+ *
+ * Two of the four cards that stood here opened the planner with a
+ * household pre-answered, which is what the form above them now does
+ * properly and with the reader's own city. What is left is the three
+ * other reasons somebody arrives, each landing on a page already able
+ * to answer it rather than on a heading over a dead end.
+ */
+const INTENTS = [
+  {
+    label: 'Compare two cities',
+    sub: 'The same household, priced in each, line by line.',
+    href: '/compare',
+    icon: 'compare_arrows',
+  },
+  {
+    label: 'Find what something costs',
+    sub: 'Prices as the shops are charging them, with dates.',
+    href: '/products',
+    icon: 'storefront',
+  },
+  {
+    label: 'Ask a question',
+    sub: 'Answered from what we hold, or told it is not held.',
+    href: '/ask',
+    icon: 'auto_awesome',
+  },
 ]
+
+/* ------------------------------------------------------------------ */
+/* Lives like yours                                                    */
+
+/* ------------------------------------------------------------------ */
+/* What a month is made of                                             */
+/* ------------------------------------------------------------------ */
+
 
 /** How the three lifestyle presets read in a sentence about a household. */
 const LIFESTYLE_LINE: Record<Lifestyle, string> = {
@@ -204,24 +131,6 @@ const HOUSEHOLDS = [
   { value: '2:2', label: 'Family of four', adults: 2, children: 2 },
 ]
 
-/**
- * Photographs we hold for a city.
- *
- * Keyed by the photograph's own name rather than by location id, because
- * the ids are not uniform — three of the ten carry a `-city` suffix and
- * seven do not, which is exactly the kind of thing a hand-written map
- * gets wrong silently. A city with no photograph is left out of the row
- * rather than rendered as a grey box.
- */
-const CITY_PHOTOS = new Set([
-  'harare', 'bulawayo', 'mutare', 'gweru', 'masvingo',
-  'kwekwe', 'chinhoyi', 'kadoma', 'chitungwiza', 'victoria-falls',
-])
-
-function cityPhoto(cityId: string): string | null {
-  const name = cityId.replace(/-city$/, '')
-  return CITY_PHOTOS.has(name) ? `/images/home/cities/${name}.webp` : null
-}
 
 export default async function Home({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
@@ -350,57 +259,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const basics = await homeShopping(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
   const power = await homePower()
 
-  /* Cities we can genuinely price for this household.
-
-     `rankCitiesByCost` returns them cheapest first, which is the right
-     answer to "where is it cheapest" and the wrong one to "where should
-     I live". A league table invites the reader to read the top of it as
-     a recommendation, when the differences between cities are mostly
-     rent and rent is the line we hold least evidence for. So the row is
-     re-ordered: the city being priced above comes first, then the rest
-     in the platform's own city order. Every card still carries its
-     figure — the comparison is there, the verdict is not. */
-  const { ranked, unpriced } = await cityRanking(adults, children, lifestyle)
-  const cityOrder = new Map(cities.map((c, i) => [c.id, i]))
-  const priced = new Map(ranked.map((c) => [c.cityId, c]))
-
-  /* Every major city appears, priced or not. Dropping the ones we cannot
-     price would quietly turn the row into "the cities Life in Zim knows
-     about", which is a different and less honest claim than "here is
-     what we hold for each place" — and it is the unpriced ones a reader
-     most needs told about, because silence reads as no data needed
-     rather than no data held. */
-  /* How many prices we actually hold tied to each place. This is the
-     honest per-city dimension: everything else on a city card comes out
-     of a national figure, and a row of ten cards all reading "Food
-     US$120–180" would be claiming a comparison nobody measured. */
-  const localPrices = new Map(await homeLocalPrices())
-
-  const cityCards = cities
-    .filter((c) => cityPhoto(c.id))
-    .map((c) => {
-      const cost = priced.get(c.id) ?? null
-      return {
-        id: c.id,
-        name: c.name,
-        /* Rent is the only line that moves between cities, and the only
-           one this section can honestly compare. */
-        rent: cost?.rent ?? null,
-        observations: localPrices.get(c.id) ?? 0,
-        priced: Boolean(cost),
-      }
-    })
-    .sort((a, b) => {
-      if (a.id === cityId) return -1
-      if (b.id === cityId) return 1
-      /* Priced before unpriced, then in the platform's own city order —
-         which is by size, not by cost. A league table sorted on price
-         would read as a recommendation, and the largest part of the
-         difference between these cities is a rent band we compiled
-         rather than measured. */
-      if (a.priced !== b.priced) return a.priced ? -1 : 1
-      return (cityOrder.get(a.id) ?? 99) - (cityOrder.get(b.id) ?? 99)
-    })
+  /* The city rail that stood here is gone.
+     It showed ten photographed cities with a rent band under each and a
+     paragraph explaining that the order was not a ranking, that rent was
+     the only line that differed, and that the band was compiled rather
+     than observed. Three disclaimers is what a section looks like when
+     it cannot honestly do the job it is shaped for. /compare now asks
+     the reader which two cities they mean and answers properly, so this
+     was a worse version of a page one link away. */
 
   const coverage = await homeCoverage()
   const hasOfficial = coverage.officialStatistics > 0
@@ -411,24 +277,50 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
       {/* `/plan` with no parameters opens on the first question, so the
           hero's call to action needs none — and a bare path is what a
           reader sees when they hover it. */}
+      {/* The call to action points at the form immediately below rather
+          than at the planner's first question. "Tell us about your life"
+          used to open a nine-screen wizard; the four answers that matter
+          are now on this page, so the button scrolls to them instead of
+          navigating away from the thing it is asking for. */}
       <Hero
-        ctaHref={knownRemembered ? '#your-month' : '/plan'}
-        ctaLabel={knownRemembered ? 'See your month' : 'Tell us about your life'}
+        ctaHref={knownRemembered ? '#your-month' : '#start'}
+        ctaLabel={knownRemembered ? 'See your month' : 'Work out my costs'}
       />
 
-      {/* ================ 2. WHAT BRINGS YOU HERE? =================== */}
-      <section className="page liz-sec">
+      {/* ==================== 2. START HERE ========================== */}
+      {/* This replaces two sections that were doing the same job badly.
+          A row of intent cards and a rail of scenario cards were both
+          ways of being sent somewhere else to begin, and between them
+          the page offered no way of beginning on it. The form below is
+          the beginning; the three links under it are the journeys that
+          are not a budget. */}
+      <section className="page liz-sec" id="start">
         <SectionHeader
-          title="What are you trying to figure out?"
-          subtitle="Pick the question you arrived with and we will start there."
+          title="Start with your situation"
+          subtitle="Four answers and we will work out a month from the prices we actually hold."
         />
-        <div className="liz-intents">
+        <BudgetStarter
+          cities={cities.map((c) => ({ id: c.id, name: c.name }))}
+          defaults={
+            knownRemembered
+              ? {
+                  cityId: knownRemembered.cityId,
+                  household: `${knownRemembered.adults}:${knownRemembered.children}`,
+                  housingMonthly: knownRemembered.housingMonthly ?? undefined,
+                }
+              : undefined
+          }
+        />
+
+        <div className="liz-elsewhere">
           {INTENTS.map((i) => (
-            <Link key={i.label} href={i.href} className="liz-intent">
-              <span className="liz-intent__icon" aria-hidden><Icon name={i.icon} size={22} /></span>
-              <span className="liz-intent__title">{i.label}</span>
-              <span className="liz-intent__sub">{i.sub}</span>
-              <span className="liz-intent__go" aria-hidden><Icon name="arrow_forward" size={16} /></span>
+            <Link key={i.label} href={i.href} className="liz-elsewhere__link">
+              <Icon name={i.icon} size={17} aria-hidden />
+              <span>
+                <strong>{i.label}</strong>
+                <em>{i.sub}</em>
+              </span>
+              <Icon name="chevron_right" size={16} aria-hidden />
             </Link>
           ))}
         </div>
@@ -475,37 +367,56 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
         </section>
       )}
 
-      {/* ============== 4. START WITH A LIFE LIKE YOURS ============== */}
-      <section className="liz-sec">
-        <div className="page">
-          <SectionHeader
-            title="Start with a life like yours"
-            subtitle="Each one opens the planner with that household already answered."
-          />
-        </div>
-        <div className="liz-rail" role="list">
-          {SCENARIOS.map((s) => (
-            <div role="listitem" key={s.label}>
-              <ImageCard
-                href={s.href}
-                src={s.src}
-                alt={s.alt}
-                title={s.label}
-                sub={s.sub}
-                cta="Start here"
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ========= 5. WHAT DOES A MONTH IN ZIMBABWE LOOK LIKE? ======= */}
+      {/* ==================== 4. WHAT THINGS COST =================== */}
+      {/* Two sections used to stand here. "What does a month look like"
+          offered four category doorways; "The month's shopping" gave a
+          real basket figure and then offered the same doorway to
+          /products. They were one answer to one question split across
+          two headings and two scroll-lengths, so they are one section
+          with the figure leading and the doorways under it. */}
       <section className="page liz-sec">
         <SectionHeader
-          title="What does a month in Zimbabwe look like?"
-          subtitle="Four things move a household total more than everything else put together."
+          title="What things cost"
+          subtitle="Collected from what shops are charging, with the date on every figure."
         />
-        <div className="liz-parts">
+
+        {basics && (
+          <div className="liz-shop">
+            <div className="liz-shop__img">
+              <Image
+                src="/images/home/lifestyle/shopping.webp"
+                alt="Shoppers in the outdoor plaza at Bulawayo Centre"
+                fill
+                loading="lazy"
+                sizes="(max-width: 900px) 100vw, 440px"
+              />
+            </div>
+            <div className="liz-shop__body">
+              <span className="liz-shop__eyebrow">A month&rsquo;s everyday shopping</span>
+              <p className="liz-shop__figure num">
+                {money(basics.typical)}
+                <span className="liz-shop__per">a month</span>
+              </p>
+              <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 10 }}>
+                Mealie meal, bread, oil, sugar, rice, beans, milk, eggs, vegetables, soap and washing
+                powder, for two adults and two children.
+              </p>
+              <ul className="liz-shop__facts">
+                <li>{basics.priced} of {basics.of} items priced from what shops are charging</li>
+                {basics.asOf && <li>Most recent price seen {new Date(basics.asOf).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</li>}
+                {basics.sources.length > 0 && <li>Source: {basics.sources.slice(0, 2).join(', ')}</li>}
+                <li>Rent, school fees and transport are on top of this</li>
+              </ul>
+              <div style={{ marginTop: 16 }}>
+                <Button href="/products" variant="filled" trailingIcon="arrow_forward">
+                  Build your own basket
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="liz-parts" style={{ marginTop: basics ? 26 : 0 }}>
           {PARTS.map((p) => (
             <Link key={p.label} href={p.href} className="liz-part">
               <span className="liz-part__icon" aria-hidden><Icon name={p.icon} size={22} /></span>
@@ -534,46 +445,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           </div>
         )}
       </section>
-
-      {/* ================== 6. THE MONTH'S SHOPPING ================== */}
-      {basics && (
-        <section className="page liz-sec">
-          <div className="liz-shop">
-            <div className="liz-shop__img">
-              <Image
-                src="/images/home/lifestyle/shopping.webp"
-                alt="Shoppers in the outdoor plaza at Bulawayo Centre"
-                fill
-                loading="lazy"
-                sizes="(max-width: 900px) 100vw, 440px"
-              />
-            </div>
-            <div className="liz-shop__body">
-              <span className="liz-shop__eyebrow">The month&rsquo;s shopping</span>
-              <h2 className="t-h2">What a month&rsquo;s everyday shopping looks like</h2>
-              <p className="liz-shop__figure num">
-                {money(basics.typical)}
-                <span className="liz-shop__per">a month</span>
-              </p>
-              <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 10 }}>
-                Mealie meal, bread, oil, sugar, rice, beans, milk, eggs, vegetables, soap and washing
-                powder, for two adults and two children.
-              </p>
-              <ul className="liz-shop__facts">
-                <li>{basics.priced} of {basics.of} items priced from what shops are charging</li>
-                {basics.asOf && <li>Most recent price seen {new Date(basics.asOf).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</li>}
-                {basics.sources.length > 0 && <li>Source: {basics.sources.slice(0, 2).join(', ')}</li>}
-                <li>Rent, school fees and transport are on top of this</li>
-              </ul>
-              <div style={{ marginTop: 16 }}>
-                <Button href="/products" variant="filled" trailingIcon="arrow_forward">
-                  See what things cost
-                </Button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ===================== 7. WHAT'S CHANGING =================== */}
       {movers.length > 0 && (
@@ -608,145 +479,58 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
         </section>
       )}
 
-      {/* ============== 8. THINKING ABOUT WHERE TO LIVE? ============= */}
-      {cityCards.length > 1 && (
-        <section className="liz-sec">
-          <div className="page">
-            <SectionHeader
-              title="Thinking about where to live?"
-              subtitle={`The same household — ${householdLine(adults, children)} — line by line, in each city.`}
-              action="Compare in full"
-              actionHref={`/compare?household=${currentShape}&lifestyle=${lifestyle}`}
-            />
-          </div>
-          <div className={cityCards.length > 2 ? 'liz-rail' : 'liz-rail liz-rail--few'} role="list">
-            {cityCards.map((c) => (
-              <div role="listitem" key={c.id}>
-                <Link href={`/plan?cityId=${c.id}&household=${currentShape}&lifestyle=${lifestyle}&step=area`} className="liz-icard">
-                  <span className="liz-icard__media liz-citycard__media">
-                    <Image
-                      src={cityPhoto(c.id) ?? ''}
-                      alt={c.name}
-                      fill
-                      loading="lazy"
-                      sizes="(max-width: 900px) 70vw, 300px"
-                    />
-                    <span className="liz-citycard__overlay">
-                      <span className="liz-citycard__name">{c.name}</span>
-                      <span className="liz-citycard__cost num">
-                        {c.rent
-                          ? `Rent ${formatRange(c.rent, money, bare)} a month`
-                          : 'No rent band held yet'}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="liz-icard__body">
-                    <span className="liz-citycard__dims">
-                      <span>
-                        <em>{c.rent ? 'A compiled reference band, not observed rents' : 'Nothing compiled for this city yet'}</em>
-                      </span>
-                      <span>
-                        <b>
-                          {c.observations > 0
-                            ? `${c.observations.toLocaleString()} price${c.observations === 1 ? '' : 's'} collected here`
-                            : 'No prices tied to this city yet'}
-                        </b>
-                      </span>
-                    </span>
-                    <span className="liz-icard__go">
-                      Plan for {c.name} <Icon name="arrow_forward" size={15} />
-                    </span>
-                  </span>
-                </Link>
-              </div>
-            ))}
-          </div>
-          <div className="page">
-            <p className="t-xs liz-sec__note">
-              Not a ranking — the order is by size of city, not by cost, and no monthly total is
-              shown here. Rent is the only line that genuinely differs between these cities, and
-              it is the one thing we cannot observe: property portals do not permit collection, so
-              every band above is compiled rather than measured. Food, fares and the tariff are
-              national figures, so they would read the same under every photograph.{' '}
-              <Link href={`/compare?household=${currentShape}&lifestyle=${lifestyle}`}>The full comparison</Link>{' '}
-              has room to put a total next to what it is made of.
-              {unpriced.length > 0 && (
-                <> We hold no rent band for {unpriced.map((u) => u.name).join(', ')} yet.</>
-              )}
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* ========================= 9. ASK =========================== */}
+      {/* ============ 6. WHERE THE NUMBERS COME FROM ================ */}
+      {/* Three sections stood here: a row of Ask prompts, a paragraph
+          about sources with two tags under it, and a photographed panel
+          asking for contributions. They are one argument — this is
+          evidence, here is how much of it there is, here is how it gets
+          better — so they are one section. */}
       <section className="page liz-sec">
-        <SectionHeader title="Have a question about life in Zimbabwe?" />
-        <p className="t-body" style={{ color: 'var(--text-2)', maxWidth: '56ch' }}>
-          Ask in your own words. Answers are built from the prices and tariffs we hold, and where we
-          do not have something it says so rather than guessing.
-        </p>
-        <div className="liz-prompts">
-          {ASK_PROMPTS.map((q) => (
-            <Link key={q} href={`/ask?q=${encodeURIComponent(q)}`} className="liz-prompt">
-              {q}
-            </Link>
-          ))}
-        </div>
-      </section>
+        <SectionHeader
+          title="Where the numbers come from"
+          subtitle="Official statistics for the foundation, collected shop prices to keep it current, and community reports for what neither reaches."
+        />
 
-      {/* ==================== 10. WHERE IT COMES FROM =============== */}
-      <section className="page liz-sec">
-        <SectionHeader title="Real Zimbabwe data, turned into something you can use" />
-        <p className="t-body" style={{ color: 'var(--text-2)', maxWidth: '58ch' }}>
-          Official statistics give us the foundation. Prices people actually meet in the shops keep
-          the picture current. Every figure on this site carries where it came from and when.
-        </p>
-        <div className="liz-foundation">
-          <span className="liz-foundation__tag">ZIMSTAT</span>
-          <span className="liz-foundation__tag">Community</span>
-        </div>
-        {/* Two counts that do not divide into each other. `items` is every
-            item ever observed; `currentObservations` is the prices from
-            the current currency era. "N prices across M items" would say
-            that M items have a current price, which is not what either
-            number measures. */}
-        <p className="t-sm liz-sec__note">
-          {coverage.currentObservations.toLocaleString()} prices collected in the current
-          currency era
-          {hasOfficial && <>, alongside {coverage.officialStatistics.toLocaleString()} official statistics</>}
-          {coverage.latest && <>, most recently on {new Date(coverage.latest).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</>}.{' '}
-          <Link href="/data">See the evidence</Link>.
-        </p>
-      </section>
-
-      {/* =================== 11. HELP KEEP IT TRUE ================== */}
-      <section className="page liz-sec" style={{ paddingBottom: 8 }}>
-        <div className="liz-panel" style={{ minHeight: 240 }}>
-          <div className="liz-panel__img">
-            <Image
-              src="/images/home/lifestyle/market.webp"
-              alt="Grains for sale at a Zimbabwean market"
-              fill
-              loading="lazy"
-              sizes="(max-width: 1240px) 100vw, 1240px"
-            />
-          </div>
-          <div className="liz-panel__scrim" aria-hidden="true" />
-          <div className="liz-panel__body">
-            <h2 className="t-h2">Seen a price recently?</h2>
-            <p className="t-body">
-              Help keep the picture of Zimbabwe current. It takes a minute and no account. Every
-              submission is checked before it changes a figure, and stays labelled as a community
-              price afterwards.
-            </p>
-            <div style={{ marginTop: 16 }}>
-              <Button href="/contribute" variant="filled" trailingIcon="arrow_forward">
-                Share a price
-              </Button>
+        <div className="liz-evidence">
+          <div className="liz-evidence__figures">
+            <div className="liz-evidence__stat">
+              <span className="liz-evidence__n num">{coverage.currentObservations.toLocaleString()}</span>
+              <span className="liz-evidence__k">prices in the current currency era</span>
             </div>
+            {hasOfficial && (
+              <div className="liz-evidence__stat">
+                <span className="liz-evidence__n num">{coverage.officialStatistics.toLocaleString()}</span>
+                <span className="liz-evidence__k">official statistics</span>
+              </div>
+            )}
+            {coverage.latest && (
+              <div className="liz-evidence__stat">
+                <span className="liz-evidence__n">
+                  {new Date(coverage.latest).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                </span>
+                <span className="liz-evidence__k">most recent collection</span>
+              </div>
+            )}
+          </div>
+
+          <p className="t-sm" style={{ color: 'var(--text-2)', maxWidth: '60ch' }}>
+            Every figure on this site carries where it came from and when. Where we hold nothing, the
+            page says so rather than estimating — a missing rent is a missing rent, not a zero.{' '}
+            <Link href="/data">See the evidence</Link> or{' '}
+            <Link href="/about">read how it is collected</Link>.
+          </p>
+
+          <div className="liz-evidence__actions">
+            <Button href="/contribute" variant="filled" trailingIcon="arrow_forward">
+              Report a price you paid
+            </Button>
+            <Button href="/ask" variant="text" icon="auto_awesome">
+              Ask a question instead
+            </Button>
           </div>
         </div>
       </section>
+
     </>
   )
 }

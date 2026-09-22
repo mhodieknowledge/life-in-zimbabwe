@@ -4117,3 +4117,106 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-ptile__add:hover { background: var(--primary-container); color: var(--on-primary-container); }
 .liz-ptile.is-in .liz-ptile__add { background: var(--primary-container); color: var(--on-primary-container); }
+
+/* ------------------------------------------------------------------ */
+/* Homepage: somewhere to begin                                        */
+/* ------------------------------------------------------------------ */
+
+.liz-starter { margin-top: 6px; }
+
+.liz-starter__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 560px) { .liz-starter__grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .liz-starter__grid { grid-template-columns: repeat(4, 1fr); } }
+
+.liz-starter__field { display: block; min-width: 0; }
+.liz-starter__label {
+  display: block;
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+.liz-starter__opt { font-weight: 500; color: var(--text-3); }
+
+/* The currency sits inside the field rather than beside it, so the
+   number and its unit cannot be read apart. */
+.liz-starter__money { position: relative; display: block; }
+.liz-starter__money > span {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.liz-starter__money .liz-input { padding-left: 42px; }
+
+.liz-starter__foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.liz-starter__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+  max-width: 46ch;
+}
+.liz-starter__note svg { flex-shrink: 0; margin-top: 2px; }
+
+/* The journeys that are not a budget. A quiet row under the form, not a
+   competing grid of cards. */
+.liz-elsewhere {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  margin-top: 22px;
+}
+@media (min-width: 760px) { .liz-elsewhere { grid-template-columns: repeat(3, 1fr); gap: 10px; } }
+
+.liz-elsewhere__link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease);
+}
+.liz-elsewhere__link:hover { background: var(--surface); }
+.liz-elsewhere__link > span { flex: 1; min-width: 0; }
+.liz-elsewhere__link strong { display: block; font-size: 14px; font-weight: 640; }
+.liz-elsewhere__link em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 1px;
+}
+.liz-elsewhere__link svg:first-child { color: var(--text-3); flex-shrink: 0; }
+.liz-elsewhere__link svg:last-child { color: var(--text-3); flex-shrink: 0; }
+
+/* Evidence, as figures rather than a paragraph of vanity metrics. */
+.liz-evidence { display: flex; flex-direction: column; gap: 18px; }
+
+.liz-evidence__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 34px;
+}
+.liz-evidence__stat { display: flex; flex-direction: column; gap: 2px; }
+.liz-evidence__n { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.liz-evidence__k { font-size: 12px; color: var(--text-3); }
+
+.liz-evidence__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

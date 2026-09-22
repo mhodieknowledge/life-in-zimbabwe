@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { LIFESTYLES, type Budget, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
+import { LIFESTYLES, TENURES, type Budget, type BudgetProfile, type Lifestyle, type Tenure } from '@/lib/calc/budget'
 import { planBudget } from '@/lib/home-data'
 import { formatRange } from '@/lib/calc/range'
 import { suburbsOf, suggestHome } from '@/lib/calc/housing'
@@ -107,7 +107,22 @@ function readProfile(sp: SP): BudgetProfile {
     /* Absent means they have not reached the step; present-and-empty
        means they cleared the list, which is a different answer. */
     foodItems: sp.foodItems !== undefined ? many(sp, 'foodItems') : undefined,
+    /* How the home is held. An unrecognised value is somebody's stale
+       link, not an answer, so it falls back to renting rather than
+       throwing. */
+    tenure: TENURES.some((t) => t.id === one(sp, 'tenure'))
+      ? (one(sp, 'tenure') as Tenure)
+      : undefined,
     housingMonthly: one(sp, 'housingMonthly') ? num(sp, 'housingMonthly', 0) : undefined,
+    /* The lines only the household knows. Zero is a real answer here —
+       somebody with no school fees saying so is different from somebody
+       who never reached the question — so an entered 0 is kept and an
+       absent parameter stays undefined. */
+    waterMonthly: one(sp, 'waterMonthly') ? num(sp, 'waterMonthly', 0) : undefined,
+    schoolMonthly: one(sp, 'schoolMonthly') ? num(sp, 'schoolMonthly', 0) : undefined,
+    healthMonthly: one(sp, 'healthMonthly') ? num(sp, 'healthMonthly', 0) : undefined,
+    extraMonthly: one(sp, 'extraMonthly') ? num(sp, 'extraMonthly', 0) : undefined,
+    extraLabel: one(sp, 'extraLabel')?.slice(0, 40) || undefined,
     internetMonthly: one(sp, 'internetMonthly') ? num(sp, 'internetMonthly', 0) : undefined,
     incomeMonthly: one(sp, 'incomeMonthly') ? num(sp, 'incomeMonthly', 0) : undefined,
     bedrooms: one(sp, 'bedrooms') ? num(sp, 'bedrooms', 2) : undefined,
