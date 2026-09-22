@@ -287,6 +287,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
 
   const budget = cityId ? await homeBudget(profile) : null
 
+  /* The month they told us about, when they are looking at a what-if.
+   *
+   * The page already knew the difference between "your situation" and
+   * "a what-if" and labelled them differently, which was most of the
+   * work. What it did not do was answer the question a what-if is: the
+   * reader changed the city and got a second standalone total, leaving
+   * them to hold the first one in their head and subtract. The
+   * comparison is the point, so the baseline is priced too — through
+   * the same cache, so it is usually free — and stated as a difference. */
+  const baseline =
+    mode === 'whatif' && knownRemembered
+      ? await homeBudget(budgetProfileFor(knownRemembered))
+      : null
+
   const cityName = cityId ? cityById.get(cityId)?.name ?? 'Zimbabwe' : 'Zimbabwe'
   const currentShape =
     HOUSEHOLDS.find((h) => h.adults === adults && h.children === children)?.value ?? `${adults}:${children}`
@@ -437,6 +451,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
             household={householdLine(adults, children)}
             place={LIFESTYLE_LINE[lifestyle]}
             mode={mode}
+            baseline={
+              baseline && cityId !== knownRemembered?.cityId
+                ? {
+                    total: baseline.total,
+                    label: cityById.get(knownRemembered!.cityId)?.name ?? 'your city',
+                  }
+                : baseline
+                  ? { total: baseline.total, label: 'the household you told us about' }
+                  : undefined
+            }
             planHref={resumeHref}
             switcher={
               <PictureSwitcher

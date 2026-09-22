@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Budget, BudgetCategory } from '@/lib/calc/budget'
-import { CONFIDENCE_LABEL, formatRange } from '@/lib/calc/range'
+import { CONFIDENCE_LABEL, formatRange, roundSensibly, type Range } from '@/lib/calc/range'
 import { Button, Icon } from '@/components/ui'
 import { ForgetSituation } from './RememberSituation'
 
@@ -79,6 +79,7 @@ export function MonthlyPicture({
   household,
   place,
   mode,
+  baseline,
   planHref,
   switcher,
 }: {
@@ -87,12 +88,37 @@ export function MonthlyPicture({
   household: string
   place: string
   mode: PictureMode
+  /**
+   * The month the reader actually told us about, when this one is a
+   * what-if against it.
+   *
+   * A what-if that shows a second standalone total makes the reader
+   * hold the first in their head and subtract — which is the one piece
+   * of arithmetic the page exists to do for them.
+   */
+  baseline?: { total: Range; label: string }
   planHref: string
   switcher?: React.ReactNode
 }) {
   const lines = SHOWN
     .map((id) => budget.categories.find((c) => c.id === id))
     .filter((c): c is BudgetCategory => c != null && !c.missing && c.range.typical > 0)
+
+  /* Rounded before it is compared, so the sentence can never disagree
+     with the two figures the reader can see above it. */
+  const difference = (() => {
+    if (!baseline) return null
+    const now = roundSensibly(budget.total.typical)
+    const was = roundSensibly(baseline.total.typical)
+    const delta = now - was
+    if (Math.abs(delta) < 1) {
+      return { dir: 'flat', text: `About the same as ${baseline.label}.` }
+    }
+    return {
+      dir: delta < 0 ? 'down' : 'up',
+      text: `${money(Math.abs(delta))} a month ${delta < 0 ? 'less' : 'more'} than ${baseline.label}.`,
+    }
+  })()
 
   const majorMissing = budget.completeness.missing.filter((m) => m.major)
   const minorMissing = budget.completeness.missing.filter((m) => !m.major)
@@ -127,6 +153,11 @@ export function MonthlyPicture({
       <div className="liz-picture__total">
         <span className="t-label">{TOTAL_LABEL[mode]}</span>
         <p className="liz-picture__figure num">{formatRange(budget.total, money, bare)}</p>
+        {difference && (
+          <p className="liz-picture__delta" data-dir={difference.dir}>
+            {difference.text}
+          </p>
+        )}
         <p className="liz-picture__grade">
           <Icon name="verified" size={15} />
           {CONFIDENCE_LABEL[budget.confidence]} — graded from how much current evidence each line rests on.
