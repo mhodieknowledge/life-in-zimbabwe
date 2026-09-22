@@ -65,6 +65,16 @@ const RULES: { aisle: AisleId; test: RegExp }[] = [
      failed against \bcandle\b and friends. The leading boundary is kept,
      so "oil" still will not match "boiler". */
 
+  /* Hardware wearing a food word, before anything else looks at it.
+   *
+   * "280X110X70MM BREAD PAN" matched the staples rule on "bread" and
+   * appeared among the loaves at US$25.60 — a cost-of-living shelf
+   * quoting bakeware as a grocery. Two narrow signals catch it without
+   * touching real food: a name carrying millimetre or centimetre
+   * dimensions, which no loaf has, and the short list of bakeware
+   * phrases that genuinely contain a food word. */
+  { aisle: 'household', test: /\d\s*[x×]\s*\d+\s*(mm|cm)\b|\b(bread|baking|cake|roasting|loaf|muffin|pizza)\s+(pan|tin|tray|sheet|board|bin|knife|rack|cutter)\b/i },
+
   // Spreads before dairy: "Peanut butter" is not a dairy product, and
   // the dairy rule's "butter" would otherwise claim it.
   { aisle: 'cooking', test: /\b(peanut butter|cooking oil|salad cream|mayonnaise|vinegar|usavi|soup mix)/i },
