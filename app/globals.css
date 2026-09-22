@@ -3998,3 +3998,13 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-gap:first-child { border-top: 0; }
 .liz-gap:hover p:first-child { color: var(--primary); }
+
+/* What a shelf price rests on. Quiet by default, and marked when the
+   figure comes from one shop or from a reading old enough to doubt. */
+.liz-ptile__basis {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.liz-ptile__basis.is-weak { color: var(--caution); font-weight: 600; }

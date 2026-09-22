@@ -312,13 +312,22 @@ export async function searchGroceryItems(query: string, limit = 12): Promise<Gro
 
   const ids = ['food', 'food-produce', 'food-staples', 'food-protein', 'food-dairy', 'household-goods', 'personal-care']
 
+  /* Every word, in any order.
+   *
+   * A single LIKE on the whole phrase means "dried beans" finds nothing
+   * while "Beans, dried" sits in the catalogue — the shelf labels things
+   * noun-first and people type them adjective-first. Requiring each word
+   * separately costs nothing and matches how the query is meant. */
+  const words = q.split(/\s+/).filter((w) => w.length >= 2).slice(0, 4)
+  if (!words.length) return []
+
   const matches = await db
     .select({ id: schema.items.id, name: schema.items.canonicalName, unit: schema.items.canonicalUnit })
     .from(schema.items)
     .where(
       and(
         inArray(schema.items.categoryId, ids),
-        sql`lower(${schema.items.canonicalName}) LIKE ${'%' + q + '%'}`,
+        ...words.map((w) => sql`lower(${schema.items.canonicalName}) LIKE ${'%' + w + '%'}`),
       ),
     )
     .limit(limit)
@@ -859,8 +868,16 @@ export type PooledProduct = {
   low: number
   high: number
   currency: string
-  /** How many shops priced it. Never shown; it decides the range only. */
+  /**
+   * How many shops priced it.
+   *
+   * It decided the range and was never shown, which left a figure from
+   * one shop and a figure from nine looking identical. A median of one
+   * is not a median.
+   */
   sources: number
+  /** The most recent of those readings. */
+  observedAt: string | null
 }
 
 export type PooledPage = {
@@ -937,6 +954,10 @@ export async function pooledProducts(opts: {
         high: values[values.length - 1],
         currency: 'USD',
         sources: values.length,
+        observedAt: list.reduce<string | null>(
+          (a, r) => (r.observedAt && (!a || r.observedAt > a) ? r.observedAt : a),
+          null,
+        ),
       })
     }
 

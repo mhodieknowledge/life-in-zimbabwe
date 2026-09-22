@@ -30,12 +30,26 @@ const RENAME: Record<string, string> = {
  * The deltas themselves have no planner equivalent — the planner prices a
  * household, it does not apply a change to one — so they are dropped
  * rather than silently reinterpreted as answers.
+ *
+ * Dropped, but not in silence. Somebody following a two-year-old link
+ * that said "fuel up twenty per cent" would otherwise land on a perfectly
+ * ordinary plan with no fuel change in it and no way to know that the
+ * thing they clicked for had been quietly discarded — a number that is
+ * wrong for their question and looks right. So each one carries a name,
+ * and the planner says what it could not bring across.
  */
-const DELTAS = new Set([
-  'rentChange', 'fuelPriceChangePct', 'electricityKwhChange', 'incomeChangePct',
-  'adultsChange', 'childrenChange', 'vehicleKmChange', 'dropVehicle', 'rateBasis',
-  'preset',
-])
+const DELTAS: Record<string, string> = {
+  rentChange: 'a change to the rent',
+  fuelPriceChangePct: 'a change to the fuel price',
+  electricityKwhChange: 'a change to how much power you use',
+  incomeChangePct: 'a change to the income',
+  adultsChange: 'a change to how many adults',
+  childrenChange: 'a change to how many children',
+  vehicleKmChange: 'a change to how far you drive',
+  dropVehicle: 'giving up the car',
+  rateBasis: 'a different exchange rate basis',
+  preset: 'a saved scenario preset',
+}
 
 const LIFESTYLE: Record<string, string> = {
   lean: 'essential',
@@ -47,17 +61,22 @@ export default async function SimulateRedirect({ searchParams }: { searchParams:
   const sp = await searchParams
   const q = new URLSearchParams()
 
+  const dropped: string[] = []
+
   for (const [key, raw] of Object.entries(sp)) {
-    if (raw == null || key === 'step' || DELTAS.has(key) || key === 'lifestyle') continue
+    if (raw == null || key === 'step' || key === 'lifestyle') continue
     const value = Array.isArray(raw) ? raw.join(',') : raw
     if (!value) continue
+    if (DELTAS[key]) { dropped.push(DELTAS[key]); continue }
     q.set(RENAME[key] ?? key, value)
   }
 
   const lifestyle = one(sp, 'lifestyle')
   if (lifestyle && LIFESTYLE[lifestyle]) q.set('lifestyle', LIFESTYLE[lifestyle])
 
-  if (![...q.keys()].length) permanentRedirect('/plan')
+  if (![...q.keys()].length && !dropped.length) permanentRedirect('/plan')
+
+  if (dropped.length) q.set('dropped', [...new Set(dropped)].join('|'))
 
   q.set('step', 'result')
   redirect(`/plan?${q.toString()}`)

@@ -225,7 +225,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     /* `q` is what the reader typed into the basket search a moment ago,
        not an answer to a question. Carrying it forward would drag a
        stale search term through every later step's URL. */
-    if (k === 'step' || k === 'q' || v == null) continue
+    /* `dropped` is a one-time message from the /simulate redirect, not
+       an answer. Carrying it would re-show the notice at every step. */
+    if (k === 'step' || k === 'q' || k === 'dropped' || v == null) continue
     carried[k] = Array.isArray(v) ? v.join(',') : v
   }
   if (!profile.suburbId) delete carried.suburbId
@@ -243,6 +245,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   if (rawStep === 'result') {
     const budget = await planBudget(profile)
     const answered = answeredSteps(sp)
+    /* The /simulate redirect names what it could not translate, so the
+       reader is told rather than handed a plan that quietly ignores the
+       thing they clicked for. */
+    const dropped = (one(sp, 'dropped') ?? '').split('|').filter(Boolean)
     const assumed = STEPS.filter((st) => !answered.has(st) && !(st === 'travelDetail' && !travelDetailApplies(profile.transportMode)))
     const levers = await computeLevers(profile, budget)
     const driving = biggestVariable(budget)
@@ -271,6 +277,30 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             unaffected and nothing is remembered, which is the right
             thing to lose. */}
         <RememberSituation value={encodeSituation(situationFrom(profile))} />
+
+        {dropped.length > 0 && (
+          <Card
+            variant="outlined"
+            padding={16}
+            style={{ marginTop: 18, borderColor: 'var(--caution)', background: 'var(--caution-bg)' }}
+          >
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <Icon name="swap_horiz" size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <p className="t-sm" style={{ fontWeight: 650 }}>
+                  This came from the old scenario page, and some of it could not come with it
+                </p>
+                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
+                  Your link asked for {dropped.join(', ')}. This plan prices a household as it is
+                  rather than applying a change to one, so {dropped.length === 1 ? 'that is' : 'those are'}{' '}
+                  not in the figure below. The changes under “Want to bring this down?” are priced
+                  against your own answers, and <a href="/ask" className="liz-link">Ask</a> will still
+                  work out an arbitrary what-if.
+                </p>
+              </div>
+            </div>
+          </Card>
+        )}
 
         <div style={{ marginTop: 22 }}>
           <BudgetResult

@@ -16,6 +16,7 @@ export function ProductTile({
   unit,
   price,
   range,
+  basis,
 }: {
   name: string
   unit?: string | null
@@ -23,6 +24,17 @@ export function ProductTile({
   price: string | null
   /** The spread, where the shops disagree about what this costs. */
   range?: string | null
+  /**
+   * What the figure rests on, in four words or fewer.
+   *
+   * A median of nine shop readings taken this week and a single reading
+   * from one shop last year rendered identically, and the reader had no
+   * way to tell which they were looking at. The page can no longer
+   * describe "the middle of what the shops charge" in general terms and
+   * leave it there, because for a good many products there is only one
+   * shop.
+   */
+  basis?: { label: string; weak: boolean } | null
 }) {
   return (
     <div className="liz-ptile">
@@ -36,6 +48,9 @@ export function ProductTile({
           <span className="liz-ptile__usd num">{price ?? '—'}</span>
           {range && <span className="liz-ptile__zwg num">{range}</span>}
         </div>
+        {basis && (
+          <span className={`liz-ptile__basis${basis.weak ? ' is-weak' : ''}`}>{basis.label}</span>
+        )}
       </div>
     </div>
   )
