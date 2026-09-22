@@ -68,6 +68,8 @@ export type EssentialsCost = {
   sources: SourceRef[]
   lines: { label: string; monthly: number }[]
   warnings: string[]
+  /** The ones we could not price, named. */
+  missing: string[]
 }
 
 /**
@@ -140,5 +142,6 @@ export async function essentialsCost(
     sources: [...sources.values()],
     lines,
     warnings: missing.length ? [`No current price for ${missing.join(', ')}.`] : [],
+    missing,
   }
 }

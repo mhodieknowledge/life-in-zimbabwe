@@ -3983,3 +3983,18 @@ table { border-collapse: collapse; width: 100%; }
   white-space: nowrap;
 }
 .liz-assumed__fix:hover { text-decoration: underline; }
+
+/* A gap is a thing to go and do, so the whole row is the target and it
+   carries the form's prefill with it. */
+.liz-gap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  color: inherit;
+  text-decoration: none;
+  border-top: 1px solid var(--border);
+}
+.liz-gap:first-child { border-top: 0; }
+.liz-gap:hover p:first-child { color: var(--primary); }

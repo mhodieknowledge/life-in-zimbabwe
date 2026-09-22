@@ -5,6 +5,7 @@ import { refCategories } from '@/lib/db/reference'
 import { locations } from '@/lib/db/queries'
 import { contributionSchema, submitContribution, clientFingerprint, contributionStats } from '@/lib/contributions'
 import { rateLimit } from '@/lib/ratelimit'
+import { coverageGaps, localCoverage } from '@/lib/calc/gaps'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure } from '@/components/ui'
 import { StatusChip } from '@/components/data'
 import { Field, FieldGrid, TextInput, Textarea, Select, SegmentedField } from '@/components/form'
@@ -43,13 +44,18 @@ async function submit(formData: FormData) {
   redirect('/contribute?done=' + encodeURIComponent(result.message) + '&status=' + result.status)
 }
 
-/** The gaps, ranked. Priority is a fact about our coverage, not a slogan. */
-const WANTED = [
-  { name: 'Rent', hint: 'Any town, any size. Our single biggest gap.', critical: true },
-  { name: 'Supermarket staples', hint: 'Mealie meal, bread, oil, sugar, rice.', critical: true },
-  { name: 'Kombi & bus fares', hint: 'Not held at all.', critical: false },
-  { name: 'Anything outside Harare', hint: 'Almost every current price is from one city.', critical: false },
-]
+/* The list that used to live here was four hand-written wants: rent,
+   supermarket staples, kombi fares, anything outside Harare. All four
+   were true when they were written, and a list like that has one
+   guaranteed future — it stops being true and nobody notices, because
+   nothing in the system depends on it. Somebody who sends in the price
+   we have been asking for is thanked by a page still asking for it.
+
+   The asks now come from `lib/calc/gaps.ts`, which reads them off
+   coverage: the baskets say which staples a budget tried to price and
+   could not, the observation counts say which cities we can say nothing
+   local about, and the budget engine says which categories it had to
+   leave out. Close one and the ask disappears on its own. */
 
 const PIPELINE = [
   ['Validated', 'Plausible value, sane unit price, a currency that existed on the date.'],
@@ -74,6 +80,13 @@ export default async function ContributePage({
   const cats = [...(await refCategories())].sort((a, b) => a.sortOrder - b.sortOrder)
   const stats = await contributionStats()
   const today = new Date().toISOString().slice(0, 10)
+  const [gaps, coverage] = await Promise.all([coverageGaps(), localCoverage()])
+
+  /* Following an ask should land on a form that already says what was
+     asked for. Anything else makes the reader type out the thing they
+     just tapped. */
+  const prefillItem = one('item') ?? ''
+  const prefillCity = cities.some((c) => c.id === one('city')) ? one('city')! : 'harare-city'
 
   return (
     <div className="page" style={{ paddingBottom: 48 }}>
@@ -122,7 +135,7 @@ export default async function ContributePage({
                 hint="Write it the way it is on the shelf — “Mealie meal 10kg”, “Bread Lobels”, “Rent, 2-bed flat”. We work out the rest."
                 span
               >
-                <TextInput name="itemName" required placeholder="Mealie meal 10kg" />
+                <TextInput name="itemName" required placeholder="Mealie meal 10kg" defaultValue={prefillItem} />
               </Field>
               <Field label="What did you pay?">
                 <TextInput type="number" name="value" required min={0.01} step="any" placeholder="0.00" inputMode="decimal" />
@@ -172,7 +185,7 @@ export default async function ContributePage({
             <p className="t-label" style={{ margin: '28px 0 16px' }}>Where and when</p>
             <FieldGrid>
               <Field label="Town or city">
-                <Select name="locationId" defaultValue="harare-city" options={cities.map((c) => ({ value: c.id, label: c.name }))} />
+                <Select name="locationId" defaultValue={prefillCity} options={cities.map((c) => ({ value: c.id, label: c.name }))} />
               </Field>
               <Field label="Date you saw it">
                 <TextInput type="date" name="observedAt" required defaultValue={today} max={today} />
@@ -203,20 +216,35 @@ export default async function ContributePage({
         </Card>
 
         <div>
-          <SectionHeader title="Most useful right now" />
+          <SectionHeader
+            title="Most useful right now"
+            subtitle={
+              coverage.withPrices < coverage.total
+                ? `Read off what we are missing today. ${coverage.withPrices} of ${coverage.total} cities has a price of its own.`
+                : 'Read off what we are missing today.'
+            }
+          />
           <Card variant="outlined" padding={18}>
-            {WANTED.map((w) => (
-              <div
-                key={w.name}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 0' }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <p className="t-body" style={{ fontWeight: 600 }}>{w.name}</p>
-                  <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>{w.hint}</p>
-                </div>
-                <StatusChip status={w.critical ? 'none' : 'thin'} />
-              </div>
-            ))}
+            {gaps.length === 0 ? (
+              <p className="t-sm" style={{ color: 'var(--text-2)' }}>
+                Nothing is currently blocking a budget. Anything you send still sharpens what is
+                here — a second price on a figure we hold on one is worth more than it sounds.
+              </p>
+            ) : (
+              gaps.map((g) => (
+                <a
+                  key={g.id}
+                  href={g.href ?? '/contribute'}
+                  className="liz-gap"
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <p className="t-body" style={{ fontWeight: 600 }}>{g.label}</p>
+                    <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>{g.why}</p>
+                  </div>
+                  <StatusChip status={g.severity === 'blocking' ? 'none' : 'thin'} />
+                </a>
+              ))
+            )}
           </Card>
 
           <div style={{ marginTop: 28 }}>

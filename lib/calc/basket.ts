@@ -23,6 +23,14 @@ export type BasketCost = {
   asOf: string | null
   sources: SourceRef[]
   warnings: string[]
+  /**
+   * The staples we could not price, named.
+   *
+   * The warning string already counted them and named three. A caller
+   * that wants to ask somebody to go and check them needs the list, not
+   * a sentence about the list.
+   */
+  missing: string[]
 }
 
 /**
@@ -106,5 +114,6 @@ export async function foodBasketCost(
     warnings: missing.length
       ? [`No current price for ${missing.length} staples, including ${missing.slice(0, 3).join(', ')}.`]
       : [],
+    missing,
   }
 }
