@@ -114,6 +114,18 @@ export type BudgetProfile = {
    * and the appliance list alone cannot tell them apart.
    */
   applianceHours?: Partial<Record<ApplianceId, number>>
+  /**
+   * A monthly transport figure the reader supplied.
+   *
+   * The engine could model a commute — mode, distance band, frequency —
+   * and could not accept "I spend about sixty dollars a month getting
+   * around", which is the one thing many people actually know. It is
+   * also what the fuel calculator produces, so without this field that
+   * calculator could compute a figure and then had nowhere to put it.
+   * Supplied, it replaces the modelled commute rather than adding to
+   * it: the reader's own total already contains their fares and fuel.
+   */
+  transportMonthly?: number
   transportMode?: TransportMode
   tripDistance?: TripDistance
   tripFrequency?: TripFrequency
@@ -499,6 +511,12 @@ async function electricityCategory(p: BudgetProfile): Promise<BudgetCategory> {
 }
 
 async function transportCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  /* Their figure beats our model. Somebody who knows what they spend
+     getting around knows it better than a distance band does. */
+  if (p.transportMonthly != null && p.transportMonthly > 0) {
+    return userLine('transport', p.transportMonthly, 'Transport is the figure you entered.')
+  }
+
   const mode = p.transportMode ?? PRESETS[p.lifestyle].transport
   const r = await computeTransport(
     {

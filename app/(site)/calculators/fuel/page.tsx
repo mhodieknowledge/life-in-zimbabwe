@@ -180,7 +180,20 @@ export default async function FuelCalc({
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 32 }}>
         <Button href="/cost-of-living/transport" variant="tonal" icon="local_gas_station">Fuel prices</Button>
-        <Button href="/plan?transportMode=car&step=city" variant="text" trailingIcon="arrow_forward">Add it to a household</Button>
+        {/* The figure itself, not just the fact that a car is involved.
+            The planner models a commute from a distance band and had no
+            field for "this is what I spend"; now it has one, so this
+            result lands in a budget as the transport line rather than
+            being recomputed from a band that does not match. */}
+        {priced && result.value > 0 && (
+          <Button
+            href={`/plan?transportMonthly=${result.value.toFixed(2)}&transportMode=car&vehicleType=${type}&step=result`}
+            variant="filled"
+            trailingIcon="arrow_forward"
+          >
+            Use this as my transport budget
+          </Button>
+        )}
       </div>
     </div>
   )

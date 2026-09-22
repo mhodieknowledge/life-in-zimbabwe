@@ -62,6 +62,24 @@ function num(sp: SP, k: string, fallback: number): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+/**
+ * Per-appliance hours, as the electricity calculator writes them.
+ *
+ * Without this the planner read the appliance list and dropped the
+ * hours, so a reader who worked out their bill properly — geyser on
+ * for one hour, not six — and then pressed "put this in a budget" got a
+ * different number than the one they had just been shown.
+ */
+function applianceHoursFrom(sp: SP): Partial<Record<ApplianceId, number>> | undefined {
+  const out: Partial<Record<ApplianceId, number>> = {}
+  for (const [key, raw] of Object.entries(sp)) {
+    if (!key.startsWith('h_')) continue
+    const n = Number(Array.isArray(raw) ? raw[0] : raw)
+    if (Number.isFinite(n) && n >= 0 && n <= 24) out[key.slice(2) as ApplianceId] = n
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 /** The whole plan lives in the URL, so it can be shared or bookmarked. */
 function readProfile(sp: SP): BudgetProfile {
   const lifestyle = (one(sp, 'lifestyle') ?? 'balanced') as Lifestyle
@@ -94,6 +112,12 @@ function readProfile(sp: SP): BudgetProfile {
        from never having been asked. Only the latter falls back to a
        preset, so the key has to be absent, not empty. */
     appliances: sp.appliances !== undefined ? appliances : undefined,
+    /* Hours come across as `h_<id>`, which is the naming the electricity
+       calculator already uses — so its result can be handed to a budget
+       without a translation layer, and the two produce the same
+       figure. */
+    applianceHours: applianceHoursFrom(sp),
+    transportMonthly: one(sp, 'transportMonthly') ? num(sp, 'transportMonthly', 0) : undefined,
     transportMode: (one(sp, 'transportMode') as TransportMode) || undefined,
     tripDistance: (one(sp, 'tripDistance') as TripDistance) || undefined,
     tripFrequency: (one(sp, 'tripFrequency') as TripFrequency) || undefined,

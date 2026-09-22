@@ -127,6 +127,15 @@ export default async function ElectricityCalc({
 
   /* ------------------------- Results ------------------------- */
   if (advice) {
+    /* The same home, in the planner's vocabulary. */
+    const handoff = new URLSearchParams()
+    handoff.set('appliances', picked.map((c) => c.appliance.id).join(','))
+    for (const c of picked) handoff.set(`h_${c.appliance.id}`, String(c.hours))
+    handoff.set('adults', String(Math.max(1, people - 1)))
+    handoff.set('children', '0')
+    handoff.set('step', 'result')
+    const budgetHref = `/plan?${handoff.toString()}`
+
     const detailHref = `/calculators/electricity?${carry.toString()}&go=1&detail=1`
     const editHref = `/calculators/electricity?${carry.toString()}`
     const biggest = advice.lines[0]
@@ -253,7 +262,15 @@ export default async function ElectricityCalc({
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 32 }}>
-          <Button href="/plan?step=power" variant="filled" trailingIcon="arrow_forward">
+          {/* The whole working comes with it, translated.
+              This page names a ticked appliance `on_fridge=1`; the
+              planner reads a single `appliances=fridge,lights` list. A
+              first attempt handed over this page's own parameters and
+              the planner quietly ignored every one of them — the
+              calculator said US$34.50 and the budget said US$15–25 for
+              the same home, which is the two-engines-disagreeing
+              failure in miniature. Hours already share a name. */}
+          <Button href={budgetHref} variant="filled" trailingIcon="arrow_forward">
             Put this in a full monthly budget
           </Button>
           <Button href="/cost-of-living/electricity" variant="text" icon="bolt">See the full tariff</Button>
