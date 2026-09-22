@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { productImage } from '@/lib/taxonomy/product-images'
 
@@ -17,6 +18,8 @@ export function ProductTile({
   price,
   range,
   basis,
+  inBasket = false,
+  toggleHref,
 }: {
   name: string
   unit?: string | null
@@ -35,9 +38,19 @@ export function ProductTile({
    * shop.
    */
   basis?: { label: string; weak: boolean } | null
+  /** Whether this product is already in the reader's basket. */
+  inBasket?: boolean
+  /**
+   * This page with the product added or removed.
+   *
+   * A link rather than a control, so the shelf keeps working with
+   * JavaScript off and a basket stays shareable — it is query state,
+   * and the browser already knows how to change query state.
+   */
+  toggleHref?: string
 }) {
   return (
-    <div className="liz-ptile">
+    <div className={`liz-ptile${inBasket ? ' is-in' : ''}`}>
       <div className="liz-ptile__media">
         <Image src={productImage(name)} alt="" fill sizes="(max-width: 420px) 45vw, 170px" loading="lazy" />
       </div>
@@ -50,6 +63,12 @@ export function ProductTile({
         </div>
         {basis && (
           <span className={`liz-ptile__basis${basis.weak ? ' is-weak' : ''}`}>{basis.label}</span>
+        )}
+        {toggleHref && (
+          <Link href={toggleHref} className="liz-ptile__add" scroll={false}>
+            <Icon name={inBasket ? 'check' : 'add'} size={14} />
+            {inBasket ? 'In your basket' : 'Add'}
+          </Link>
         )}
       </div>
     </div>

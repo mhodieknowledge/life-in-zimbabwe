@@ -159,7 +159,7 @@ describe('the basket the planner was actually given', () => {
     expect(food.range.typical).toBeGreaterThan(0)
   })
 
-  it('names a chosen id it cannot resolve rather than shrinking the basket', async () => {
+  it('reports an id that does not exist rather than shrinking the basket', async () => {
     const { searchGroceryItems } = await import('../lib/db/queries')
     const { computeBudget } = await import('../lib/calc/budget')
     const hit = (await searchGroceryItems('matemba', 3))[0]
@@ -171,7 +171,31 @@ describe('the basket the planner was actually given', () => {
     })
     const food = b.categories.find((c) => c.id === 'food')!
     expect(food.missing).toBe(false)
-    expect(food.warnings.join(' ')).toMatch(/could not be found/i)
+    expect(food.warnings.join(' ')).toMatch(/no longer exists/i)
+  })
+
+  it('tells a product it cannot price apart from one it has never heard of', async () => {
+    /* Both used to read "could not be found in the catalogue", which
+       told a reader that kapenta is unknown to us when we know it
+       perfectly well and simply hold no current price. Only one of the
+       two is a gap they can close by sending us a price, so only one of
+       them should sound like an invitation. */
+    const { computeBudget } = await import('../lib/calc/budget')
+    const { itemNames } = await import('../lib/db/queries')
+
+    const known = await itemNames(['kapenta'])
+    if (!known.has('kapenta')) return
+
+    const b = await computeBudget({
+      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential',
+      foodItems: ['kapenta', 'zzz-not-a-real-item'],
+    })
+    const warnings = b.categories.find((c) => c.id === 'food')!.warnings.join(' ')
+
+    expect(warnings).toMatch(/no current price for kapenta/i)
+    expect(warnings).toMatch(/no longer exists/i)
+    /* And the item we know is named, not counted. */
+    expect(warnings).not.toMatch(/1 chosen item.{0,20}no current price/i)
   })
 })
 

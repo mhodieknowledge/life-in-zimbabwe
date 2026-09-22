@@ -28,7 +28,7 @@ import { estimateHousing, suggestHome, type PropertyType } from './housing'
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
 import { pickedBasketCost } from './basket-pick'
-import { groceryItemsByIds } from '../db/queries'
+import { groceryItemsByIds, itemNames } from '../db/queries'
 import {
   type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
   roundRange, roundSensibly, weakest, ZERO_RANGE,
@@ -344,14 +344,36 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
     const resolved = await groceryItemsByIds(p.foodItems)
     const chosen = resolved.map((i) => ({ itemId: i.id, name: i.name, unit: i.unit }))
 
-    /* Ids that resolved to nothing at all — a stale link, a merged item,
-       a catalogue entry that has since been pruned. Named rather than
-       dropped, because a basket that quietly shrinks is a basket the
-       reader cannot check. */
-    const unresolved = p.foodItems.filter((id) => !resolved.some((i) => i.id === id))
+    /* Ids `groceryItemsByIds` did not return.
+     *
+     * That query joins current prices, so it answers "which of these can
+     * we price" rather than "which of these exist" — and calling the
+     * difference "not in the catalogue" told a reader that kapenta is
+     * unknown to us when in fact we know it perfectly well and simply
+     * hold no current price for it. Those are different messages, and
+     * only one of them is something the reader can fix by sending us a
+     * price. So the names are looked up separately. */
+    const unresolvedIds = p.foodItems.filter((id) => !resolved.some((i) => i.id === id))
+    const known = await itemNames(unresolvedIds)
+    const unpricedKnown = unresolvedIds.filter((id) => known.has(id)).map((id) => known.get(id)!)
+    const unknown = unresolvedIds.filter((id) => !known.has(id))
 
     const picked = await pickedBasketCost(chosen, p.adults, p.children, currency)
-    if (!picked) return empty('food', 'None of the chosen items have a current price.')
+
+    /* Every chosen item unpriceable is still a basket, and the reader
+       still needs to know which items and why. Collapsing it to "none of
+       the chosen items have a current price" throws away the only part
+       they can act on — a list of names to go and check. */
+    if (!picked) {
+      const names = [...unpricedKnown, ...chosen.map((c) => c.name)]
+      const why = names.length
+        ? `No current price for ${[...new Set(names)].slice(0, 5).join(', ')}.`
+        : 'None of the chosen items have a current price.'
+      return empty(
+        'food',
+        unknown.length ? `${why} ${unknown.length} chosen item${unknown.length === 1 ? '' : 's'} no longer exists in the catalogue.` : why,
+      )
+    }
 
     const confidence = gradeConfidence({
       observations: picked.observations,
@@ -365,8 +387,11 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
       ...(picked.unpriced.length
         ? [`No current price for ${picked.unpriced.length} chosen item${picked.unpriced.length === 1 ? '' : 's'}: ${picked.unpriced.slice(0, 3).join(', ')}.`]
         : []),
-      ...(unresolved.length
-        ? [`${unresolved.length} chosen item${unresolved.length === 1 ? '' : 's'} could not be found in the catalogue and ${unresolved.length === 1 ? 'is' : 'are'} not in this figure.`]
+      ...(unpricedKnown.length
+        ? [`No current price for ${unpricedKnown.join(', ')}, so ${unpricedKnown.length === 1 ? 'it is' : 'they are'} not in this figure.`]
+        : []),
+      ...(unknown.length
+        ? [`${unknown.length} chosen item${unknown.length === 1 ? '' : 's'} no longer exist${unknown.length === 1 ? 's' : ''} in the catalogue.`]
         : []),
     ]
 

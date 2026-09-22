@@ -1,11 +1,14 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { pooledProducts, aisleCounts, searchGroceryItems } from '@/lib/db/queries'
+import { pooledProducts, aisleCounts, searchGroceryItems, groceryItemsByIds, itemNames } from '@/lib/db/queries'
+import { readBasket, toggled, basketParams, basketToPlanHref, type BasketState } from '@/lib/basket'
+import { pickedBasketCost } from '@/lib/calc/basket-pick'
 import { AISLES } from '@/lib/taxonomy/aisles'
 import { fmtMoney, unitName, relativeAge } from '@/lib/format'
 import { ageDays } from '@/lib/quality'
-import { PageHeader, SectionHeader, Card, Icon, Button, EmptyState } from '@/components/ui'
+import { PageHeader, SectionHeader, Card, Icon, Button, EmptyState, Chip } from '@/components/ui'
 import { ProductTile } from '@/components/shop/ProductTile'
+import { BasketPanel } from '@/components/shop/BasketPanel'
 
 /* Searched, filtered and paged from the query string, so there is no
    one render to cache. */
@@ -66,6 +69,53 @@ export default async function ProductsPage({
 
   const shown = AISLES.filter((a) => (counts[a.id] ?? 0) > 0)
   const oneShop = result.products.filter((p) => p.sources <= 1).length
+
+  /* ---------------------------------------------------------------- */
+  /* The basket                                                        */
+  /* ---------------------------------------------------------------- */
+
+  /* The shelf used to be somewhere to look. A reader who found the price
+     of cooking oil could do nothing with it — no quantity, no running
+     total, no route into a budget — so the journey the platform is for
+     stopped at the first step. The basket lives in the URL, which is
+     where every other answer here lives, so it survives navigation,
+     shares, and having JavaScript switched off. */
+  const basket = readBasket(sp)
+  const people = Math.max(1, Math.min(12, Number(one('adults') ?? 2) || 2))
+  const kids = Math.max(0, Math.min(12, Number(one('children') ?? 0) || 0))
+
+  const basketItems = basket?.items.length ? await groceryItemsByIds(basket.items) : []
+  const priced = basket?.items.length
+    ? await pickedBasketCost(
+        basketItems.map((i) => ({ itemId: i.id, name: i.name, unit: i.unit })),
+        people,
+        kids,
+        'USD',
+        basket.quantities,
+      )
+    : null
+
+  /* Ids the priced lookup did not return.
+   *
+   * That query joins current prices, so most of these are products we
+   * know and cannot currently price — a gap the reader can close — and
+   * a few are ids that no longer exist at all. Naming them properly
+   * matters: "we have never heard of this" and "we know it, send us a
+   * price" are different sentences and only one is actionable. */
+  const unresolvedIds = (basket?.items ?? []).filter((id) => !basketItems.some((i) => i.id === id))
+  const unresolvedNames = unresolvedIds.length ? await itemNames(unresolvedIds) : new Map<string, string>()
+  const unresolved = unresolvedIds.map((id) => unresolvedNames.get(id) ?? 'an item we no longer hold')
+
+  /** This page, with one item added or removed. */
+  const toggleHref = (itemId: string) => {
+    const next = basketParams(toggled(basket, itemId))
+    if (aisle !== 'all') next.set('aisle', aisle)
+    if (query) next.set('q', query)
+    if (page > 1) next.set('p', String(page))
+    if (one('adults')) next.set('adults', String(people))
+    if (one('children')) next.set('children', String(kids))
+    return `/products?${next.toString()}`
+  }
 
   return (
     <div className="page" style={{ paddingBottom: 44 }}>
@@ -130,6 +180,27 @@ export default async function ProductsPage({
         </Card>
       )}
 
+      {basket && basket.items.length > 0 && (
+        <BasketPanel
+          lines={priced?.lines ?? []}
+          unpriced={[...(priced?.unpriced ?? []), ...unresolved]}
+          total={priced?.typical ?? 0}
+          adults={people}
+          children={kids}
+          planHref={basketToPlanHref(basket, {
+            household: `${people}:${kids}`,
+          })}
+          clearHref={(() => {
+            const q = new URLSearchParams()
+            if (aisle !== 'all') q.set('aisle', aisle)
+            if (query) q.set('q', query)
+            const t = q.toString()
+            return t ? `/products?${t}` : '/products'
+          })()}
+          removeHref={toggleHref}
+        />
+      )}
+
       {result.products.length === 0 ? (
         <NoResults query={query} />
       ) : (
@@ -146,6 +217,8 @@ export default async function ProductsPage({
                      claim a precision the market does not have. */
                   range={p.low !== p.high ? `${fmtMoney(p.low, 'USD')} – ${fmtMoney(p.high, 'USD')}` : null}
                   basis={basisOf(p.sources, p.observedAt)}
+                  inBasket={basket?.items.includes(p.id) ?? false}
+                  toggleHref={toggleHref(p.id)}
                 />
               ))}
             </div>

@@ -4029,3 +4029,91 @@ table { border-collapse: collapse; width: 100%; }
 .liz-picture__delta[data-dir='down'] { color: var(--positive); }
 .liz-picture__delta[data-dir='up'] { color: var(--critical); }
 .liz-picture__delta[data-dir='flat'] { color: var(--text-3); font-weight: 560; }
+
+/* ------------------------------------------------------------------ */
+/* The shopping basket                                                 */
+/* ------------------------------------------------------------------ */
+
+.liz-basket { margin-top: 18px; }
+
+.liz-basket__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.liz-basket__clear {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--text-3);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.liz-basket__clear:hover { color: var(--critical); text-decoration: underline; }
+
+.liz-basket__list { list-style: none; margin: 14px 0 0; padding: 0; }
+
+.liz-basket__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.liz-basket__name { display: block; font-size: 14px; font-weight: 620; }
+.liz-basket__qty { display: block; font-size: 11.5px; color: var(--text-3); margin-top: 1px; }
+.liz-basket__cost { font-size: 14px; font-weight: 640; }
+
+.liz-basket__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--text-3);
+  text-decoration: none;
+}
+.liz-basket__x:hover { background: var(--surface-2); color: var(--critical); }
+
+/* An item we cannot price is named here, never dropped from the list. */
+.liz-basket__gap {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--caution);
+  font-weight: 560;
+  margin-top: 12px;
+}
+
+.liz-basket__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.liz-basket__total { font-size: 24px; font-weight: 700; margin-top: 2px; }
+
+/* The tick on a product tile. A link, so the shelf works without
+   JavaScript and a basket stays shareable. */
+.liz-ptile__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 640;
+  text-decoration: none;
+  width: fit-content;
+}
+.liz-ptile__add:hover { background: var(--primary-container); color: var(--on-primary-container); }
+.liz-ptile.is-in .liz-ptile__add { background: var(--primary-container); color: var(--on-primary-container); }

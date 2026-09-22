@@ -54,6 +54,8 @@ export type PickedLine = {
   unit: 'kg' | 'l' | 'count'
   unitPrice: number
   monthly: number
+  /** True when the quantity is the shopper's own rather than derived. */
+  mine: boolean
 }
 
 export type PickedBasket = {
@@ -82,6 +84,15 @@ export async function pickedBasketCost(
   adults: number,
   children: number,
   currency = 'USD',
+  /**
+   * Quantities the shopper set themselves, by item id.
+   *
+   * The derived figure is a decent guess at what a household gets
+   * through and a poor one for anybody who buys differently — nobody
+   * eats the average amount of anything. Where the reader has said,
+   * their number wins and the line says it was theirs.
+   */
+  quantities: Record<string, number> = {},
 ): Promise<PickedBasket | null> {
   if (!items.length) return null
 
@@ -113,7 +124,10 @@ export async function pickedBasketCost(
 
     const per = PER_PERSON[aisle][unit] ?? 1
     const scaleBy = HOUSEHOLD_SHARE[aisle] != null ? people : eaters
-    const quantity = Number((per * scaleBy + (HOUSEHOLD_SHARE[aisle] ?? 0)).toFixed(2))
+    const derived = Number((per * scaleBy + (HOUSEHOLD_SHARE[aisle] ?? 0)).toFixed(2))
+    const chosen = quantities[item.itemId]
+    const mine = Number.isFinite(chosen) && chosen > 0
+    const quantity = mine ? Number(chosen.toFixed(2)) : derived
     const monthly = quantity * hit.median
 
     typical += monthly
@@ -129,6 +143,7 @@ export async function pickedBasketCost(
       unit,
       unitPrice: hit.median,
       monthly: Number(monthly.toFixed(2)),
+      mine,
     })
   }
 
