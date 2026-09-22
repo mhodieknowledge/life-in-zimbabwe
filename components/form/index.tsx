@@ -95,6 +95,7 @@ export function TextInput({
   suffix,
   inputMode,
   required,
+  maxLength,
 }: {
   name: string
   defaultValue?: string | number
@@ -108,6 +109,9 @@ export function TextInput({
   suffix?: string
   inputMode?: 'numeric' | 'decimal' | 'text'
   required?: boolean
+  /** For free-text fields the engine truncates anyway, so the browser
+      stops the reader before the server has to. */
+  maxLength?: number
 }) {
   const input = (
     <input
@@ -122,6 +126,7 @@ export function TextInput({
       step={step}
       inputMode={inputMode ?? (type === 'number' ? 'decimal' : undefined)}
       required={required}
+      maxLength={maxLength}
     />
   )
   if (!prefix && !suffix) return input

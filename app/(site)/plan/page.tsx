@@ -145,11 +145,16 @@ function parseHousehold(raw: string | undefined): { adults: number; children: nu
 }
 
 /** The questions, in order. The bar and the Back links both read this. */
-const STEPS = ['city', 'area', 'who', 'food', 'power', 'travel', 'travelDetail', 'phone', 'bundle'] as const
+/* `home` sits straight after the city because how a household holds its
+   home decides the largest line in the budget, and `other` sits last
+   because it is the only step that adds categories the engine cannot
+   price for anybody. */
+const STEPS = ['city', 'home', 'area', 'who', 'food', 'power', 'travel', 'travelDetail', 'phone', 'bundle', 'other'] as const
 type Step = (typeof STEPS)[number]
 
 const STEP_TITLE: Record<Step, string> = {
   city: 'Which city?',
+  home: 'How do you hold your home?',
   area: 'Which part of town?',
   who: 'Who are you planning for?',
   food: 'How do you shop?',
@@ -158,6 +163,7 @@ const STEP_TITLE: Record<Step, string> = {
   travelDetail: 'A bit more about that journey',
   phone: 'Which network do you use?',
   bundle: 'Which bundle do you buy?',
+  other: 'Anything else you pay for?',
 }
 
 /**
@@ -189,6 +195,7 @@ const TYPICAL_APPLIANCES: ApplianceId[] = ['fridge', 'lights', 'tv', 'kettle', '
  */
 const ANSWERED_BY: Record<Step, string[]> = {
   city: ['cityId'],
+  home: ['tenure', 'housingMonthly'],
   area: ['suburbId', 'propertyType', 'bedrooms'],
   who: ['adults', 'children', 'household'],
   food: ['foodItems', 'essentials'],
@@ -197,11 +204,13 @@ const ANSWERED_BY: Record<Step, string[]> = {
   travelDetail: ['vehicleType', 'farePerTrip'],
   phone: ['network'],
   bundle: ['bundleItemId'],
+  other: ['waterMonthly', 'schoolMonthly', 'healthMonthly', 'internetMonthly', 'extraMonthly'],
 }
 
 /** What the preset decided, in the reader's words, when they did not. */
 const ASSUMED_LABEL: Record<Step, string> = {
   city: 'which city',
+  home: 'how you hold your home',
   area: 'the part of town and the size of home',
   who: 'how many of you there are',
   food: 'what you buy at the shops',
@@ -210,6 +219,7 @@ const ASSUMED_LABEL: Record<Step, string> = {
   travelDetail: 'the detail of that journey',
   phone: 'which network you use',
   bundle: 'which bundle you buy',
+  other: 'water, school fees and anything else',
 }
 
 function answeredSteps(sp: SP): Set<Step> {
@@ -493,6 +503,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
      changing one does not leave the old value in a hidden field. */
   const clears: Record<Step, string[]> = {
     city: ['cityId', 'suburbId'],
+    home: ['tenure', 'housingMonthly'],
     area: ['suburbId', 'propertyType', 'bedrooms'],
     who: ['adults', 'children', 'household'],
     food: ['lifestyle', 'essentials', 'foodItems'],
@@ -501,6 +512,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     travelDetail: ['vehicleType', 'farePerTrip'],
     phone: ['network', 'bundleItemId'],
     bundle: ['bundleItemId', 'phoneCount'],
+    other: ['waterMonthly', 'schoolMonthly', 'healthMonthly', 'internetMonthly', 'extraMonthly', 'extraLabel', 'incomeMonthly'],
   }
 
   const carryFor = (s: Step) =>
@@ -557,6 +569,37 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           options={cities.map((c) => ({ value: c.id, label: c.name, icon: 'location_city' }))}
         />
       </Field>,
+    )
+  }
+
+  if (step === 'home') {
+    /* Asked second, because it decides the largest line in the budget.
+       Everybody used to be priced as a tenant — an owner and somebody
+       living rent-free with family both got a compiled rental band for
+       a home they are not renting, which is a wrong number rather than
+       a missing one. */
+    return frame(
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <Field label="Which of these is you?" group>
+          <ChoiceCards
+            name="tenure"
+            value={profile.tenure ?? 'rent'}
+            columns={2}
+            options={TENURES.map((t) => ({ value: t.id, label: t.label, sub: t.hint }))}
+          />
+        </Field>
+
+        <Field
+          label="What do you pay a month?"
+          hint="Leave it blank and we will use the band for your area — which is compiled rather than observed, so your own figure is always better."
+        >
+          <TextInput
+            type="number" name="housingMonthly" min={0} step="any"
+            defaultValue={profile.housingMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+      </div>,
+      { note: 'Living with family and paying nothing? Choose that and leave the box empty.' },
     )
   }
 
@@ -955,6 +998,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     )
   }
 
+  if (step === 'bundle') {
   /* bundle — the real packages for the network chosen on the last screen */
   const network = (one(sp, 'network') as Network) ?? 'econet'
   const bundles = await bundlesForNetwork(network)
@@ -1007,7 +1051,75 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </p>
       </Card>
     ),
-    { submitLabel: 'See my plan' },
+    { submitLabel: 'Next' },
+  )
+  }
+
+  /* -------------------------- Other ------------------------------- */
+  /* The last question, and the only one that adds categories the engine
+     cannot price for anybody. No municipal water tariff is published in
+     Zimbabwe, school fees are set by the school rather than the city,
+     and medical aid is a subscription — so these are not gaps we can
+     close by collecting harder. They are the household's to tell us,
+     and a budget that left them out was leaving out the largest line
+     many families carry. */
+  return frame(
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: -4 }}>
+        Nobody publishes these, so we cannot work them out for you — and leaving them out would
+        understate your month. Fill in what applies and skip the rest.
+      </p>
+
+      <FieldGrid>
+        <Field label="Water a month" hint="No municipal tariff is collected anywhere in Zimbabwe.">
+          <TextInput
+            type="number" name="waterMonthly" min={0} step="any"
+            defaultValue={profile.waterMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+        <Field label="School fees a month" hint="Across all your children, spread over the year.">
+          <TextInput
+            type="number" name="schoolMonthly" min={0} step="any"
+            defaultValue={profile.schoolMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+        <Field label="Medical aid or healthcare" hint="A monthly subscription, or what you usually spend.">
+          <TextInput
+            type="number" name="healthMonthly" min={0} step="any"
+            defaultValue={profile.healthMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+        <Field label="Home internet a month" hint="Package prices are not collected, so this one is yours.">
+          <TextInput
+            type="number" name="internetMonthly" min={0} step="any"
+            defaultValue={profile.internetMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+      </FieldGrid>
+
+      <FieldGrid>
+        <Field label="Anything else" hint="Name it however you like.">
+          <TextInput
+            name="extraLabel" maxLength={40}
+            defaultValue={profile.extraLabel ?? ''} placeholder="Domestic worker, church, savings"
+          />
+        </Field>
+        <Field label="And what it costs">
+          <TextInput
+            type="number" name="extraMonthly" min={0} step="any"
+            defaultValue={profile.extraMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+          />
+        </Field>
+      </FieldGrid>
+
+      <Field label="What you earn a month" hint="Optional. It shows you what is left over.">
+        <TextInput
+          type="number" name="incomeMonthly" min={0} step="any"
+          defaultValue={profile.incomeMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
+        />
+      </Field>
+    </div>,
+    { submitLabel: 'See my plan', skip: hrefFor('result') },
   )
 }
 
@@ -1069,9 +1181,12 @@ function Progress({ pct }: { pct: number }) {
 
 /** Which question a category's "Change this" should land on. */
 const ADJUST_STEP: Record<string, string> = {
-  housing: 'adjust',
-  internet: 'adjust',
-  water: 'adjust',
+  housing: 'home',
+  internet: 'other',
+  water: 'other',
+  school: 'other',
+  health: 'other',
+  extra: 'other',
   food: 'food',
   essentials: 'food',
   transport: 'travel',
