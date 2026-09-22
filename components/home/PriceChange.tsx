@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import Image from 'next/image'
+import { productImage } from '@/lib/taxonomy/product-images'
 import type { Mover } from '@/lib/db/queries'
 import type { BasketImpact } from '@/lib/calc/basket-impact'
 import { fmtMoney, unitName } from '@/lib/format'
@@ -23,6 +25,13 @@ import { Trend } from '@/components/data'
  * inflation, and it is never called that. Inflation is a basket-wide
  * statistic and it lives under "What's changing" with ZIMSTAT's name on
  * it.
+ *
+ * Laid out as a row rather than a tile. These cards carry four lines of
+ * provenance and a sentence of arithmetic, which a card in a horizontal
+ * rail has to truncate — and a truncated provenance line is worse than
+ * none, because it looks complete. A row gives the text the page's full
+ * width and puts the product's picture beside it, so the thing being
+ * priced is recognisable before the number is read.
  */
 
 /** "18 Sep" — enough to date a price without a full timestamp. */
@@ -81,44 +90,48 @@ export function PriceChange({
 
   return (
     <Link href={href} className="liz-change">
-      <span className="liz-change__top">
-        <span className="liz-change__name clamp-2">{mover.name}</span>
-        <Trend pct={mover.changePct} />
+      <span className="liz-change__media">
+        <Image src={productImage(mover.name)} alt="" fill sizes="84px" loading="lazy" />
       </span>
 
-      <span className="liz-change__price num">
-        {fmtMoney(mover.current, mover.currency)}
-        {mover.unit && (
-          <span className="liz-change__unit">/{unitName(mover.unit)}</span>
-        )}
-      </span>
+      <span className="liz-change__body">
+        <span className="liz-change__top">
+          <span className="liz-change__name">{mover.name}</span>
+          <Trend pct={mover.changePct} />
+        </span>
 
-      <span className="liz-change__since">
-        {up ? 'Up' : 'Down'} from {fmtMoney(mover.previous, mover.currency)} in {monthName(mover.previousPeriod)}
-      </span>
-
-      {/* Provenance. Anything we do not hold is left out rather than
-          filled with a plausible-looking shop. */}
-      <span className="liz-change__meta">
-        {where && <span>{where}</span>}
-        <span>Seen {shortDate(mover.observedAt)}</span>
-        {source && <span>{source}</span>}
-      </span>
-
-      {impact && (
-        <span className="liz-change__impact">
-          <Icon name="shopping_basket" size={14} />
-          <span>
-            {impactIsExample ? 'A family of four gets through' : 'Your household gets through'}{' '}
-            {quantityPhrase(impact.quantity, impact.unit)} a month — about{' '}
-            <strong>
-              {fmtMoney(Math.abs(impact.monthlyDelta), mover.currency)}{' '}
-              {impact.monthlyDelta > 0 ? 'more' : 'less'}
-            </strong>{' '}
-            than in {monthName(mover.previousPeriod)}.
+        <span className="liz-change__price num">
+          {fmtMoney(mover.current, mover.currency)}
+          {mover.unit && <span className="liz-change__unit">/{unitName(mover.unit)}</span>}
+          <span className="liz-change__since">
+            {' '}{up ? 'up' : 'down'} from {fmtMoney(mover.previous, mover.currency)} in{' '}
+            {monthName(mover.previousPeriod)}
           </span>
         </span>
-      )}
+
+        {/* Provenance. Anything we do not hold is left out rather than
+            filled with a plausible-looking shop. */}
+        <span className="liz-change__meta">
+          {where && <span>{where}</span>}
+          <span>Seen {shortDate(mover.observedAt)}</span>
+          {source && <span>{source}</span>}
+        </span>
+
+        {impact && (
+          <span className="liz-change__impact">
+            <Icon name="shopping_basket" size={14} />
+            <span>
+              {impactIsExample ? 'A family of four gets through' : 'Your household gets through'}{' '}
+              {quantityPhrase(impact.quantity, impact.unit)} a month — about{' '}
+              <strong>
+                {fmtMoney(Math.abs(impact.monthlyDelta), mover.currency)}{' '}
+                {impact.monthlyDelta > 0 ? 'more' : 'less'}
+              </strong>{' '}
+              than in {monthName(mover.previousPeriod)}.
+            </span>
+          </span>
+        )}
+      </span>
     </Link>
   )
 }

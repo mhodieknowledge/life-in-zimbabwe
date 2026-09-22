@@ -3538,10 +3538,36 @@ table { border-collapse: collapse; width: 100%; }
 .liz-picture {
   border: 1px solid var(--border);
   border-radius: 22px;
-  padding: 22px 20px 20px;
   background: var(--bg);
+  overflow: hidden;
 }
-@media (min-width: 900px) { .liz-picture { padding: 28px 30px 26px; } }
+
+/* Two columns from tablet up. This was a full phone screen and a half
+   of vertical stack — heading, two switchers, six lines each with a
+   sentence under it, a total, a grade, two gap notices, two buttons.
+   Putting the total beside its breakdown rather than under it halves
+   the height and puts the figure where the eye already goes. */
+@media (min-width: 860px) {
+  .liz-picture { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
+}
+
+.liz-picture__summary {
+  padding: 22px 20px;
+  background: var(--surface);
+}
+.liz-picture__detail { padding: 18px 20px 20px; }
+@media (min-width: 860px) {
+  .liz-picture__summary { padding: 30px 28px; display: flex; flex-direction: column; }
+  .liz-picture__detail { padding: 30px 28px; }
+}
+
+.liz-picture__heading {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin-top: 6px;
+}
 
 .liz-picture__eyebrow {
   display: inline-block;
@@ -3574,7 +3600,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-forget:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
 
-.liz-picture__lines { margin-top: 20px; }
+.liz-picture__lines { margin-top: 0; }
 .liz-picture__line {
   display: flex;
   align-items: baseline;
@@ -3595,7 +3621,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-picture__value { font-size: 15px; font-weight: 640; white-space: nowrap; }
 
-.liz-picture__total { margin-top: 20px; }
+.liz-picture__total { margin-top: 18px; }
 .liz-picture__figure {
   font-size: clamp(2rem, 6vw, 2.75rem);
   font-weight: 700;
@@ -3626,6 +3652,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-picture__gaps strong { font-weight: 660; }
 
+.liz-picture__summary .liz-picture__actions { margin-top: auto; padding-top: 18px; }
 .liz-picture__actions {
   margin-top: 20px;
   display: flex;
@@ -3794,26 +3821,53 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 /* --- What's changing -------------------------------------------------
-   A price with its provenance under it. The point of the card is the
-   last line: whether the move reaches the reader's own shopping. */
+   A price with its provenance under it, laid out as a row.
+
+   These cards carry four lines of provenance and a sentence of
+   arithmetic. In a horizontal rail all of that had to be truncated, and
+   a truncated provenance line is worse than no provenance line because
+   it looks complete. A row gives the words the page's full width and
+   puts the product's picture beside them, so the thing being priced is
+   recognisable before the number is read. */
+.liz-changes { display: flex; flex-direction: column; gap: 10px; }
+
 .liz-change {
   display: flex;
-  flex-direction: column;
-  block-size: 100%;
-  padding: 16px 16px 18px;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
   border-radius: 18px;
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease);
 }
-.liz-change:hover { background: var(--surface-2); transform: translateY(-2px); }
+.liz-change:hover { background: var(--surface-2); }
+
+.liz-change__media {
+  position: relative;
+  flex-shrink: 0;
+  inline-size: 68px;
+  block-size: 68px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.liz-change__media img { object-fit: contain; padding: 6px; }
+@media (min-width: 620px) {
+  .liz-change__media { inline-size: 84px; block-size: 84px; }
+}
+
+.liz-change__body { flex: 1; min-inline-size: 0; }
 
 .liz-change__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.liz-change__name { font-size: 15px; font-weight: 640; line-height: 1.3; }
-.liz-change__price { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
+.liz-change__name { font-size: 14.5px; font-weight: 640; line-height: 1.3; }
+.liz-change__price { display: block; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px; }
 .liz-change__unit { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 3px; }
-.liz-change__since { font-size: 12.5px; color: var(--text-2); margin-top: 4px; line-height: 1.4; }
+
+/* On the same line as the price now: "US$4.40/litre up from US$1.55 in
+   August" is one fact and reads as one sentence. */
+.liz-change__since { font-size: 12.5px; font-weight: 500; color: var(--text-2); line-height: 1.4; }
 
 .liz-change__meta {
   display: flex;
@@ -3834,8 +3888,9 @@ table { border-collapse: collapse; width: 100%; }
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  margin-top: auto;
-  padding-top: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-2);
@@ -4354,3 +4409,98 @@ table { border-collapse: collapse; width: 100%; }
   font-weight: 560;
   color: var(--caution);
 }
+
+/* ------------------------------------------------------------------ */
+/* What keeps the lights on                                            */
+/* ------------------------------------------------------------------ */
+
+.liz-power {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 22px;
+}
+
+.liz-power__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.liz-power__eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.liz-power__figure { font-size: 40px; font-weight: 720; line-height: 1.05; margin-top: 6px; }
+.liz-power__sub { font-size: 13px; color: var(--text-2); margin-top: 6px; max-width: 42ch; }
+
+.liz-power__list { list-style: none; margin: 4px 0 0; padding: 0; }
+
+/* A row per appliance: icon, what and for how long, its share as a bar,
+   its units, and what switching it off would save. On a phone the bar
+   drops out — it is the one column that is decoration once the numbers
+   beside it are readable. */
+.liz-power__item {
+  display: grid;
+  grid-template-columns: 40px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.liz-power__item:last-child { border-bottom: 0; }
+@media (min-width: 720px) {
+  .liz-power__item { grid-template-columns: 40px minmax(0, 1fr) minmax(90px, 1.1fr) 74px 72px; }
+}
+
+.liz-power__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 11px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.liz-power__what { min-width: 0; }
+.liz-power__label { display: block; font-size: 14.5px; font-weight: 640; }
+.liz-power__hours { display: block; font-size: 12px; color: var(--text-3); margin-top: 1px; }
+
+.liz-power__bar {
+  display: none;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+@media (min-width: 720px) { .liz-power__bar { display: block; } }
+.liz-power__fill {
+  display: block;
+  block-size: 100%;
+  inline-size: var(--pct);
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.liz-power__units { font-size: 13px; color: var(--text-2); text-align: right; white-space: nowrap; }
+.liz-power__cost { font-size: 14.5px; font-weight: 680; text-align: right; white-space: nowrap; }
+
+.liz-power__note {
+  display: flex;
+  gap: 7px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+.liz-power__note svg { flex-shrink: 0; margin-top: 3px; }

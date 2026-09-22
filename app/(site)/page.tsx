@@ -7,13 +7,13 @@ import {
   homeCities, homeMovers, homeCoverage,
   homePower, homeBudget, homeEssentials,
 } from '@/lib/home-data'
-import { fmtMoney } from '@/lib/format'
 import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Hero } from '@/components/home/Hero'
 import { Suspense } from 'react'
-import { MonthlyPicture, PictureSwitcher, type PictureMode } from '@/components/home/MonthlyPicture'
+import { MonthlyPicture, type PictureMode } from '@/components/home/MonthlyPicture'
 import { EssentialsBasket, EssentialsSkeleton } from '@/components/home/EssentialsBasket'
+import { PowerBill } from '@/components/home/PowerBill'
 import { BudgetStarter } from '@/components/home/BudgetStarter'
 import { PriceChange } from '@/components/home/PriceChange'
 import { productKeyFor } from '@/lib/taxonomy/product-images'
@@ -228,13 +228,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const currentShape =
     HOUSEHOLDS.find((h) => h.adults === adults && h.children === children)?.value ?? `${adults}:${children}`
 
-  /* Links that change one answer and keep the other. */
-  const switchHref = (next: { city?: string; household?: string }) => {
-    const q = new URLSearchParams()
-    q.set('city', next.city ?? cityId ?? '')
-    q.set('household', next.household ?? currentShape)
-    return `/?${q.toString()}#your-month`
-  }
+
 
   const resumeHref = situationForLink
     ? planHref(situationForLink, keepsHome ? 'result' : 'area')
@@ -347,7 +341,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
             subtitle={
               mode === 'yours'
                 ? 'Worked out from what you told us, on the prices we hold today.'
-                : 'A real household, priced from current data. Change it and watch the month change.'
+                : 'A real household in one city, priced from current data.'
             }
           />
           <MonthlyPicture
@@ -367,15 +361,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
                   : undefined
             }
             planHref={resumeHref}
-            switcher={
-              <PictureSwitcher
-                cities={cities.slice(0, 4).map((c) => ({ id: c.id, name: c.name }))}
-                cityId={cityId ?? ''}
-                households={HOUSEHOLDS.map((h) => ({ value: h.value, label: h.label }))}
-                household={currentShape}
-                hrefFor={switchHref}
-              />
-            }
           />
         </section>
       )}
@@ -421,22 +406,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           ))}
         </div>
 
-        {/* Electricity, said the way a person would ask it. The appliance
-            calculator keeps every watt of detail; this is the doorway. */}
-        {power && (
-          <div className="liz-inline-fact">
-            <p className="t-body">
-              <strong>How much might keeping your home running cost?</strong> A fridge, lights, a
-              television, a kettle and a stove in a family home works out at{' '}
-              <span className="num">{fmtMoney(power.usd, 'USD')}</span> a month — about {power.kwh}{' '}
-              units, priced band by band on the current tariff. A geyser would roughly double it.
-            </p>
-            <Button href="/calculators/electricity" variant="tonal" size="sm" trailingIcon="arrow_forward">
-              Plan my electricity budget
-            </Button>
-          </div>
-        )}
       </section>
+
+      {/* ============== 6. WHAT KEEPS THE LIGHTS ON ================= */}
+      {/* This was a paragraph — everything in it true, none of it
+          checkable. A reader could not tell whether the house being
+          described was theirs, and could not answer the one question
+          they actually have, which is whether the geyser is the
+          problem. The appliances are the section now. */}
+      {power && power.appliances.length > 0 && (
+        <section className="page liz-sec">
+          <SectionHeader
+            title="What keeps the lights on"
+            subtitle="A family home on ZETDC's current tariff, appliance by appliance."
+          />
+          <PowerBill power={power} />
+        </section>
+      )}
 
       {/* ===================== 7. WHAT'S CHANGING =================== */}
       {movers.length > 0 && (
@@ -449,7 +435,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
               actionHref="/trends"
             />
           </div>
-          <div className={movers.length > 2 ? 'liz-rail' : 'liz-rail liz-rail--few'} role="list">
+          <div className="page liz-changes" role="list">
             {movers.map((m) => (
               <div role="listitem" key={m.itemId}>
                 <PriceChange

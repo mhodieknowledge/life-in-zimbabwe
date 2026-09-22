@@ -114,7 +114,25 @@ const TYPICAL_HOME = [
 
 export const homePower = cached('home:power', async () => {
   const r = await adviseElectricity(TYPICAL_HOME, 2, 2)
-  return r.usd > 0 ? { usd: r.usd, kwh: r.kwh } : null
+  if (!(r.usd > 0)) return null
+
+  /* The appliances come with it now, not just the total.
+     A bill is an abstraction; a fridge running all day, lights on from
+     six, and a kettle for half an hour is the same bill as something a
+     reader can check against their own house. */
+  const hours = new Map<string, number>(TYPICAL_HOME.map((a) => [a.id as string, a.hoursPerDay]))
+  return {
+    usd: r.usd,
+    kwh: r.kwh,
+    appliances: r.lines.map((l) => ({
+      id: l.id,
+      label: l.label,
+      hoursPerDay: hours.get(l.id) ?? 0,
+      kwhPerMonth: l.kwhPerMonth,
+      sharePct: l.sharePct,
+      savingIfOff: l.savingIfOff,
+    })),
+  }
 })
 
 /**

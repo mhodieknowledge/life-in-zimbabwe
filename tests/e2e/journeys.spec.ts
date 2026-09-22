@@ -126,17 +126,20 @@ test.describe('the front page works out a month', () => {
     await expect(figure).not.toContainText(/\.\d\d/)
     await expect(picture.locator('.liz-picture__grade')).toContainText(/confidence|no data/i)
 
-    const before = await figure.innerText()
+    /* One city, and a way into simulating your own.
 
-    /* Changing the city has to change the answer: the section is a
-       demonstration that the engine responds, and a switch that moved
-       nothing would be a lie about that. */
-    await picture.locator('.liz-switcher__chip', { hasText: 'Bulawayo' }).click()
-    await expect(picture.getByRole('heading', { level: 2 })).toContainText(/Bulawayo/)
-    await expect(figure).not.toHaveText(before)
+       There were city and household switchers here, which made the
+       section a second planner competing with the real one and ran it
+       to a full phone screen and a half. Choosing between cities is
+       what /compare is for; this section's job is to show one month
+       honestly and offer to work out the reader's. */
+    await expect(picture.locator('.liz-switcher__chip')).toHaveCount(0)
+    await expect(picture.getByRole('link', { name: /simulate a life in zim/i })).toBeVisible()
 
-    // And switching it still does not make the example the reader's own.
-    await expect(picture.locator('.liz-picture__eyebrow')).toHaveText(/an example/i)
+    /* Every line carries a band, not a single figure, and the gaps are
+       named rather than absorbed into the total. */
+    await expect(picture.locator('.liz-picture__line').first()).toBeVisible()
+    await expect(picture.locator('.liz-picture__gaps')).toContainText(/not (in this figure|collected)/i)
   })
 
   test('opens on the household the planner was last given', async ({ browser }) => {

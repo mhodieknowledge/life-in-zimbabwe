@@ -81,7 +81,6 @@ export function MonthlyPicture({
   mode,
   baseline,
   planHref,
-  switcher,
 }: {
   budget: Budget
   heading: string
@@ -98,7 +97,6 @@ export function MonthlyPicture({
    */
   baseline?: { total: Range; label: string }
   planHref: string
-  switcher?: React.ReactNode
 }) {
   const lines = SHOWN
     .map((id) => budget.categories.find((c) => c.id === id))
@@ -124,137 +122,82 @@ export function MonthlyPicture({
   const minorMissing = budget.completeness.missing.filter((m) => !m.major)
 
   return (
+    /* Two columns rather than one long scroll.
+     *
+     * This ran to a full phone screen and a half: a heading, a city
+     * switcher, a household switcher, six lines each with a sentence
+     * under it, a total, a grade, two gap notices and two buttons. The
+     * switchers are gone — the front page shows one city, and choosing
+     * between them is what /compare is for — and on anything wider than
+     * a phone the total now sits beside its breakdown instead of under
+     * it, which is where the eye wants it anyway. */
     <div className="liz-picture">
-      <div className="liz-picture__head">
-        <div style={{ minWidth: 0 }}>
-          <span className="liz-picture__eyebrow">{EYEBROW[mode]}</span>
-          <h2 className="t-h2" style={{ marginTop: 6 }}>{heading}</h2>
-          <p className="liz-picture__who">
-            {household} · {place}
-            {mode !== 'example' && <ForgetSituation label="Not you?" />}
-          </p>
-        </div>
-      </div>
-
-      {switcher}
-
-      <div className="liz-picture__lines">
-        {lines.map((c) => (
-          <div key={c.id} className="liz-picture__line">
-            <span className="liz-picture__label">
-              {c.label}
-              {basisNote(c) && <span className="liz-picture__basis">{basisNote(c)}</span>}
-            </span>
-            <span className="liz-picture__value num">{formatRange(c.range, money, bare)}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="liz-picture__total">
-        <span className="t-label">{TOTAL_LABEL[mode]}</span>
-        <p className="liz-picture__figure num">{formatRange(budget.total, money, bare)}</p>
-        {difference && (
-          <p className="liz-picture__delta" data-dir={difference.dir}>
-            {difference.text}
-          </p>
-        )}
-        <p className="liz-picture__grade">
-          <Icon name="verified" size={15} />
-          {CONFIDENCE_LABEL[budget.confidence]} — graded from how much current evidence each line rests on.
+      <div className="liz-picture__summary">
+        <span className="liz-picture__eyebrow">{EYEBROW[mode]}</span>
+        <h2 className="liz-picture__heading">{heading}</h2>
+        <p className="liz-picture__who">
+          {household} · {place}
+          {mode !== 'example' && <ForgetSituation label="Not you?" />}
         </p>
-      </div>
 
-      {/* What the figure does not cover. Stated, never absorbed. */}
-      {(majorMissing.length > 0 || minorMissing.length > 0) && (
-        <div className="liz-picture__gaps">
-          {majorMissing.length > 0 && (
-            <p className="t-sm">
-              <strong>Not in this figure:</strong>{' '}
-              {majorMissing.map((m) => m.label.toLowerCase()).join(', ')} — so a real month costs more.
+        <div className="liz-picture__total">
+          <span className="t-label">{TOTAL_LABEL[mode]}</span>
+          <p className="liz-picture__figure num">{formatRange(budget.total, money, bare)}</p>
+          {difference && (
+            <p className="liz-picture__delta" data-dir={difference.dir}>
+              {difference.text}
             </p>
           )}
-          {minorMissing.length > 0 && (
-            <p className="t-sm" style={{ color: 'var(--text-3)' }}>
-              {minorMissing.map((m) => m.label).join(' and ')}{' '}
-              {minorMissing.length === 1 ? 'is' : 'are'} not collected yet. Add{' '}
-              {minorMissing.length === 1 ? 'yours' : 'them'} in the full picture.
-            </p>
+          <p className="liz-picture__grade">
+            <Icon name="verified" size={14} />
+            {CONFIDENCE_LABEL[budget.confidence]}, graded from the evidence behind each line.
+          </p>
+        </div>
+
+        <div className="liz-picture__actions">
+          <Button href={planHref} variant="filled" trailingIcon="arrow_forward">
+            Simulate a Life In Zim
+          </Button>
+          {mode === 'example' && (
+            <Link href="/compare" className="liz-picture__alt">
+              or compare two cities
+            </Link>
           )}
         </div>
-      )}
+      </div>
 
-      <div className="liz-picture__actions">
-        <Button href={planHref} variant="filled" trailingIcon="arrow_forward">
-          {mode === 'yours' ? 'See your full picture' : mode === 'whatif' ? 'Plan this one properly' : 'Work out mine'}
-        </Button>
-        {mode === 'example' && (
-          <Link href="/compare" className="liz-picture__alt">
-            or compare cities
-          </Link>
+      <div className="liz-picture__detail">
+        <div className="liz-picture__lines">
+          {lines.map((c) => (
+            <div key={c.id} className="liz-picture__line">
+              <span className="liz-picture__label">
+                {c.label}
+                {basisNote(c) && <span className="liz-picture__basis">{basisNote(c)}</span>}
+              </span>
+              <span className="liz-picture__value num">{formatRange(c.range, money, bare)}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* What the figure does not cover. Stated, never absorbed. */}
+        {(majorMissing.length > 0 || minorMissing.length > 0) && (
+          <div className="liz-picture__gaps">
+            {majorMissing.length > 0 && (
+              <p>
+                <strong>Not in this figure:</strong>{' '}
+                {majorMissing.map((m) => m.label.toLowerCase()).join(', ')} — so a real month costs more.
+              </p>
+            )}
+            {minorMissing.length > 0 && (
+              <p style={{ color: 'var(--text-3)' }}>
+                {minorMissing.map((m) => m.label).join(' and ')}{' '}
+                {minorMissing.length === 1 ? 'is' : 'are'} not collected yet — the simulator has a
+                box for {minorMissing.length === 1 ? 'yours' : 'them'}.
+              </p>
+            )}
+          </div>
         )}
       </div>
-    </div>
-  )
-}
-
-/**
- * Change one thing and watch the month change.
- *
- * Links rather than a form, so it works with JavaScript off and each
- * state has its own shareable URL. Deliberately two questions and no
- * more: this is a demonstration that the engine responds, not a second
- * planner competing with the real one.
- */
-export function PictureSwitcher({
-  cities,
-  cityId,
-  households,
-  household,
-  hrefFor,
-}: {
-  cities: { id: string; name: string }[]
-  cityId: string
-  households: { value: string; label: string }[]
-  household: string
-  hrefFor: (next: { city?: string; household?: string }) => string
-}) {
-  return (
-    <div className="liz-switcher">
-      <fieldset className="liz-switcher__group">
-        <legend className="t-label">City</legend>
-        <div className="liz-switcher__row">
-          {cities.map((c) => (
-            <Link
-              key={c.id}
-              href={hrefFor({ city: c.id })}
-              className="liz-switcher__chip"
-              aria-current={c.id === cityId ? 'true' : undefined}
-              data-on={c.id === cityId ? '' : undefined}
-              scroll={false}
-            >
-              {c.name}
-            </Link>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="liz-switcher__group">
-        <legend className="t-label">Household</legend>
-        <div className="liz-switcher__row">
-          {households.map((h) => (
-            <Link
-              key={h.value}
-              href={hrefFor({ household: h.value })}
-              className="liz-switcher__chip"
-              aria-current={h.value === household ? 'true' : undefined}
-              data-on={h.value === household ? '' : undefined}
-              scroll={false}
-            >
-              {h.label}
-            </Link>
-          ))}
-        </div>
-      </fieldset>
     </div>
   )
 }
