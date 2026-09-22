@@ -586,8 +586,12 @@ table { border-collapse: collapse; width: 100%; }
   z-index: 61;
   top: 50%;
   left: 50%;
-  width: min(94vw, 620px);
-  max-height: min(86dvh, 720px);
+  /* Thin. Fourteen destinations in a two- or three-column grid made a
+     card the width of a tablet, which reads as a second page rather
+     than as a menu — and a menu that looks like a page invites the
+     reader to stay in it. One narrow column of rows is a menu. */
+  width: min(88vw, 306px);
+  max-height: min(86dvh, 760px);
   transform: translate(-50%, -46%) scale(0.97);
   opacity: 0;
   visibility: hidden;
@@ -600,7 +604,10 @@ table { border-collapse: collapse; width: 100%; }
     visibility var(--dur-slow) var(--ease);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  /* The card itself no longer scrolls; the list inside it does, so the
+     wordmark stays at the top and the theme control stays at the
+     bottom instead of being scrolled off the end of a long menu. */
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
@@ -654,6 +661,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 .liz-menu__head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -671,45 +679,53 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-menu__close:hover { background: var(--surface-2); }
 
-.liz-menu__body { padding: 6px 14px 4px; }
+.liz-menu__body {
+  padding: 2px 10px 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .liz-menu__title {
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
-  margin: 11px 4px 6px;
+  margin: 14px 10px 5px;
 }
-.liz-menu__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+/* A hairline above every section but the first, so the groups read as
+   groups without each needing a box. */
+.liz-menu__title + .liz-menu__grid { margin-bottom: 2px; }
+.liz-menu__grid + .liz-menu__title {
+  border-top: 1px solid var(--border);
+  padding-top: 13px;
 }
-@media (min-width: 560px) { .liz-menu__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.liz-menu__grid { display: flex; flex-direction: column; gap: 1px; }
 
-/* A row rather than a stack. Twelve stacked tiles overflowed the card and
-   the menu scrolled, which on a phone means the last four destinations
-   are ones you have to know are there. Laid on their side they all fit. */
+/* One column of rows, icon leading. Tiles in a grid needed a card wide
+   enough to hold three of them; stacked, every destination gets the
+   same left edge and the icons line up down the side, which is what
+   makes a list of fourteen things scannable rather than a wall. */
 .liz-menu__tile {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 9px 11px;
-  border-radius: 14px;
-  background: var(--surface);
-  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  padding: 9px 10px;
+  border-radius: 11px;
+  transition: background var(--dur-fast) var(--ease);
 }
-.liz-menu__tile:hover { background: var(--surface-2); }
-.liz-menu__tile:active { transform: scale(0.98); }
+.liz-menu__tile:hover { background: var(--surface); }
+.liz-menu__tile:active { background: var(--surface-2); }
 .liz-menu__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 32px; height: 32px;
-  border-radius: 10px;
+  width: 30px; height: 30px;
+  border-radius: 9px;
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--primary);
 }
@@ -717,7 +733,7 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--surface-3);
   color: var(--text-2);
 }
-.liz-menu__label { font-size: 13.5px; font-weight: 620; line-height: 1.25; }
+.liz-menu__label { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
 
 .liz-menu__foot {
   display: flex;
@@ -725,8 +741,9 @@ table { border-collapse: collapse; width: 100%; }
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-top: 4px;
-  padding: 11px 18px 14px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 11px 16px 14px;
 }
 /* The theme control was running off the right edge, so "Dark" was a
    sliver. It wraps under its own label on a narrow card instead. */
