@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
 import { cityComparison, cityRanking, homeCities } from '@/lib/home-data'
-import { LIFESTYLES, type Lifestyle } from '@/lib/calc/budget'
+import { LIFESTYLES, TENURES, type Lifestyle, type Tenure } from '@/lib/calc/budget'
 import { formatRange } from '@/lib/calc/range'
 import { COMPARABILITY_LABEL, type Comparability } from '@/lib/calc/comparability'
 import type { CompareLine } from '@/lib/calc/compare'
 import { PageHeader, Card, Icon, Button, SectionHeader, Chip, Disclosure, type ChipTone } from '@/components/ui'
-import { Field, StepActions, Select } from '@/components/form'
+import { Field, StepActions, Select, TextInput } from '@/components/form'
 
 export const revalidate = 300
 
@@ -105,10 +105,25 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const lifestyleRaw = (one(sp, 'lifestyle') ?? 'balanced') as Lifestyle
   const lifestyle = LIFESTYLES.some((l) => l.id === lifestyleRaw) ? lifestyleRaw : 'balanced'
 
+  /* Housing travels with the reader.
+   *
+   * The comparison used to price both cities as though the reader were
+   * a tenant with no rent of their own, which sets two compiled bands
+   * against each other and calls the gap a finding. Somebody who owns,
+   * or who would pay the same rent either way, needs the opposite
+   * answer: that housing is not what differs for them. */
+  const tenure: Tenure | undefined = TENURES.some((t) => t.id === one(sp, 'tenure'))
+    ? (one(sp, 'tenure') as Tenure)
+    : undefined
+  const rentRaw = Number(one(sp, 'housingMonthly'))
+  const housingMonthly = Number.isFinite(rentRaw) && rentRaw > 0 ? rentRaw : undefined
+
   const cmp = await cityComparison(fromId, toIdFinal, {
     adults: picked.adults,
     children: picked.children,
     lifestyle,
+    ...(tenure ? { tenure } : {}),
+    ...(housingMonthly != null ? { housingMonthly } : {}),
   })
 
   return (
@@ -153,6 +168,33 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 name="lifestyle"
                 defaultValue={lifestyle}
                 options={LIFESTYLES.map((l) => ({ value: l.id, label: l.label }))}
+              />
+            </Field>
+          </div>
+
+          {/* Housing travels with the reader rather than being assumed
+              fresh in each city. An owner is not a tenant in the other
+              place either. */}
+          <div className="liz-cmp-pickers liz-cmp-pickers--pair">
+            <Field label="Your home" htmlFor="tenure">
+              <Select
+                id="tenure"
+                name="tenure"
+                defaultValue={tenure ?? 'rent'}
+                options={TENURES.map((t) => ({ value: t.id, label: t.label }))}
+              />
+            </Field>
+            <Field label="Rent or bond you would pay" htmlFor="housingMonthly">
+              <TextInput
+                id="housingMonthly"
+                type="number"
+                name="housingMonthly"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                prefix="US$"
+                placeholder="leave blank for each city's band"
+                defaultValue={housingMonthly ?? ''}
               />
             </Field>
           </div>
@@ -321,7 +363,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
               <Button
-                href={`/plan?cityId=${cmp.a.cityId}&household=${picked.value}&lifestyle=${lifestyle}&step=area`}
+                href={`/plan?cityId=${cmp.a.cityId}&household=${picked.value}&lifestyle=${lifestyle}${tenure ? `&tenure=${tenure}` : ''}${housingMonthly ? `&housingMonthly=${housingMonthly}` : ''}&step=result`}
                 variant="tonal"
                 size="sm"
                 trailingIcon="arrow_forward"
@@ -329,7 +371,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 Plan for {cmp.a.name}
               </Button>
               <Button
-                href={`/plan?cityId=${cmp.b.cityId}&household=${picked.value}&lifestyle=${lifestyle}&step=area`}
+                href={`/plan?cityId=${cmp.b.cityId}&household=${picked.value}&lifestyle=${lifestyle}${tenure ? `&tenure=${tenure}` : ''}${housingMonthly ? `&housingMonthly=${housingMonthly}` : ''}&step=result`}
                 variant="tonal"
                 size="sm"
                 trailingIcon="arrow_forward"

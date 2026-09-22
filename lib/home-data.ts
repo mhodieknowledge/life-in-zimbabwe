@@ -220,10 +220,10 @@ export async function cityComparison(
   cityIdB: string,
   household: CompareHousehold,
 ): Promise<CityComparison | null> {
-  const key = [
-    cityIdA, cityIdB, household.adults, household.children, household.lifestyle,
-    household.housingMonthly ?? '',
-  ].join('|')
+  /* Serialised whole rather than listed field by field, for the same
+     reason `profileKey` is: a hand-written list is a correct key until
+     somebody adds a field to the type and forgets this line. */
+  const key = JSON.stringify([cityIdA, cityIdB, Object.entries(household).sort()])
 
   return unstable_cache(
     async () => compareCities(cityIdA, cityIdB, household),

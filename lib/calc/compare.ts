@@ -23,7 +23,7 @@
  * figure looks exactly like a measured finding of "no difference" unless
  * something says otherwise. Here, something says otherwise.
  */
-import { computeBudget, type Budget, type BudgetCategory, type BudgetCategoryId, type CategoryScope, type Lifestyle } from './budget'
+import { computeBudget, type Budget, type BudgetCategory, type BudgetCategoryId, type CategoryScope, type Lifestyle, type Tenure } from './budget'
 import { comparabilityOf, comparabilityReason, overallComparability, type Comparability } from './comparability'
 import type { Range } from './range'
 import { locations } from '../db/queries'
@@ -32,7 +32,18 @@ export type CompareHousehold = {
   adults: number
   children: number
   lifestyle: Lifestyle
-  /** Rent the reader says they would pay, applied to BOTH cities. */
+  /**
+   * How the reader holds their home, applied to BOTH cities.
+   *
+   * Someone who owns outright or lives with family does not become a
+   * tenant by moving, and comparing them on two compiled rental bands
+   * answers a question they did not ask. With tenure carried across,
+   * the comparison drops the line that cannot differ for them and says
+   * so, rather than inventing a difference out of rent neither city
+   * would charge them.
+   */
+  tenure?: Tenure
+  /** Rent or bond the reader says they would pay, applied to BOTH. */
   housingMonthly?: number
 }
 
@@ -132,6 +143,7 @@ export async function compareCities(
     adults: household.adults,
     children: household.children,
     lifestyle: household.lifestyle,
+    ...(household.tenure ? { tenure: household.tenure } : {}),
     ...(household.housingMonthly != null ? { housingMonthly: household.housingMonthly } : {}),
   }
 

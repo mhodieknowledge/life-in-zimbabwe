@@ -13,25 +13,27 @@ import { Suspense } from 'react'
 import { RouteFeedback } from './RouteFeedback'
 
 /**
- * Five destinations, named after jobs rather than after machinery.
+ * Four destinations, one per thing a person comes here to do.
  *
- * "Simulator" is what the thing is; "My costs" is what it does for you,
- * and it is the only one of the two a first-time visitor can act on. The
- * routes are unchanged — every existing link, bookmark and shared plan
- * still resolves — only the words above them are.
+ * There were five, and the fifth was the problem: "Explore" and "What's
+ * changing" are both the evidence layer, and putting either in the top
+ * row asked a first-time visitor to choose between two doors into the
+ * database before they had asked it anything. Prices is the one people
+ * actually arrive wanting — what does a thing cost — and it had no
+ * primary link at all; it was reachable through "Explore", which is a
+ * word for a feeling rather than for a question.
  *
- * My costs is the product: tell us how you live, get what it costs.
- * What's changing and Ask are the two ways of interrogating that answer.
- * Explore is the evidence underneath, and comes last because the
- * database is what makes the answer credible, not what the visitor came
- * for.
+ * So: work out my costs, compare two places, find what something costs,
+ * ask. Trends, market data, cities and the calculators are a tap away
+ * in the menu, where the evidence belongs — it is what makes the answer
+ * credible, not what the visitor came for. Routes are unchanged, so
+ * every bookmark and shared plan still resolves.
  */
 const PRIMARY_NAV = [
-  { href: '/plan', label: 'My costs', icon: 'tune' },
+  { href: '/plan', label: 'My budget', icon: 'tune' },
   { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
-  { href: '/trends', label: "What's changing", icon: 'trending_up' },
+  { href: '/products', label: 'Prices', icon: 'storefront' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
-  { href: '/cost-of-living', label: 'Explore', icon: 'grid_view' },
 ]
 
 /* Short labels. A menu tile is half a phone wide, so "Life in Zimbabwe
@@ -40,9 +42,9 @@ const PRIMARY_NAV = [
    where there is room for them. */
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'My costs', icon: 'tune' },
+  { href: '/plan', label: 'My budget', icon: 'tune' },
   { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
-  { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
+  { href: '/products', label: 'Prices', icon: 'storefront' },
 ]
 
 /**
@@ -56,7 +58,7 @@ const FOOTER_COLUMNS = [
   {
     title: 'Work it out',
     links: [
-      { href: '/plan', label: 'My costs' },
+      { href: '/plan', label: 'My budget' },
       { href: '/compare', label: 'Compare cities' },
       { href: '/calculators', label: 'Calculators' },
       { href: '/ask', label: 'Ask Life in Zim' },
@@ -65,8 +67,8 @@ const FOOTER_COLUMNS = [
   {
     title: 'Prices',
     links: [
-      { href: '/products', label: 'Products & prices' },
-      { href: '/cost-of-living', label: 'Explore' },
+      { href: '/products', label: 'Prices & basket' },
+      { href: '/cost-of-living', label: 'Explore by category' },
       { href: '/data', label: 'Market data' },
       { href: '/trends', label: 'Trends' },
     ],
@@ -83,8 +85,8 @@ const FOOTER_COLUMNS = [
 
 /** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
-  { href: '/cost-of-living', label: 'Explore prices', icon: 'grid_view' },
-  { href: '/products', label: 'What things cost', icon: 'storefront' },
+  { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+  { href: '/cost-of-living', label: 'Explore by category', icon: 'grid_view' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: "What's changing", icon: 'trending_up' },
   { href: '/cities', label: 'Cities', icon: 'location_on' },
