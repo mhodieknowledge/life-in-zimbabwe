@@ -67,8 +67,20 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
      headline fact. */
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/really cost you/i)
   await expect(page.locator('form[action="/ask"] input[name=q]')).toBeVisible()
-  // Scoped to the hero: the drawer also links to /plan but is closed.
-  await expect(page.locator('.liz-vhero a[href="/plan"]')).toBeVisible()
+
+  /* The hero's call to action points at the form on this page rather
+     than at the planner's first question. It used to send the reader
+     away to a nine-screen wizard to do the thing the button offered;
+     the four answers that matter now live here. */
+  await expect(page.locator('.liz-vhero a[href="#start"]')).toBeVisible()
+
+  /* And that form is a real one: four fields and a submit that produces
+     a budget, not a card that links somewhere else. */
+  const starter = page.locator('#start form[action="/plan"]')
+  await expect(starter.locator('select[name=cityId]')).toBeVisible()
+  await expect(starter.locator('select[name=household]')).toBeVisible()
+  await expect(starter.locator('select[name=tenure]')).toBeVisible()
+  await expect(starter.locator('button[type=submit]')).toBeVisible()
 
   /* The hero is a photograph of Zimbabwe, not a gradient. A page about
      living somewhere should look like the place. It rotates through
@@ -78,9 +90,14 @@ test('the homepage leads with the question, not the catalogue', async ({ page })
   await expect(heroFrames.first()).toBeVisible()
   expect(await heroFrames.count()).toBeGreaterThan(1)
 
-  // Every major city is offered, not only the two we hold suburbs for.
-  const cityRail = page.locator('.liz-citycard__media')
-  expect(await cityRail.count()).toBeGreaterThanOrEqual(8)
+  /* Every major city is offered, not only the two we hold suburbs for.
+     This used to be a rail of ten photographed cities under three
+     separate disclaimers — the order is not a ranking, rent is the only
+     line that differs, the band is compiled not observed — which is
+     what a section looks like when it cannot honestly do the job it is
+     shaped for. The choice survives as the form's first field. */
+  const cityOptions = page.locator('#start select[name=cityId] option')
+  expect(await cityOptions.count()).toBeGreaterThanOrEqual(8)
 
   // The category catalogue belongs on Explore, not here.
   await expect(page.locator('.liz-grid-movers')).toHaveCount(0)
@@ -184,7 +201,9 @@ test.describe('the front page works out a month', () => {
        it where it belongs. */
     const body = await page.evaluate(() => document.body.innerText)
     expect(body).not.toMatch(/open the simulator/i)
-    await expect(page.locator('.liz-vhero').getByText(/tell us about your life|see your month/i)).toBeVisible()
+    await expect(
+      page.locator('.liz-vhero').getByText(/work out my costs|see your month/i),
+    ).toBeVisible()
   })
 })
 
@@ -422,7 +441,12 @@ test('a plan produces a traceable breakdown', async ({ page }) => {
      words also appear inside a closed disclosure, which is not visible
      and is not the assertion being made. */
   await expect(page.getByRole('heading', { name: 'Not included' })).toBeVisible()
-  await expect(page.getByText(/Municipal water tariffs are not currently collected/i)).toBeVisible()
+  /* Water is absent AND enterable. The copy used to stop at "not
+     collected", which is true and leaves the reader nowhere; it now
+     says what they can do about it, and the planner has a field for
+     the answer. */
+  await expect(page.getByText(/Municipal water tariffs are not collected/i)).toBeVisible()
+  await expect(page.getByText(/Enter your bill to include it/i)).toBeVisible()
 
   // Every calculation can be expanded into its steps.
   const details = page.locator('details')
