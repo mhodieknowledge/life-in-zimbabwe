@@ -4,7 +4,7 @@ import { BASIS_LABELS, BASIS_DESCRIPTIONS, type RateBasis } from '@/lib/currency
 import { loadPovertyLines } from '@/lib/calc/affordability'
 import { fmtMoney, relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Disclosure, Icon, FilterChip } from '@/components/ui'
-import { KeyValue, Meta, StatusChip } from '@/components/data'
+import { KeyValue } from '@/components/data'
 import { BarList, ChartCard } from '@/components/charts'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
