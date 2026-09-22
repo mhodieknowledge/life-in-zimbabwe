@@ -1,5 +1,5 @@
 import { TENURES } from '@/lib/calc/budget'
-import { Card, Button, Icon } from '@/components/ui'
+import { Button, Icon } from '@/components/ui'
 
 /**
  * Somewhere to begin, on the front page.
@@ -21,6 +21,10 @@ import { Card, Button, Icon } from '@/components/ui'
  * the answers become the query string the planner already reads, so
  * this is a shortcut into the existing flow rather than a second
  * implementation of it.
+ *
+ * And it stays shut until somebody asks. Four fields open on the front
+ * page is a form put to a reader who has not yet decided they want
+ * one; a button is an offer.
  */
 export function BudgetStarter({
   cities,
@@ -38,8 +42,24 @@ export function BudgetStarter({
   ]
 
   return (
-    <Card variant="filled" padding={22} className="liz-starter">
-      <form method="get" action="/plan">
+    /* Closed until asked for.
+     *
+     * The form sat open on the front page, four fields deep, before the
+     * reader had decided they wanted it — which is a form asking a
+     * question nobody put. As a disclosure it is one button until it is
+     * wanted, and `<details>` means that works with no JavaScript: the
+     * browser has known how to open and close a section since long
+     * before any of this. */
+    <details className="liz-starter" name="liz-start">
+      <summary className="liz-starter__open">
+        <span className="liz-starter__open-label">
+          <Icon name="tune" size={19} aria-hidden />
+          Simulate your life in Zim
+        </span>
+        <Icon name="expand_more" size={20} aria-hidden />
+      </summary>
+
+      <form method="get" action="/plan" className="liz-starter__form">
         {/* Straight to the answer. The reader has told us the four things
             that matter most; making them walk nine screens to see a
             figure is how a start becomes an abandonment. Every other
@@ -105,6 +125,6 @@ export function BudgetStarter({
           </p>
         </div>
       </form>
-    </Card>
+    </details>
   )
 }

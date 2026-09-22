@@ -1,18 +1,19 @@
 import { cookies } from 'next/headers'
-import Image from 'next/image'
 import Link from 'next/link'
 import { type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
 import { REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
 import { basketImpact } from '@/lib/calc/basket-impact'
 import {
   homeCities, homeMovers, homeCoverage,
-  homeShopping, homePower, homeBudget,
+  homePower, homeBudget, homeEssentials,
 } from '@/lib/home-data'
 import { fmtMoney } from '@/lib/format'
 import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
 import { Button, Icon, SectionHeader } from '@/components/ui'
 import { Hero } from '@/components/home/Hero'
+import { Suspense } from 'react'
 import { MonthlyPicture, PictureSwitcher, type PictureMode } from '@/components/home/MonthlyPicture'
+import { EssentialsBasket, EssentialsSkeleton } from '@/components/home/EssentialsBasket'
 import { BudgetStarter } from '@/components/home/BudgetStarter'
 import { PriceChange } from '@/components/home/PriceChange'
 import { productKeyFor } from '@/lib/taxonomy/product-images'
@@ -38,11 +39,23 @@ import { productKeyFor } from '@/lib/taxonomy/product-images'
 
 export const dynamic = 'force-dynamic'
 
+/**
+ * The basket, fetched inside its own boundary.
+ *
+ * Separated so the page can stream: on a cold cache the curation calls
+ * a model, and the hero, the simulator and the month should already be
+ * on screen by the time it answers.
+ */
+async function EssentialsSection({ adults, children }: { adults: number; children: number }) {
+  const basket = await homeEssentials(adults, children)
+  if (!basket || !basket.lines.length) return null
+  return <EssentialsBasket basket={basket} />
+}
+
 type SP = Record<string, string | string[] | undefined>
 
 const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
 
-const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
 
 /* ------------------------------------------------------------------ */
 /* The questions people actually arrive with                           */
@@ -257,7 +270,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
     })
     .slice(0, 6)
 
-  const basics = await homeShopping(REFERENCE_HOUSEHOLD.adults, REFERENCE_HOUSEHOLD.children)
   const power = await homePower()
 
   /* The city rail that stood here is gone.
@@ -298,7 +310,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
       <section className="page liz-sec" id="start">
         <SectionHeader
           title="Start with your situation"
-          subtitle="Four answers and we will work out a month from the prices we actually hold."
+          subtitle="Four answers and we work out a month from the prices we actually hold."
         />
         <BudgetStarter
           cities={cities.map((c) => ({ id: c.id, name: c.name }))}
@@ -368,56 +380,35 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
         </section>
       )}
 
-      {/* ==================== 4. WHAT THINGS COST =================== */}
-      {/* Two sections used to stand here. "What does a month look like"
-          offered four category doorways; "The month's shopping" gave a
-          real basket figure and then offered the same doorway to
-          /products. They were one answer to one question split across
-          two headings and two scroll-lengths, so they are one section
-          with the figure leading and the doorways under it. */}
+      {/* ============ 4. THIS MONTH'S ESSENTIALS BASKET ============= */}
+      {/* A figure and a sentence listing what was supposedly in it stood
+          here: "mealie meal, bread, oil, sugar, rice, beans, milk, eggs,
+          vegetables, soap and washing powder", US$186, and no way to
+          see one real product or one real price. Now the basket is the
+          section — every item that makes up the total is on screen, and
+          the total is the sum of what you can see.
+
+          Streamed, because a cold cache means a model is choosing a
+          dozen products out of four and a half thousand and the rest of
+          the page should not wait for it. */}
       <section className="page liz-sec">
         <SectionHeader
-          title="What things cost"
-          subtitle="Collected from what shops are charging, with the date on every figure."
+          title="This month's essentials basket"
+          subtitle="The groceries and bathroom basics a household actually buys, at what shops are charging now."
+        />
+        <Suspense fallback={<EssentialsSkeleton />}>
+          <EssentialsSection adults={adults} children={children} />
+        </Suspense>
+      </section>
+
+      {/* ================= 5. WHAT A MONTH IS MADE OF =============== */}
+      <section className="page liz-sec">
+        <SectionHeader
+          title="What a month is made of"
+          subtitle="Four lines move a household total more than everything else put together."
         />
 
-        {basics && (
-          <div className="liz-shop">
-            <div className="liz-shop__img">
-              <Image
-                src="/images/home/lifestyle/shopping.webp"
-                alt="Shoppers in the outdoor plaza at Bulawayo Centre"
-                fill
-                loading="lazy"
-                sizes="(max-width: 900px) 100vw, 440px"
-              />
-            </div>
-            <div className="liz-shop__body">
-              <span className="liz-shop__eyebrow">A month&rsquo;s everyday shopping</span>
-              <p className="liz-shop__figure num">
-                {money(basics.typical)}
-                <span className="liz-shop__per">a month</span>
-              </p>
-              <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 10 }}>
-                Mealie meal, bread, oil, sugar, rice, beans, milk, eggs, vegetables, soap and washing
-                powder, for two adults and two children.
-              </p>
-              <ul className="liz-shop__facts">
-                <li>{basics.priced} of {basics.of} items priced from what shops are charging</li>
-                {basics.asOf && <li>Most recent price seen {new Date(basics.asOf).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</li>}
-                {basics.sources.length > 0 && <li>Source: {basics.sources.slice(0, 2).join(', ')}</li>}
-                <li>Rent, school fees and transport are on top of this</li>
-              </ul>
-              <div style={{ marginTop: 16 }}>
-                <Button href="/products" variant="filled" trailingIcon="arrow_forward">
-                  Build your own basket
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="liz-parts" style={{ marginTop: basics ? 26 : 0 }}>
+        <div className="liz-parts">
           {PARTS.map((p) => (
             <Link key={p.label} href={p.href} className="liz-part">
               <span className="liz-part__icon" aria-hidden><Icon name={p.icon} size={22} /></span>

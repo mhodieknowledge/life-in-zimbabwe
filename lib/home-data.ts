@@ -32,6 +32,7 @@ import { rankCitiesByCost } from './calc/cities'
 import { compareCities, type CityComparison, type CompareHousehold } from './calc/compare'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
+import { essentialsBasket } from './calc/staples'
 import { adviseElectricity } from './calc/electricity'
 import type { Lifestyle } from './calc/budget'
 
@@ -231,3 +232,23 @@ export async function cityComparison(
     { revalidate: TTL, tags: [TAG] },
   )()
 }
+
+/**
+ * This month's essentials basket, curated once rather than per reader.
+ *
+ * The curation asks a model to choose a dozen products out of four and
+ * a half thousand, which on the free endpoint can take the better part
+ * of a minute. That is fine to do occasionally and unacceptable to do
+ * while somebody waits for the front page, so it is cached for six
+ * hours — far longer than the rest of this file, because the answer to
+ * "what does a household buy" does not change between breakfast and
+ * lunch even though the prices under it might.
+ *
+ * Prices are re-read on every cache miss, so a stale pick still shows
+ * current money.
+ */
+export const homeEssentials = unstable_cache(
+  async (adults: number, children: number) => essentialsBasket(adults, children),
+  [V, 'home:essentials'],
+  { revalidate: 6 * 60 * 60, tags: [TAG] },
+)

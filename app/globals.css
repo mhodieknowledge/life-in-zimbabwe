@@ -4220,3 +4220,137 @@ table { border-collapse: collapse; width: 100%; }
 .liz-evidence__k { font-size: 12px; color: var(--text-3); }
 
 .liz-evidence__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* ------------------------------------------------------------------ */
+/* The simulator, behind a button                                      */
+/* ------------------------------------------------------------------ */
+
+.liz-starter {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* The whole bar is the button. A summary is focusable and toggles on
+   Enter and Space already, so nothing here re-implements a control the
+   browser ships. */
+.liz-starter__open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 17px 20px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 660;
+  font-size: 15.5px;
+  transition: background var(--dur) var(--ease);
+}
+.liz-starter__open::-webkit-details-marker { display: none; }
+.liz-starter__open:hover { background: var(--surface-2); }
+.liz-starter__open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.liz-starter__open-label { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.liz-starter__open-label svg { color: var(--primary); flex-shrink: 0; }
+
+/* The chevron points the way the next press will move it. */
+.liz-starter__open > svg:last-child {
+  color: var(--text-3);
+  flex-shrink: 0;
+  transition: transform var(--dur) var(--ease);
+}
+.liz-starter[open] .liz-starter__open > svg:last-child { transform: rotate(180deg); }
+.liz-starter[open] .liz-starter__open { border-bottom: 1px solid var(--border); }
+
+.liz-starter__form { padding: 20px; }
+
+/* ------------------------------------------------------------------ */
+/* This month's essentials basket                                      */
+/* ------------------------------------------------------------------ */
+
+.liz-essentials { display: flex; flex-direction: column; gap: 16px; }
+
+/* Small tiles: the point is that a dozen real products fit on screen
+   together, so the eye reads a trolley rather than a list. */
+.liz-essentials__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+@media (min-width: 760px) {
+  .liz-essentials__grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+}
+
+.liz-ecard {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.liz-ecard:hover { background: var(--surface-2); transform: translateY(-1px); }
+
+.liz-ecard__media {
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--bg);
+  margin-bottom: 8px;
+}
+.liz-ecard__media img { object-fit: contain; padding: 6px; }
+
+.liz-ecard__name {
+  font-size: 11.5px;
+  font-weight: 640;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.liz-ecard__qty { font-size: 10.5px; color: var(--text-3); margin-top: 3px; line-height: 1.3; }
+.liz-ecard__cost { font-size: 14px; font-weight: 700; margin-top: 6px; }
+
+.liz-ecard--ghost {
+  aspect-ratio: 3 / 4;
+  background: var(--surface);
+  animation: liz-pulse 1.4s ease-in-out infinite;
+}
+@keyframes liz-pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.55 } }
+@media (prefers-reduced-motion: reduce) { .liz-ecard--ghost { animation: none } }
+
+.liz-essentials__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.liz-essentials__total { font-size: 30px; font-weight: 720; line-height: 1.1; margin-top: 2px; }
+
+.liz-essentials__note {
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-3);
+  max-width: 78ch;
+}
+.liz-essentials__note svg { flex-shrink: 0; margin-top: 3px; }
+
+.liz-essentials__gap {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--caution);
+}
