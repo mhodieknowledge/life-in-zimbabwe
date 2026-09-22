@@ -4008,3 +4008,13 @@ table { border-collapse: collapse; width: 100%; }
   color: var(--text-3);
 }
 .liz-ptile__basis.is-weak { color: var(--caution); font-weight: 600; }
+
+/* A shortcut offered beside its explanation: side by side where there
+   is room, stacked on a phone rather than squeezed. */
+.liz-quickrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}

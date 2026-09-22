@@ -23,6 +23,15 @@ const GROUPS: { key: string; label: string; hint: string; icon: string }[] = [
   { key: 'comfort', label: 'Heating, water and air', hint: 'Usually the expensive ones', icon: 'water_drop' },
 ]
 
+/** The home the picker opens on, as a link straight to its answer. */
+const TYPICAL: string[] = ['fridge', 'lights', 'tv', 'kettle', 'stove']
+
+const TYPICAL_HREF = `/calculators/electricity?${new URLSearchParams([
+  ['people', '3'],
+  ...TYPICAL.map((id) => [`on_${id}`, '1'] as [string, string]),
+  ['go', '1'],
+]).toString()}`
+
 /** "20-6" back into a window, ignoring anything that is not two hours. */
 function parseWindow(raw: string | undefined): ClockWindow | null {
   if (!raw) return null
@@ -96,7 +105,7 @@ export default async function ElectricityCalc({
          will tell them anything. */
       on: simulated || one(`on_${a.id}`) != null
         ? one(`on_${a.id}`) === '1'
-        : ['fridge', 'lights', 'tv', 'kettle', 'stove'].includes(a.id),
+        : TYPICAL.includes(a.id),
       hours: stated ?? (a.usageStyle === 'clock' && win ? windowHours(win) : preset),
       window: win,
     }
@@ -261,6 +270,29 @@ export default async function ElectricityCalc({
         title="Work out my ZESA bill"
         chips={<><StatusChip status="official" size="md" /><Chip icon="calendar_month">Tariff from {fmtDate(tariff.validFrom)}</Chip></>}
       />
+
+      {/* A figure for someone who has not come to fill in a form.
+          The page is right that it should not print an answer while
+          somebody is still ticking boxes — an unasked answer is noise.
+          But a good many readers arrive wanting to know roughly what a
+          month costs and have no intention of describing their kitchen,
+          and for them two taps is one too many. This is a question they
+          asked, on a home the page describes out loud, and it leaves
+          every box below exactly where they were. */}
+      <Card variant="filled" padding={16} style={{ marginTop: 18 }}>
+        <div className="liz-quickrow">
+          <div style={{ minWidth: 0 }}>
+            <p className="t-sm" style={{ fontWeight: 650 }}>Not sure yet?</p>
+            <p className="t-xs" style={{ color: 'var(--text-2)', marginTop: 3 }}>
+              See what a home of three pays running a fridge, lights, a television, a kettle and an
+              electric stove — then change it.
+            </p>
+          </div>
+          <Button href={TYPICAL_HREF} variant="tonal" size="sm" trailingIcon="arrow_forward">
+            Show me that
+          </Button>
+        </div>
+      </Card>
 
       <form method="get" style={{ marginTop: 18 }}>
         <input type="hidden" name="go" value="1" />
