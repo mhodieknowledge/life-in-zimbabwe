@@ -2194,6 +2194,95 @@ table { border-collapse: collapse; width: 100%; }
 }
 
 /* Compare — the lines under each city */
+/* ------------------------------------------------------------------ */
+/* Compare: two cities, side by side                                   */
+/* ------------------------------------------------------------------ */
+
+/* The two city pickers, with the arrow between them on a wide screen
+   and tucked away on a phone, where the two selects simply stack. */
+.liz-cmp-pickers {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: end;
+}
+.liz-cmp-pickers__arrow {
+  display: none;
+  padding-bottom: 13px;
+  color: var(--text-3);
+}
+@media (min-width: 620px) {
+  .liz-cmp-pickers { grid-template-columns: 1fr auto 1fr; }
+  .liz-cmp-pickers--pair { grid-template-columns: 1fr 1fr; }
+  .liz-cmp-pickers__arrow { display: block; }
+}
+
+.liz-cmp-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.liz-cmp-totals__label {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 3px;
+}
+.liz-cmp-totals__value { font-size: 17px; font-weight: 660; }
+
+.liz-cmplines { display: flex; flex-direction: column; gap: 10px; }
+
+.liz-cmpline {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.liz-cmpline__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.liz-cmpline__name { font-size: 15px; font-weight: 650; }
+
+/* Three columns down to the narrowest phone: the whole point of the row
+   is that the two cities and the gap between them are read together. */
+.liz-cmpline__cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+.liz-cmpline__cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liz-cmpline__cell--diff { text-align: right; }
+.liz-cmpline__label {
+  font-size: 11.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-cmpline__value { font-size: 15px; font-weight: 620; }
+
+/* Colour is the second signal, never the only one — the sign is on the
+   number itself, so this still reads without it. */
+.liz-cmpline__value[data-dir='down'] { color: var(--positive); }
+.liz-cmpline__value[data-dir='up'] { color: var(--critical); }
+.liz-cmpline__value[data-dir='flat'] { color: var(--text-3); font-weight: 560; }
+
+.liz-cmpline__why {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 .liz-comparebars {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -3830,3 +3919,67 @@ table { border-collapse: collapse; width: 100%; }
    still tickable — the basket names what it could not price rather than
    dropping it — so the tile has to say so instead of showing US$0.00. */
 .liz-ptile__unpriced { font-size: 12px; color: var(--text-3); font-weight: 500; }
+
+/* ------------------------------------------------------------------ */
+/* Planner: the running estimate                                       */
+/* ------------------------------------------------------------------ */
+
+/* A band on screen from the first answer, with the way out beside it.
+   It sits above the question rather than below, because a reader who
+   has what they came for should not have to scroll past a form to
+   discover they can stop. */
+.liz-running {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 22px;
+}
+
+.liz-running__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.liz-running__label { font-size: 11.5px; color: var(--text-3); }
+.liz-running__value { font-size: 17px; font-weight: 660; }
+.liz-running__note { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+
+.liz-running__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.liz-running__go:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------------ */
+/* Planner: yours against ours                                         */
+/* ------------------------------------------------------------------ */
+
+.liz-assumed { display: flex; flex-direction: column; gap: 2px; }
+.liz-assumed__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.liz-assumed__row:first-child { border-top: 0; }
+/* The icon is a <span> too, so this has to name the label rather than
+   reach for the first one. */
+.liz-assumed__what { flex: 1; min-width: 0; }
+.liz-assumed__fix {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.liz-assumed__fix:hover { text-decoration: underline; }

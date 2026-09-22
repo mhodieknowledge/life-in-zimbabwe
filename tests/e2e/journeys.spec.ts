@@ -12,7 +12,7 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/cities', '/cities/harare-city',
-  '/compare', '/compare?household=1:0', '/products', '/products?aisle=staples',
+  '/compare', '/compare?from=harare-city&to=kadoma&household=1:0', '/products', '/products?aisle=staples',
   '/trends', '/data', '/data/currency',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
@@ -281,20 +281,44 @@ test('the shopping step suggests but never chooses', async ({ page }) => {
   await expect(page.locator('input[name=foodItems]:checked')).toHaveCount(ticked - 1)
 })
 
-test('compare answers which city is cheaper in plain words', async ({ page }) => {
-  /* It used to open on a matrix of rate-basis columns — official, cash,
-     interbank — over rows of COICOP categories. This asks one question. */
-  await open(page, '/compare?household=2:2')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/cheaper to live/i)
+test('compare sets two chosen cities against each other, line by line', async ({ page }) => {
+  /* Two pages ago this was a matrix of rate-basis columns over COICOP
+     rows. One page ago it was every city ranked cheapest first, which
+     answered a question almost nobody arrives with and answered it in
+     the most confident format available — a league table built on rent
+     bands. Now the reader names both places. */
+  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/here, or there/i)
 
-  // Cities are ranked, cheapest first, and the winner is labelled.
-  await expect(page.getByText('Cheapest').first()).toBeVisible()
+  // Both cities are the reader's choice, and both are named in the result.
+  await expect(page.locator('select[name=from]')).toHaveValue('harare-city')
+  await expect(page.locator('select[name=to]')).toHaveValue('bulawayo-city')
 
   // The lines a person weighs, named in words rather than codes.
   for (const line of ['Housing', 'Food', 'Transport']) {
     await expect(page.getByText(line, { exact: true }).first()).toBeVisible()
   }
   await expect(page.getByText(/COICOP|rate basis/i)).toHaveCount(0)
+
+  /* The ranking survives, but not as the answer: it is behind a
+     disclosure, under its own caveat. */
+  await expect(page.getByText(/every city we can price/i)).toBeVisible()
+})
+
+test('compare never turns a missing category into a difference of zero', async ({ page }) => {
+  /* Water and home internet are not collected for anywhere in Zimbabwe.
+     A comparison that showed them as "US$0 difference" would be
+     claiming the two cities charge alike for something we have never
+     priced — the exact failure the whole page exists to avoid. */
+  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
+
+  const water = page.locator('.liz-cmpline').filter({ hasText: 'Water' })
+  await expect(water.getByText('Not comparable')).toBeVisible()
+  await expect(water.getByText('Not shown')).toBeVisible()
+
+  /* And a line that IS identical on both sides says why it is identical,
+     rather than letting the reader read it as a measured finding. */
+  await expect(page.getByText(/one national figure/i).first()).toBeVisible()
 })
 
 test('Ask is a conversation, and the composer is one line until it needs more', async ({ page }) => {
@@ -453,13 +477,11 @@ test('changing the household changes what compare reports', async ({ page }) => 
      cash rate is an engine question, not the question someone choosing a
      city is asking. What must still hold is that the answer responds to
      the household. */
-  await open(page, '/compare?household=1:0')
-  await expect(page.getByText('What one person spends a month')).toBeVisible()
-  const alone = await page.locator('.t-metric-sm').first().innerText()
+  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=1:0')
+  const alone = await page.locator('.liz-cmp-totals__value').first().innerText()
 
-  await open(page, '/compare?household=2:2')
-  await expect(page.getByText('What a family of four spends a month')).toBeVisible()
-  const family = await page.locator('.t-metric-sm').first().innerText()
+  await open(page, '/compare?from=harare-city&to=bulawayo-city&household=2:2')
+  const family = await page.locator('.liz-cmp-totals__value').first().innerText()
 
   expect(family).not.toBe(alone)
 })

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { computeBudget, LIFESTYLES, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
+import { LIFESTYLES, type Budget, type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
+import { planBudget } from '@/lib/home-data'
+import { formatRange } from '@/lib/calc/range'
 import { suburbsOf, suggestHome } from '@/lib/calc/housing'
 import { PROPERTY_TYPES } from '@/data/housing'
 import { APPLIANCES, DEFAULT_PATTERN, USAGE_PATTERN_MAP, patternsFor, type ApplianceId } from '@/lib/calc/appliances'
@@ -160,6 +162,49 @@ function travelDetailApplies(mode: TransportMode | undefined): boolean {
 /** Appliances a fairly ordinary home runs, offered as a shortcut. */
 const TYPICAL_APPLIANCES: ApplianceId[] = ['fridge', 'lights', 'tv', 'kettle', 'stove', 'iron']
 
+/**
+ * Which questions the reader has actually answered.
+ *
+ * The plan lives entirely in the URL, so this is readable off it: a
+ * parameter is present because a step set it. What it buys is the
+ * distinction the result page could not previously draw — between a
+ * figure the reader gave us and one the Balanced preset gave us on
+ * their behalf. Both end up in the same total, and only one of them is
+ * about them.
+ */
+const ANSWERED_BY: Record<Step, string[]> = {
+  city: ['cityId'],
+  area: ['suburbId', 'propertyType', 'bedrooms'],
+  who: ['adults', 'children', 'household'],
+  food: ['foodItems', 'essentials'],
+  power: ['appliances'],
+  travel: ['transportMode'],
+  travelDetail: ['vehicleType', 'farePerTrip'],
+  phone: ['network'],
+  bundle: ['bundleItemId'],
+}
+
+/** What the preset decided, in the reader's words, when they did not. */
+const ASSUMED_LABEL: Record<Step, string> = {
+  city: 'which city',
+  area: 'the part of town and the size of home',
+  who: 'how many of you there are',
+  food: 'what you buy at the shops',
+  power: 'what you run at home',
+  travel: 'how you get around',
+  travelDetail: 'the detail of that journey',
+  phone: 'which network you use',
+  bundle: 'which bundle you buy',
+}
+
+function answeredSteps(sp: SP): Set<Step> {
+  const out = new Set<Step>()
+  for (const step of STEPS) {
+    if (ANSWERED_BY[step].some((k) => sp[k] !== undefined)) out.add(step)
+  }
+  return out
+}
+
 export default async function PlanPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
   const rawStep = one(sp, 'step') ?? 'city'
@@ -196,7 +241,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   /* The answer                                                        */
   /* ---------------------------------------------------------------- */
   if (rawStep === 'result') {
-    const budget = await computeBudget(profile)
+    const budget = await planBudget(profile)
+    const answered = answeredSteps(sp)
+    const assumed = STEPS.filter((st) => !answered.has(st) && !(st === 'travelDetail' && !travelDetailApplies(profile.transportMode)))
     const levers = await computeLevers(profile, budget)
     const driving = biggestVariable(budget)
     const suburbName = suburbs.find((s) => s.id === profile.suburbId)?.name
@@ -233,6 +280,51 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             driving={driving}
           />
         </div>
+
+        {/* Yours against ours ---------------------------------------
+            A total made of nine answers and a total made of two look
+            identical once they are a number, and they are not the same
+            claim. This says which parts of it are about this reader,
+            and puts the unanswered ones one tap away. */}
+        <section style={{ marginTop: 40 }}>
+          <SectionHeader
+            title="What this is built on"
+            subtitle={
+              assumed.length === 0
+                ? 'Every part of this came from your own answers.'
+                : `${STEPS.length - assumed.length} of ${STEPS.length} questions are yours. The rest came from the ${LIFESTYLES.find((l) => l.id === profile.lifestyle)?.label.toLowerCase()} starting point.`
+            }
+          />
+          <Card variant="filled" padding={18}>
+            <div className="liz-assumed">
+              {STEPS.map((st) => {
+                const mine = answered.has(st)
+                const skipped = st === 'travelDetail' && !travelDetailApplies(profile.transportMode)
+                if (skipped) return null
+                return (
+                  <div key={st} className="liz-assumed__row">
+                    <Icon
+                      name={mine ? 'check_circle' : 'radio_button_unchecked'}
+                      size={17}
+                      style={{ color: mine ? 'var(--positive)' : 'var(--text-3)', flexShrink: 0 }}
+                    />
+                    <span
+                      className="liz-assumed__what"
+                      style={{ color: mine ? 'var(--text-1)' : 'var(--text-2)' }}
+                    >
+                      {ASSUMED_LABEL[st].charAt(0).toUpperCase() + ASSUMED_LABEL[st].slice(1)}
+                    </span>
+                    {!mine && (
+                      <a href={hrefFor(st)} className="liz-assumed__fix">
+                        Tell us
+                      </a>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        </section>
 
         <section style={{ marginTop: 40 }}>
           <SectionHeader title="Change something" />
@@ -329,6 +421,29 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const idx = STEPS.indexOf(step)
   const pct = Math.round(((idx + 1) / STEPS.length) * 100)
 
+  /* ---------------------------------------------------------------- */
+  /* The running estimate                                              */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * A figure from the first question onwards, not the ninth.
+   *
+   * Nine questions before any number is a bet that the reader will
+   * finish, and most of them do not — they came to find out roughly
+   * what a month costs, and the form gives them nothing to show for
+   * four answers. So from the moment a city is chosen there is a band
+   * on screen, computed from what has been answered with the preset
+   * standing in for the rest, and every step from there offers to stop.
+   *
+   * It is the same call the result page makes, through the same cache,
+   * so the number a reader watches is the number they land on. A
+   * running total that disagreed with the result would be worse than
+   * no running total.
+   */
+  const answered = answeredSteps(sp)
+  const showRunning = answered.has('city')
+  const running = showRunning ? await planBudget(profile) : null
+
   /* Each step clears the answers it is about to ask for, so going back and
      changing one does not leave the old value in a hidden field. */
   const clears: Record<Step, string[]> = {
@@ -357,6 +472,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <div className="page page-narrow" style={{ paddingBottom: 24 }}>
       <PageHeader eyebrow={`Question ${idx + 1} of ${STEPS.length}`} title={STEP_TITLE[step]} />
       <Progress pct={pct} />
+
+      {running && (
+        <RunningTotal
+          budget={running}
+          answered={answered.size}
+          of={STEPS.length}
+          resultHref={hrefFor('result')}
+        />
+      )}
 
       {opts.aside}
 
@@ -846,6 +970,48 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 function formatData(gb: number): string {
   if (gb >= 1) return `${Number(gb.toFixed(2))} GB`
   return `${Math.round(gb * 1024)} MB`
+}
+
+/**
+ * What it costs so far, and the standing offer to stop here.
+ *
+ * Deliberately a band and not a figure: at two answers in, the number is
+ * mostly preset, and a precise total would be a confident claim about
+ * somebody the reader has not yet described. The count says how much of
+ * it is theirs.
+ */
+function RunningTotal({
+  budget,
+  answered,
+  of,
+  resultHref,
+}: {
+  budget: Budget
+  answered: number
+  of: number
+  resultHref: string
+}) {
+  const money = (v: number) => `US$${Math.round(v).toLocaleString()}`
+  const bare = (v: number) => Math.round(v).toLocaleString()
+  const remaining = of - answered
+
+  return (
+    <div className="liz-running">
+      <div className="liz-running__body">
+        <span className="liz-running__label">So far, about</span>
+        <span className="liz-running__value num">{formatRange(budget.total, money, bare)} a month</span>
+        <span className="liz-running__note">
+          {remaining > 0
+            ? `${answered} of ${of} answered — the rest is our starting assumption`
+            : 'Every question answered'}
+        </span>
+      </div>
+      <a href={resultHref} className="liz-running__go">
+        See it now
+        <Icon name="arrow_forward" size={15} />
+      </a>
+    </div>
+  )
 }
 
 function Progress({ pct }: { pct: number }) {

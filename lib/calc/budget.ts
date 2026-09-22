@@ -123,6 +123,8 @@ export type BudgetCategoryId =
   | 'housing' | 'food' | 'essentials' | 'transport' | 'electricity'
   | 'water' | 'internet' | 'mobile' | 'other'
 
+export type CategoryScope = 'city' | 'national' | 'yours'
+
 export type BudgetCategory = {
   id: BudgetCategoryId
   label: string
@@ -132,6 +134,21 @@ export type BudgetCategory = {
   missing: boolean
   /** Whether leaving it out would materially misstate the total. */
   major: boolean
+  /**
+   * Where the figure comes from, geographically.
+   *
+   *   city     — priced for the place asked about.
+   *   national — one figure that applies everywhere we hold it, because
+   *              that is how the data exists (a ZETDC tariff, a ZERA
+   *              fuel price, a national grocery median), not because the
+   *              cost is genuinely uniform.
+   *   yours    — the reader supplied it, so it is theirs wherever they go.
+   *
+   * Two cities compared on a national line differ by exactly zero. That
+   * zero is the absence of local data, not a finding, and anything that
+   * sets two places side by side has to be able to tell the difference.
+   */
+  scope: CategoryScope
   assumptions: string[]
   warnings: string[]
   sources: SourceRef[]
@@ -174,10 +191,10 @@ const LABELS: Record<BudgetCategoryId, string> = {
 /** Categories whose absence makes a total misleading rather than merely low. */
 const MAJOR: BudgetCategoryId[] = ['housing', 'food', 'transport', 'electricity']
 
-function empty(id: BudgetCategoryId, why: string): BudgetCategory {
+function empty(id: BudgetCategoryId, why: string, scope: CategoryScope = 'national'): BudgetCategory {
   return {
     id, label: LABELS[id], range: ZERO_RANGE, confidence: 'none', missing: true,
-    major: MAJOR.includes(id), assumptions: [], warnings: [why], sources: [], detail: [],
+    major: MAJOR.includes(id), scope, assumptions: [], warnings: [why], sources: [], detail: [],
   }
 }
 
@@ -190,7 +207,7 @@ async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
     return {
       id: 'housing', label: LABELS.housing,
       range: { low: p.housingMonthly, typical: p.housingMonthly, high: p.housingMonthly },
-      confidence: 'high', missing: false, major: true,
+      confidence: 'high', missing: false, major: true, scope: 'yours',
       assumptions: ['Rent is the figure you entered.'], warnings: [], sources: [],
       detail: [{ label: 'Your rent', value: `${p.housingMonthly}` }],
     }
@@ -206,12 +223,12 @@ async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
   })
 
   if (!est) {
-    return empty('housing', `No rent range is held for a ${home.bedrooms}-bedroom ${home.propertyType} here.`)
+    return empty('housing', `No rent range is held for a ${home.bedrooms}-bedroom ${home.propertyType} here.`, 'city')
   }
 
   return {
     id: 'housing', label: LABELS.housing,
-    range: est.range, confidence: est.confidence, missing: false, major: true,
+    range: est.range, confidence: est.confidence, missing: false, major: true, scope: 'city',
     assumptions: est.assumptions, warnings: est.warnings, sources: [],
     detail: [
       { label: 'Home', value: `${home.bedrooms}-bedroom ${home.propertyType}` },
@@ -272,7 +289,7 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
       id: 'food', label: LABELS.food,
       range: bandAround(picked.typical * mult, confidence),
       confidence,
-      missing: false, major: true,
+      missing: false, major: true, scope: 'national',
       assumptions: [
         `${picked.lines.length} item${picked.lines.length === 1 ? '' : 's'} you chose, for ${p.adults + p.children} ${p.adults + p.children === 1 ? 'person' : 'people'}.`,
       ],
@@ -307,7 +324,7 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
     id: 'food', label: LABELS.food,
     range: bandAround(r.typical / Math.max(0.35, covered), confidence),
     confidence: covered < 0.6 ? 'low' : confidence,
-    missing: false, major: true,
+    missing: false, major: true, scope: 'national',
     assumptions: [
       `A basket for ${p.adults} adult${p.adults === 1 ? '' : 's'}${p.children ? ` and ${p.children} child${p.children === 1 ? '' : 'ren'}` : ''}.`,
       ...(covered < 1
@@ -340,6 +357,7 @@ async function essentialsCategory(p: BudgetProfile, currency: string): Promise<B
     /* Not major: a budget missing its soap is still a usable budget, and
        marking it major would flag every plan that left it switched off. */
     major: false,
+    scope: 'national',
     assumptions: [`Soap, washing powder and toothpaste for ${p.adults + p.children} ${p.adults + p.children === 1 ? 'person' : 'people'}.`],
     warnings: r.warnings,
     sources: r.sources,
@@ -363,7 +381,7 @@ async function electricityCategory(p: BudgetProfile): Promise<BudgetCategory> {
   return {
     id: 'electricity', label: LABELS.electricity,
     range: bandAround(r.value, 'moderate'),
-    confidence, missing: false, major: true,
+    confidence, missing: false, major: true, scope: 'national',
     assumptions: [`About ${Math.round(usage.kwhPerMonth)} kWh a month from ${appliances.length} appliances.`],
     warnings: r.warnings, sources: r.sources,
     detail: [{ label: 'Usage', value: `${Math.round(usage.kwhPerMonth)} kWh` }],
@@ -388,7 +406,8 @@ async function transportCategory(p: BudgetProfile, currency: string): Promise<Bu
   if (mode === 'walk') {
     return {
       id: 'transport', label: LABELS.transport, range: ZERO_RANGE, confidence: 'high',
-      missing: false, major: true, assumptions: ['You walk or cycle.'], warnings: [],
+      missing: false, major: true, scope: 'yours',
+      assumptions: ['You walk or cycle.'], warnings: [],
       sources: [], detail: [],
     }
   }
@@ -398,6 +417,7 @@ async function transportCategory(p: BudgetProfile, currency: string): Promise<Bu
     id: 'transport', label: LABELS.transport,
     range: bandAround(r.amount, confidence),
     confidence, missing: r.amount === 0, major: true,
+    scope: r.local ? 'city' : p.farePerTrip != null ? 'yours' : 'national',
     assumptions: r.assumptions, warnings: r.warnings, sources: r.sources,
     detail: [{ label: 'How', value: mode === 'car' ? 'Driving' : mode === 'mixed' ? 'Car and kombi' : 'Kombi or bus' }],
   }
@@ -430,7 +450,7 @@ async function mobileCategory(p: BudgetProfile, currency: string): Promise<Budge
   return {
     id: 'mobile', label: LABELS.mobile,
     range: bandAround(r.total, 'high'),
-    confidence: 'high', missing: false, major: false,
+    confidence: 'high', missing: false, major: false, scope: 'national',
     assumptions: r.assumptions, warnings: r.warnings, sources: r.sources,
     detail: [
       { label: 'Phones', value: String(phones.length) },
@@ -444,7 +464,7 @@ function internetCategory(p: BudgetProfile): BudgetCategory {
     return {
       id: 'internet', label: LABELS.internet,
       range: { low: p.internetMonthly, typical: p.internetMonthly, high: p.internetMonthly },
-      confidence: 'high', missing: false, major: false,
+      confidence: 'high', missing: false, major: false, scope: 'yours',
       assumptions: ['Home internet is the figure you entered.'], warnings: [], sources: [], detail: [],
     }
   }
@@ -478,7 +498,7 @@ function otherCategory(p: BudgetProfile): BudgetCategory {
   return {
     id: 'other', label: LABELS.other,
     range: bandAround(typical, 'low'),
-    confidence: 'low', missing: false, major: false,
+    confidence: 'low', missing: false, major: false, scope: 'national',
     assumptions: ['An allowance for household goods, personal care and small everyday costs, not observed prices.'],
     warnings: [], sources: [], detail: [],
   }

@@ -101,7 +101,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </>
         }
         action={
-          <Button href={`/compare?mode=city&cityA=${loc.id}`} variant="outlined" icon="compare_arrows">
+          <Button href={`/compare?from=${loc.id}`} variant="outlined" icon="compare_arrows">
             Compare
           </Button>
         }

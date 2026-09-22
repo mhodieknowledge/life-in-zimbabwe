@@ -82,6 +82,16 @@ export type TransportEstimate = {
   currency: string
   /** Whether the figure rests on observed prices or on the user's own fare. */
   basis: 'observation' | 'estimate'
+  /**
+   * Whether any part of this figure is specific to the city asked about.
+   *
+   * Fuel is one national price and the fallback fare is a starting
+   * figure, so a transport cost is usually the same wherever you live.
+   * Only a fare actually collected for this city makes it local — and a
+   * comparison between two cities needs to know which, or it will report
+   * a zero difference as if it had measured one.
+   */
+  local: boolean
   confidence: number
   asOf: string | null
   sources: SourceRef[]
@@ -91,7 +101,7 @@ export type TransportEstimate = {
 }
 
 const NONE: Omit<TransportEstimate, 'currency'> = {
-  amount: 0, basis: 'estimate', confidence: 1, asOf: null,
+  amount: 0, basis: 'estimate', local: false, confidence: 1, asOf: null,
   sources: [], steps: [], assumptions: [], warnings: [],
 }
 
@@ -146,6 +156,7 @@ export async function computeTransport(input: TransportInput, currency = 'USD'):
   let confidence = 1
   let sawObservation = false
   let sawEstimate = false
+  let sawLocal = false
 
   /* ---- Car ---- */
   if (input.mode === 'car' || input.mode === 'mixed') {
@@ -197,6 +208,7 @@ export async function computeTransport(input: TransportInput, currency = 'USD'):
       confidence = Math.min(confidence, 0.4)
     } else if (researched) {
       sawObservation = true
+      sawLocal = true
       assumptions.push(`A fare of ${fare.toFixed(2)} ${currency} a trip, which is what this city is currently charging.`)
       if (researched.asOf && (!asOf || researched.asOf > asOf)) asOf = researched.asOf
       confidence = Math.min(confidence, researched.confidence)
@@ -216,6 +228,7 @@ export async function computeTransport(input: TransportInput, currency = 'USD'):
     // A total that leans on a user-supplied fare is not an observation,
     // even when part of it came from the fuel price.
     basis: sawEstimate ? 'estimate' : sawObservation ? 'observation' : 'estimate',
+    local: sawLocal,
     confidence,
     asOf,
     sources,

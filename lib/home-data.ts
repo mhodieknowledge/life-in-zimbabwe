@@ -29,6 +29,7 @@ import { unstable_cache } from 'next/cache'
 import { dataCoverage, priceMovers, locations, observationCountsByLocation } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { rankCitiesByCost } from './calc/cities'
+import { compareCities, type CityComparison, type CompareHousehold } from './calc/compare'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
 import { adviseElectricity } from './calc/electricity'
@@ -40,8 +41,26 @@ const TTL = 300
 /** For `revalidateTag('home')`, should the TTL ever become too slow. */
 const TAG = 'home'
 
+/**
+ * Cache generation. Bump it when a cached value changes SHAPE.
+ *
+ * Next's data cache outlives a deployment — that is the whole point of
+ * it, and it is why the front page is fast. It also means a deploy that
+ * adds a field to a cached object keeps serving the old object, without
+ * that field, for as long as the TTL says. It is not a stale price,
+ * which would be merely old; it is an object the new code reads fields
+ * off and gets `undefined` from, and `undefined` becomes `NaN` becomes
+ * "US$NaN" on a page about money.
+ *
+ * That is exactly what happened when `noiseBand` was added to the city
+ * comparison. The TTL is five minutes so it healed itself, but five
+ * minutes of NaN after every deploy is five minutes too many. Including
+ * a generation in every key means new code never reads an old shape.
+ */
+const V = 'v2'
+
 const cached = <A extends unknown[], R>(name: string, fn: (...a: A) => Promise<R>) =>
-  unstable_cache(fn, [name], { revalidate: TTL, tags: [TAG] })
+  unstable_cache(fn, [V, name], { revalidate: TTL, tags: [TAG] })
 
 /* ------------------------------------------------------------------ */
 /* The same for every visitor                                          */
@@ -129,13 +148,70 @@ export const cityRanking = cached(
  * situations differ only in something the budget ignores share an entry.
  */
 export async function homeBudget(p: BudgetProfile): Promise<Budget> {
+  return unstable_cache(
+    async () => computeBudget(p),
+    [V, 'home:budget', profileKey(p)],
+    { revalidate: TTL, tags: [TAG] },
+  )()
+}
+
+/**
+ * Every field the engine reads, in a stable order.
+ *
+ * It has to be every field. A key built from the six the front page
+ * happens to vary would serve one reader's plan to another whose
+ * answers differed only in the appliances they run — which is not a
+ * stale figure, it is somebody else's. The front page never set those
+ * fields, so the short key was harmless there and would have stopped
+ * being harmless the moment the planner shared this cache.
+ */
+function profileKey(p: BudgetProfile): string {
+  return JSON.stringify([
+    p.cityId, p.suburbId ?? '', p.adults, p.children, p.lifestyle,
+    p.propertyType ?? '', p.bedrooms ?? '', p.housingMonthly ?? '',
+    [...(p.appliances ?? ['-'])].sort(), p.applianceHours ?? {},
+    p.transportMode ?? '', p.tripDistance ?? '', p.tripFrequency ?? '',
+    p.vehicleType ?? '', p.farePerTrip ?? '',
+    (p.phones ?? []).map((x) => `${x.network}:${x.bundleItemId}`).sort(),
+    p.includeEssentials ?? false,
+    p.foodItems === undefined ? '-' : [...p.foodItems].sort(),
+    p.internetMonthly ?? '', p.incomeMonthly ?? '',
+  ])
+}
+
+/**
+ * The planner's running estimate.
+ *
+ * Same cache, same engine, same key — the figure a reader watches move
+ * as they answer is the figure they land on, because it is literally the
+ * same call. Anything else is a promise the result page then breaks.
+ */
+export async function planBudget(p: BudgetProfile): Promise<Budget> {
+  return homeBudget(p)
+}
+
+/**
+ * One city set against another, cached.
+ *
+ * Two whole budgets — around a hundred round trips — for a choice the
+ * reader makes from a short list of cities and three households, so the
+ * same handful of pairings serves nearly everybody. Keyed on the pair in
+ * the order asked, because A-to-B and B-to-A are the same arithmetic but
+ * not the same sentence.
+ */
+export async function cityComparison(
+  cityIdA: string,
+  cityIdB: string,
+  household: CompareHousehold,
+): Promise<CityComparison | null> {
   const key = [
-    p.cityId, p.suburbId ?? '', p.adults, p.children, p.lifestyle, p.housingMonthly ?? '',
+    cityIdA, cityIdB, household.adults, household.children, household.lifestyle,
+    household.housingMonthly ?? '',
   ].join('|')
 
   return unstable_cache(
-    async () => computeBudget(p),
-    ['home:budget', key],
+    async () => compareCities(cityIdA, cityIdB, household),
+    [V, 'compare:cities', key],
     { revalidate: TTL, tags: [TAG] },
   )()
 }
