@@ -132,3 +132,45 @@ describe('what a price movement costs a household', () => {
     expect(basketImpact(mover({ current: 1.0001, previous: 1.0 }), 1, 0)).toBeNull()
   })
 })
+
+describe('the basket the planner was actually given', () => {
+  /* The picker shows the three hundred items shoppableItems() returns;
+     the planner's search covers everything we hold. Resolving the choice
+     through the capped list deleted anything found by name — a reader
+     who searched "matemba", ticked a US$2.10/kg price and pressed Next
+     was told none of their items had a price. */
+  it('prices an item that only the catalogue search can reach', async () => {
+    const { searchGroceryItems, shoppableItems } = await import('../lib/db/queries')
+    const { computeBudget } = await import('../lib/calc/budget')
+
+    const hit = (await searchGroceryItems('matemba', 3))[0]
+    if (!hit) return // no such item in this dataset; nothing to assert
+
+    // The premise: it is priced, and it is NOT in the picker's list.
+    expect(hit.median).toBeGreaterThan(0)
+    const inPicker = (await shoppableItems()).some((i) => i.itemId === hit.id)
+    expect(inPicker).toBe(false)
+
+    const b = await computeBudget({
+      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential', foodItems: [hit.id],
+    })
+    const food = b.categories.find((c) => c.id === 'food')!
+    expect(food.missing).toBe(false)
+    expect(food.range.typical).toBeGreaterThan(0)
+  })
+
+  it('names a chosen id it cannot resolve rather than shrinking the basket', async () => {
+    const { searchGroceryItems } = await import('../lib/db/queries')
+    const { computeBudget } = await import('../lib/calc/budget')
+    const hit = (await searchGroceryItems('matemba', 3))[0]
+    if (!hit) return
+
+    const b = await computeBudget({
+      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential',
+      foodItems: [hit.id, 'zzz-not-a-real-item'],
+    })
+    const food = b.categories.find((c) => c.id === 'food')!
+    expect(food.missing).toBe(false)
+    expect(food.warnings.join(' ')).toMatch(/could not be found/i)
+  })
+})

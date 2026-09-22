@@ -28,7 +28,7 @@ import { estimateHousing, suggestHome, type PropertyType } from './housing'
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
 import { pickedBasketCost } from './basket-pick'
-import { shoppableItems } from '../db/queries'
+import { groceryItemsByIds } from '../db/queries'
 import {
   type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
   roundRange, roundSensibly, weakest, ZERO_RANGE,
@@ -229,8 +229,25 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
   if (p.foodItems) {
     if (!p.foodItems.length) return empty('food', 'No food was chosen for this plan.')
 
-    const all = await shoppableItems()
-    const chosen = all.filter((i) => p.foodItems!.includes(i.itemId))
+    /* Resolve the chosen ids against the catalogue, not against the
+       three hundred items the picker happens to show.
+     *
+     * `shoppableItems()` is capped, and the planner's basket search
+     * covers everything we hold — so filtering the choice through the
+     * capped list silently deleted anything found by name. A reader who
+     * searched "matemba", ticked a US$2.10/kg price and pressed Next was
+     * told "none of the chosen items have a current price", which was
+     * both wrong and the exact opposite of what the search had just
+     * shown them. */
+    const resolved = await groceryItemsByIds(p.foodItems)
+    const chosen = resolved.map((i) => ({ itemId: i.id, name: i.name, unit: i.unit }))
+
+    /* Ids that resolved to nothing at all — a stale link, a merged item,
+       a catalogue entry that has since been pruned. Named rather than
+       dropped, because a basket that quietly shrinks is a basket the
+       reader cannot check. */
+    const unresolved = p.foodItems.filter((id) => !resolved.some((i) => i.id === id))
+
     const picked = await pickedBasketCost(chosen, p.adults, p.children, currency)
     if (!picked) return empty('food', 'None of the chosen items have a current price.')
 
@@ -242,6 +259,15 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
       sourceKind: 'observation',
     })
 
+    const gaps = [
+      ...(picked.unpriced.length
+        ? [`No current price for ${picked.unpriced.length} chosen item${picked.unpriced.length === 1 ? '' : 's'}: ${picked.unpriced.slice(0, 3).join(', ')}.`]
+        : []),
+      ...(unresolved.length
+        ? [`${unresolved.length} chosen item${unresolved.length === 1 ? '' : 's'} could not be found in the catalogue and ${unresolved.length === 1 ? 'is' : 'are'} not in this figure.`]
+        : []),
+    ]
+
     return {
       id: 'food', label: LABELS.food,
       range: bandAround(picked.typical * mult, confidence),
@@ -250,9 +276,7 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
       assumptions: [
         `${picked.lines.length} item${picked.lines.length === 1 ? '' : 's'} you chose, for ${p.adults + p.children} ${p.adults + p.children === 1 ? 'person' : 'people'}.`,
       ],
-      warnings: picked.unpriced.length
-        ? [`No current price for ${picked.unpriced.slice(0, 3).join(', ')}${picked.unpriced.length > 3 ? ` and ${picked.unpriced.length - 3} more` : ''}.`]
-        : [],
+      warnings: gaps,
       sources: picked.sources,
       detail: picked.lines
         .slice()
