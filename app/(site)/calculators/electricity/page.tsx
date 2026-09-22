@@ -131,8 +131,15 @@ export default async function ElectricityCalc({
     const handoff = new URLSearchParams()
     handoff.set('appliances', picked.map((c) => c.appliance.id).join(','))
     for (const c of picked) handoff.set(`h_${c.appliance.id}`, String(c.hours))
-    handoff.set('adults', String(Math.max(1, people - 1)))
-    handoff.set('children', '0')
+    /* The household deliberately does not come across.
+     *
+     * This page asks "who lives there?" to scale cooking and washing,
+     * and knows only a head count — it never asks how many are
+     * children. Turning three people into "two adults, no children"
+     * would answer the planner's household question from one the
+     * reader was asked about electricity, and quietly set the basis for
+     * their food and everyday-costs lines too. The appliance hours
+     * already carry everything this page actually established. */
     handoff.set('step', 'result')
     const budgetHref = `/plan?${handoff.toString()}`
 
