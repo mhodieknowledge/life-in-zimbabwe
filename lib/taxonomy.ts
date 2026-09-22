@@ -24,7 +24,14 @@ export const EXPLORE_GROUPS: ExploreGroup[] = [
     hint: 'Groceries & produce',
     icon: 'shopping_basket',
     categories: ['food', 'food-produce', 'food-staples', 'food-protein', 'food-dairy'],
-    href: '/cost-of-living/food-produce',
+    /* Food goes to the shelf, not to a category page.
+     *
+     * /products and /cost-of-living/food-produce showed the same items
+     * from the same table, and only one of them can put a quantity in a
+     * basket and hand the total to a budget. Sending a reader who
+     * clicked "Food" to the page that cannot do that was the clearest
+     * symptom of the two surfaces overlapping. */
+    href: '/products',
   },
   {
     id: 'housing',

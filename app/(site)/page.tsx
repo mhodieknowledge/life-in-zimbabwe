@@ -62,7 +62,8 @@ const PARTS = [
   {
     label: 'Food',
     sub: 'What feeding your household actually looks like.',
-    href: '/cost-of-living/food-produce',
+    /* The shelf, where a price can become a basket and then a budget. */
+    href: '/products',
     icon: 'shopping_basket',
   },
   {
