@@ -3422,48 +3422,13 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-sec__note a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
 
-/* --- Hero rotation ---------------------------------------------------
-   Three photographs, cross-fading on a pure-CSS loop: no timer, no
-   state, no hydration. Each frame is held for a third of the cycle and
-   fades over a tenth of it, which is slow enough to read as weather
-   rather than as a slideshow demanding attention.
-
-   Under prefers-reduced-motion the animation is dropped entirely and the
-   first frame simply stays — which is also what a browser with the
-   animation unsupported will do, so there is no broken middle state. */
-.liz-vhero__frame {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  animation: liz-hero-cycle 27s var(--ease) infinite;
-  /* Each frame starts one third of a cycle behind the last. The offset
-     is negative so the first frame is already showing on arrival rather
-     than fading up out of nothing, and it counts DOWN from a full cycle
-     (−27s, −18s, −9s) so the photographs come round in the order they
-     are written. Counting up (0, −9s, −18s) runs them 1, 3, 2. */
-  animation-delay: calc((var(--i) - 3) * 9s);
-}
-.liz-vhero__frame:first-child { opacity: 1; }
+/* One photograph, held still. The three that used to cross-fade here
+   were all reused under licences requiring attribution, and this site no
+   longer carries a credits page to give it. */
+.liz-vhero__frame { position: absolute; inset: 0; }
 .liz-vhero__frame img { width: 100%; height: 100%; object-fit: cover; }
 
-@keyframes liz-hero-cycle {
-  0%    { opacity: 0; }
-  3%    { opacity: 1; }
-  30%   { opacity: 1; }
-  36%   { opacity: 0; }
-  100%  { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .liz-vhero__frame { animation: none; opacity: 0; }
-  .liz-vhero__frame:first-child { opacity: 1; }
-}
-
-/* The hero's primary action now leads; the question box follows it and
-   is visibly the quieter of the two. */
 .liz-vhero__actions { margin-top: 22px; }
-.liz-vhero__prompt { margin-top: 26px; max-width: 480px; }
-.liz-vhero__box { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22); }
 
 /* --- Intent routing --------------------------------------------------
    Four questions, each a real destination. Two columns on a phone would
@@ -4299,34 +4264,65 @@ table { border-collapse: collapse; width: 100%; }
 .liz-starter__form { padding: 20px; }
 
 /* ------------------------------------------------------------------ */
-/* This month's essentials basket                                      */
+/* Home sections                                                       */
 /* ------------------------------------------------------------------ */
 
-.liz-essentials { display: flex; flex-direction: column; gap: 16px; }
+.liz-eyebrow {
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 16px;
+}
+.liz-h3 { font-size: 17px; font-weight: 680; margin-bottom: 12px; }
 
-/* Small tiles: the point is that a dozen real products fit on screen
-   together, so the eye reads a trolley rather than a list. */
-.liz-essentials__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+/* The two essentials sit side by side once there is room, because they
+   are the same kind of fact and invite comparison. */
+.liz-essgroup { display: grid; gap: 30px; }
+@media (min-width: 1000px) {
+  .liz-essgroup { grid-template-columns: 1fr 1fr; gap: 26px; align-items: start; }
+}
+.liz-essgroup__item { min-width: 0; }
+
+/* ------------------------------------------------------------------ */
+/* The essentials basket                                               */
+/* ------------------------------------------------------------------ */
+
+.liz-essentials { display: flex; flex-direction: column; gap: 14px; }
+
+/* A rail, not a grid.
+   Thirteen tiles stacked two-wide is most of a phone screen spent
+   scrolling past groceries. Sideways, the basket takes one row at any
+   width and the total stays in view while you push through it. */
+.liz-shelf {
+  display: flex;
   gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 4px;
+  margin-inline: -16px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
-@media (min-width: 760px) {
-  .liz-essentials__grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
-}
+.liz-shelf__item { flex: 0 0 116px; scroll-snap-align: start; }
+@media (min-width: 760px) { .liz-shelf__item { flex-basis: 132px; } }
 
 .liz-ecard {
   display: flex;
   flex-direction: column;
+  height: 100%;
   padding: 10px;
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: inherit;
   text-decoration: none;
   min-width: 0;
-  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease);
 }
-.liz-ecard:hover { background: var(--surface-2); transform: translateY(-1px); }
+.liz-ecard:hover { background: var(--surface-2); }
 
 .liz-ecard__media {
   position: relative;
@@ -4348,117 +4344,115 @@ table { border-collapse: collapse; width: 100%; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.liz-ecard__qty { font-size: 10.5px; color: var(--text-3); margin-top: 3px; line-height: 1.3; }
-.liz-ecard__cost { font-size: 14px; font-weight: 700; margin-top: 6px; }
+.liz-ecard__qty { font-size: 10.5px; color: var(--text-3); margin-top: 3px; }
+.liz-ecard__cost { font-size: 14px; font-weight: 700; margin-top: auto; padding-top: 6px; }
 
 .liz-ecard--ghost {
+  display: block;
   aspect-ratio: 3 / 4;
   background: var(--surface);
+  border-radius: var(--radius-sm);
   animation: liz-pulse 1.4s ease-in-out infinite;
 }
 @keyframes liz-pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.55 } }
 @media (prefers-reduced-motion: reduce) { .liz-ecard--ghost { animation: none } }
 
-.liz-essentials__foot {
+.liz-essentials__foot,
+.liz-power__head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
-.liz-essentials__total { font-size: 30px; font-weight: 720; line-height: 1.1; margin-top: 2px; }
-
-.liz-essentials__note {
-  display: flex;
-  gap: 7px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-3);
-  max-width: 78ch;
-}
-.liz-essentials__note svg { flex-shrink: 0; margin-top: 3px; }
-
-.liz-essentials__gap {
-  font-size: 12.5px;
-  font-weight: 560;
-  color: var(--caution);
-}
+.liz-essentials__sum,
+.liz-power__sum { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.liz-essentials__total,
+.liz-power__figure { font-size: 30px; font-weight: 720; line-height: 1.05; }
+.liz-essentials__per,
+.liz-power__per { font-size: 12.5px; color: var(--text-3); }
 
 /* ------------------------------------------------------------------ */
-/* What keeps the lights on                                            */
+/* A typical month of electricity                                      */
 /* ------------------------------------------------------------------ */
 
-.liz-power {
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  padding: 22px;
-}
+.liz-power { display: flex; flex-direction: column; gap: 16px; }
 
-.liz-power__head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
-}
-.liz-power__eyebrow {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-.liz-power__figure { font-size: 40px; font-weight: 720; line-height: 1.05; margin-top: 6px; }
-.liz-power__sub { font-size: 13px; color: var(--text-2); margin-top: 6px; max-width: 42ch; }
-
-.liz-power__list { list-style: none; margin: 4px 0 0; padding: 0; }
-
-/* A row per appliance: icon, what and for how long, its share as a bar,
-   its units, and what switching it off would save. On a phone the bar
-   drops out — it is the one column that is decoration once the numbers
-   beside it are readable. */
-.liz-power__item {
+/* Tiles rather than a five-column table: on a phone those five columns
+   were fighting over three hundred pixels. Two up is three rows for a
+   six-appliance house, and the costs read down one column. */
+.liz-appliances {
   display: grid;
-  grid-template-columns: 40px 1fr auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  grid-template-columns: 1fr;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-.liz-power__item:last-child { border-bottom: 0; }
-@media (min-width: 720px) {
-  .liz-power__item { grid-template-columns: 40px minmax(0, 1fr) minmax(90px, 1.1fr) 74px 72px; }
-}
+@media (min-width: 440px) { .liz-appliances { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1000px) { .liz-appliances { grid-template-columns: 1fr; } }
+@media (min-width: 1240px) { .liz-appliances { grid-template-columns: 1fr 1fr; } }
 
-.liz-power__icon {
+/* Icon on the left, then a two-line stack, with the cost on its own
+   right-hand column. It was absolutely positioned over the label, which
+   on a phone put "US$15.43" straight through the word "Electric". */
+.liz-appliance {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon label cost'
+    'icon hours cost'
+    'bar  bar   bar';
+  align-items: center;
+  column-gap: 9px;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.liz-appliance__icon {
+  grid-area: icon;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 38px;
-  block-size: 38px;
-  border-radius: 11px;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 9px;
   background: var(--primary-container);
   color: var(--on-primary-container);
 }
-
-.liz-power__what { min-width: 0; }
-.liz-power__label { display: block; font-size: 14.5px; font-weight: 640; }
-.liz-power__hours { display: block; font-size: 12px; color: var(--text-3); margin-top: 1px; }
-
-.liz-power__bar {
-  display: none;
-  block-size: 7px;
+.liz-appliance__label {
+  grid-area: label;
+  font-size: 13px;
+  font-weight: 640;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-appliance__hours {
+  grid-area: hours;
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-appliance__cost {
+  grid-area: cost;
+  align-self: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.liz-appliance__bar {
+  grid-area: bar;
+  block-size: 4px;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
+  margin-top: 10px;
 }
-@media (min-width: 720px) { .liz-power__bar { display: block; } }
-.liz-power__fill {
+.liz-appliance__fill {
   display: block;
   block-size: 100%;
   inline-size: var(--pct);
@@ -4466,20 +4460,92 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--primary);
 }
 
-.liz-power__units { font-size: 13px; color: var(--text-2); text-align: right; white-space: nowrap; }
-.liz-power__cost { font-size: 14.5px; font-weight: 680; text-align: right; white-space: nowrap; }
+/* ------------------------------------------------------------------ */
+/* Today in Zimbabwe                                                   */
+/* ------------------------------------------------------------------ */
 
-.liz-power__note {
-  display: flex;
-  gap: 7px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-3);
+.liz-today { display: grid; gap: 10px; }
+@media (min-width: 760px) { .liz-today { grid-template-columns: 1fr 1fr; } }
+
+.liz-today__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
 }
-.liz-power__note svg { flex-shrink: 0; margin-top: 3px; }
+.liz-today__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur) var(--ease);
+}
+.liz-today__card:hover { background: var(--surface-2); }
+.liz-today__card > svg:last-child { color: var(--text-3); }
+
+.liz-today__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-3);
+  margin-bottom: 10px;
+}
+
+.liz-today__figures { display: flex; gap: 22px; flex-wrap: wrap; }
+.liz-today__fig { display: flex; flex-direction: column; gap: 1px; }
+.liz-today__fig em { font-style: normal; font-size: 11.5px; color: var(--text-3); }
+.liz-today__fig strong { font-size: 20px; font-weight: 700; line-height: 1.1; }
+
+/* ------------------------------------------------------------------ */
+/* Your month                                                          */
+/* ------------------------------------------------------------------ */
+
+.liz-yourmonth {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px;
+  border-radius: var(--radius-md);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  text-decoration: none;
+  transition: filter var(--dur) var(--ease);
+}
+.liz-yourmonth:hover { filter: brightness(0.97); }
+.liz-yourmonth__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.liz-yourmonth__title { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.liz-yourmonth__sub { font-size: 13.5px; opacity: 0.78; line-height: 1.45; }
+
+/* ------------------------------------------------------------------ */
+/* Ask, on the front page                                              */
+/* ------------------------------------------------------------------ */
+
+.liz-askbox { display: flex; flex-direction: column; gap: 10px; }
+.liz-askbox__label { font-size: 13px; color: var(--text-2); }
+.liz-askbox__row { display: flex; gap: 8px; }
+.liz-askbox__row input {
+  flex: 1;
+  min-width: 0;
+  block-size: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 15px;
+  font-family: inherit;
+}
+.liz-askbox__row input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.liz-zimstat { font-size: 12px; color: var(--text-3); }
+.liz-sec--last { padding-bottom: 8px; }
 
 /* ------------------------------------------------------------------ */
 /* The comparison table                                                */
@@ -4569,3 +4635,27 @@ table { border-collapse: collapse; width: 100%; }
 .liz-cmptable__d[data-dir='down'] { color: var(--positive); }
 .liz-cmptable__d[data-dir='up'] { color: var(--critical); }
 .liz-cmptable__d[data-dir='flat'] { color: var(--text-3); font-weight: 560; }
+
+/* ------------------------------------------------------------------ */
+/* Prose                                                               */
+/* ------------------------------------------------------------------ */
+
+.liz-prose { margin-top: 26px; max-width: 66ch; }
+.liz-prose p {
+  font-size: 16px;
+  line-height: 1.68;
+  color: var(--text-2);
+  margin-bottom: 18px;
+}
+.liz-prose h2 {
+  font-size: 19px;
+  font-weight: 690;
+  color: var(--text-1);
+  margin: 34px 0 12px;
+}
+.liz-prose__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 34px;
+}

@@ -26,11 +26,8 @@
  * nothing needs to.
  */
 import { unstable_cache } from 'next/cache'
-import { dataCoverage, priceMovers, locations, observationCountsByLocation } from './db/queries'
+import { dataCoverage, rateSpread, groceryItemsByIds } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
-import { rankCitiesByCost } from './calc/cities'
-import { compareCities, type CityComparison, type CompareHousehold } from './calc/compare'
-import { compareSummary } from './ai/compare-summary'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
 import { essentialsBasket } from './calc/staples'
@@ -68,20 +65,7 @@ const cached = <A extends unknown[], R>(name: string, fn: (...a: A) => Promise<R
 /* The same for every visitor                                          */
 /* ------------------------------------------------------------------ */
 
-export const homeCities = cached('home:cities', async () =>
-  (await locations('city')).filter((c) => c.isMajor),
-)
-
-export const homeMovers = cached('home:movers', async () => priceMovers(40))
-
 export const homeCoverage = cached('home:coverage', async () => dataCoverage())
-
-export const homeLocalPrices = cached('home:local-prices', async () => {
-  /* A Map does not survive the cache's serialisation, so it crosses as
-     entries and is rebuilt by the caller. */
-  const counts = await observationCountsByLocation()
-  return [...counts.entries()]
-})
 
 /**
  * Food plus the cleaning basics, for the reference household.
@@ -145,28 +129,6 @@ export const homePower = cached('home:power', async () => {
  * here rather than duplicated because two callers running the same
  * expensive query under two different caches is how they drift apart.
  */
-export const cityRanking = cached(
-  'city-ranking',
-  async (adults: number, children: number, lifestyle: Lifestyle) =>
-    rankCitiesByCost({ adults, children, lifestyle }),
-)
-
-/* ------------------------------------------------------------------ */
-/* The part that is about the reader                                   */
-/* ------------------------------------------------------------------ */
-
-/**
- * The month itself.
- *
- * Still cached, because "personalised" does not mean unique: the
- * demonstration has one shape, and the switcher offers four cities and
- * three households, so a handful of entries serve everyone who has not
- * told us their own rent. Somebody who has told us theirs misses the
- * cache and pays for one budget — 36 round trips, not 112.
- *
- * Keyed on the fields the engine actually reads, so two readers whose
- * situations differ only in something the budget ignores share an entry.
- */
 export async function homeBudget(p: BudgetProfile): Promise<Budget> {
   return unstable_cache(
     async () => computeBudget(p),
@@ -226,46 +188,7 @@ export async function planBudget(p: BudgetProfile): Promise<Budget> {
   return homeBudget(p)
 }
 
-/**
- * One city set against another, cached.
- *
- * Two whole budgets — around a hundred round trips — for a choice the
- * reader makes from a short list of cities and three households, so the
- * same handful of pairings serves nearly everybody. Keyed on the pair in
- * the order asked, because A-to-B and B-to-A are the same arithmetic but
- * not the same sentence.
- */
-export async function cityComparison(
-  cityIdA: string,
-  cityIdB: string,
-  household: CompareHousehold,
-): Promise<CityComparison | null> {
-  /* Serialised whole rather than listed field by field, for the same
-     reason `profileKey` is: a hand-written list is a correct key until
-     somebody adds a field to the type and forgets this line. */
-  const key = JSON.stringify([cityIdA, cityIdB, Object.entries(household).sort()])
-
-  return unstable_cache(
-    async () => compareCities(cityIdA, cityIdB, household),
-    [V, 'compare:cities', key],
-    { revalidate: TTL, tags: [TAG] },
-  )()
-}
-
-/**
- * This month's essentials basket, curated once rather than per reader.
- *
- * The curation asks a model to choose a dozen products out of four and
- * a half thousand, which on the free endpoint can take the better part
- * of a minute. That is fine to do occasionally and unacceptable to do
- * while somebody waits for the front page, so it is cached for six
- * hours — far longer than the rest of this file, because the answer to
- * "what does a household buy" does not change between breakfast and
- * lunch even though the prices under it might.
- *
- * Prices are re-read on every cache miss, so a stale pick still shows
- * current money.
- */
+/** The curated essentials basket, priced. */
 export const homeEssentials = unstable_cache(
   async (adults: number, children: number) => essentialsBasket(adults, children),
   [V, 'home:essentials'],
@@ -273,53 +196,23 @@ export const homeEssentials = unstable_cache(
 )
 
 /**
- * How many times a summary has come back empty for a given question.
+ * What the country costs today: the rate, and a litre of fuel.
  *
- * The number is part of the cache key, which is the point. A summary
- * that fails — the free endpoint times out, or the draft quotes a
- * figure the grounding check will not accept — must not be remembered
- * as "this comparison has no summary" for the next six hours; the
- * comparison is fine, the one attempt was not. Bumping the count moves
- * the next reader onto a fresh key, so they get a fresh attempt, while
- * a summary that did work stays cached under its stable key.
- *
- * In memory rather than in the data cache, deliberately: a deploy
- * should forget every failure and start again.
+ * Both are national by nature — one rate, one pump price band — which is
+ * why they survived the removal of everything that pretended to be
+ * local. Nothing here is derived; each figure is the latest observation
+ * we hold.
  */
-const summaryAttempt = new Map<string, number>()
-const ATTEMPT_CAP = 500
+export const todaySnapshot = cached('home:today', async () => {
+  const [spread, fuel] = await Promise.all([
+    rateSpread(),
+    groceryItemsByIds(['petrol', 'diesel']),
+  ])
 
-/**
- * The comparison's summary, cached alongside the comparison itself.
- *
- * Writing it costs a model call of up to half a minute on the free
- * endpoint. Doing that once per pair of cities is reasonable; doing it
- * once per reader is not, and the summary does not change between two
- * people asking the same question of the same figures.
- */
-export async function comparisonSummary(
-  cityIdA: string,
-  cityIdB: string,
-  household: CompareHousehold,
-): Promise<{ text: string; provider: string } | null> {
-  const key = JSON.stringify([cityIdA, cityIdB, Object.entries(household).sort()])
-  const attempt = summaryAttempt.get(key) ?? 0
-
-  const result = await unstable_cache(
-    async () => {
-      const cmp = await compareCities(cityIdA, cityIdB, household)
-      if (!cmp) return null
-      return compareSummary(cmp)
-    },
-    [V, 'compare:summary', key, String(attempt)],
-    { revalidate: 6 * 60 * 60, tags: [TAG] },
-  )()
-
-  if (result) {
-    summaryAttempt.delete(key)
-  } else {
-    if (summaryAttempt.size >= ATTEMPT_CAP) summaryAttempt.clear()
-    summaryAttempt.set(key, attempt + 1)
+  return {
+    rates: spread,
+    fuel: fuel
+      .map((f) => ({ id: f.id, name: f.name, price: f.median, currency: f.currency, observedAt: f.observedAt }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
   }
-  return result
-}
+})

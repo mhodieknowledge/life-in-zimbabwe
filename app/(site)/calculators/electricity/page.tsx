@@ -206,7 +206,7 @@ export default async function ElectricityCalc({
             <section style={{ marginTop: 34 }}>
               <SectionHeader
                 title="What each appliance uses"
-                subtitle="Share of your units, and what switching it off would take off the bill."
+               
               />
               <Card variant="filled" padding={4}>
                 {advice.lines.map((l) => (
@@ -224,34 +224,14 @@ export default async function ElectricityCalc({
                   </div>
                 ))}
               </Card>
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 10 }}>
-                The shares add up to your whole bill. The savings do not — because the tariff is
-                stepped, every appliance can fairly claim to be the one pushing you into the dearest
-                band. Each saving is true on its own.
-              </p>
             </section>
 
             {/* Tips and bands share a row on a wide screen rather than
                 stacking into another two screens of scrolling. */}
             <div className="liz-bill__cols">
-              {advice.tips.length > 0 && (
-                <section>
-                  <SectionHeader title="Worth knowing" />
-                  <Card variant="filled" padding={18}>
-                    <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {advice.tips.map((t, i) => (
-                        <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                          <Icon name="info" size={18} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: 1 }} />
-                          <span className="t-sm" style={{ color: 'var(--text-2)' }}>{t}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
-                </section>
-              )}
 
               <section>
-                <SectionHeader title="How ZESA charged it" subtitle="Each band at its own rate, not the whole bill at the top rate." />
+                <SectionHeader title="How ZESA charged it" />
                 <Card variant="filled" padding={18}>
                   {advice.bandSteps.map((s, i) => (
                     <KeyValue

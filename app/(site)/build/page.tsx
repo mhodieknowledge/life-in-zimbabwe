@@ -39,7 +39,7 @@ const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0
  */
 const STEP_MAP: Record<string, string> = {
   household: 'who',
-  place: 'city',
+  place: 'home',
   home: 'adjust',
   travel: 'travel',
   travelDetail: 'travel',
@@ -52,7 +52,6 @@ const STEP_MAP: Record<string, string> = {
 
 /** Builder parameter → planner parameter, where the names differ. */
 const RENAME: Record<string, string> = {
-  locationId: 'cityId',
   mobileNetwork0: 'network',
   mobileBundle0: 'bundleItemId',
 }
@@ -64,7 +63,9 @@ const RENAME: Record<string, string> = {
  * basket search term; the lifestyle vocabularies differ (`modest` is not
  * a planner tier), so it is translated rather than passed through.
  */
-const DROP = new Set(['tenure', 'q', 'basketExclude', 'basketInclude', 'basketExtra', 'phoneCount0', 'lifestyle'])
+/* `locationId` joins these: the planner no longer has a place to put a
+   city, because there was never a city's worth of evidence behind one. */
+const DROP = new Set(['tenure', 'q', 'basketExclude', 'basketInclude', 'basketExtra', 'phoneCount0', 'lifestyle', 'locationId'])
 
 /** The builder's three tiers, in the planner's words. */
 const LIFESTYLE: Record<string, string> = {
@@ -90,7 +91,7 @@ export default async function BuildRedirect({ searchParams }: { searchParams: Pr
   /* An unrecognised step is someone's stale link, not a question — it
      goes to the first one rather than to a 404. */
   const step = one(sp, 'step')
-  q.set('step', (step && STEP_MAP[step]) || 'city')
+  q.set('step', (step && STEP_MAP[step]) || 'home')
 
   const target = `/plan?${q.toString()}`
 

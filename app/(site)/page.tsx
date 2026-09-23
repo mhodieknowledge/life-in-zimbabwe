@@ -1,514 +1,188 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
-import { type BudgetProfile, type Lifestyle } from '@/lib/calc/budget'
-import { REFERENCE_HOUSEHOLD } from '@/lib/calc/cities'
-import { basketImpact } from '@/lib/calc/basket-impact'
-import {
-  homeCities, homeMovers, homeCoverage,
-  homePower, homeBudget, homeEssentials,
-} from '@/lib/home-data'
-import { SITUATION_COOKIE, parseSituation, budgetProfileFor, planHref, householdLine } from '@/lib/situation'
-import { Button, Icon, SectionHeader } from '@/components/ui'
-import { Hero } from '@/components/home/Hero'
 import { Suspense } from 'react'
-import { MonthlyPicture, type PictureMode } from '@/components/home/MonthlyPicture'
+import { homeCoverage, homePower, homeEssentials, todaySnapshot } from '@/lib/home-data'
+import { SITUATION_COOKIE, parseSituation, planHref, householdLine } from '@/lib/situation'
+import { Button, Icon } from '@/components/ui'
+import { Hero } from '@/components/home/Hero'
 import { EssentialsBasket, EssentialsSkeleton } from '@/components/home/EssentialsBasket'
 import { PowerBill } from '@/components/home/PowerBill'
-import { BudgetStarter } from '@/components/home/BudgetStarter'
-import { PriceChange } from '@/components/home/PriceChange'
-import { productKeyFor } from '@/lib/taxonomy/product-images'
 
 /**
  * The front door.
  *
- * The page is one argument, in order: this is Zimbabwe; tell us which
- * question you arrived with; here is a month worked out; here are lives
- * like yours; here is what a month is made of; here is what has moved
- * and whether it touches you; here is where you might live; ask us
- * anything; here is where the numbers come from; help keep them true.
+ * Five blocks, in the order somebody actually needs them: what this is,
+ * what the essentials cost, what the country's numbers are today, a
+ * month worked out for you, and a way to ask.
  *
- * What it is not is an index of features. Every figure below is produced
- * by the same engine the planner runs — nothing on this page is written
- * into the copy, and any section whose data is missing does not render
- * rather than rendering a plausible number.
+ * What it is not, any more, is a tour of a database. It used to open
+ * with a city switcher, a comparison between two cities and a monthly
+ * picture labelled with a place — all of it built on rent bands that
+ * were compiled rather than observed, over price observations that were
+ * never tied to a location in the first place. Removing cities removed
+ * most of the page, which is the correct amount of page to remove when
+ * the data underneath it was never there.
  *
- * Photographs carry the argument. They are real Zimbabwean places under
- * licences that permit reuse, stored in the repository rather than
- * hotlinked, and credited at /credits.
+ * Everything below is either an observation we hold or a figure the
+ * reader gave us. A section with no data does not render.
  */
 
 export const dynamic = 'force-dynamic'
 
 /**
- * The basket, fetched inside its own boundary.
+ * The basket, in its own boundary.
  *
  * Separated so the page can stream: on a cold cache the curation calls
- * a model, and the hero, the simulator and the month should already be
- * on screen by the time it answers.
+ * a model, and the banner should not wait on it.
  */
-async function EssentialsSection({ adults, children }: { adults: number; children: number }) {
-  const basket = await homeEssentials(adults, children)
+async function EssentialsSection() {
+  const basket = await homeEssentials(2, 2)
   if (!basket || !basket.lines.length) return null
   return <EssentialsBasket basket={basket} />
 }
 
-type SP = Record<string, string | string[] | undefined>
+const money = (v: number) => `US$${v.toFixed(2)}`
 
-const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
+export default async function Home() {
+  const remembered = parseSituation((await cookies()).get(SITUATION_COOKIE)?.value)
 
+  const [power, today, coverage] = await Promise.all([
+    homePower(),
+    todaySnapshot(),
+    homeCoverage(),
+  ])
 
-/* ------------------------------------------------------------------ */
-/* The questions people actually arrive with                           */
-/* ------------------------------------------------------------------ */
-
-/**
- * The four lines that move a household total more than the rest put
- * together, each linking to the evidence behind it.
- */
-const PARTS = [
-  {
-    label: 'Housing',
-    sub: 'What you will need for the place you call home.',
-    href: '/cost-of-living/housing',
-    icon: 'home_work',
-  },
-  {
-    label: 'Food',
-    sub: 'What feeding your household actually looks like.',
-    /* The shelf, where a price can become a basket and then a budget. */
-    href: '/products',
-    icon: 'shopping_basket',
-  },
-  {
-    label: 'Getting around',
-    sub: 'Getting to work, to school and everywhere else.',
-    href: '/cost-of-living/fuel',
-    icon: 'directions_bus',
-  },
-  {
-    label: 'Power and water',
-    sub: 'The utilities that keep everyday life running.',
-    href: '/cost-of-living/electricity',
-    icon: 'bolt',
-  },
-]
-
-/**
- * The journeys that are not a budget.
- *
- * Two of the four cards that stood here opened the planner with a
- * household pre-answered, which is what the form above them now does
- * properly and with the reader's own city. What is left is the three
- * other reasons somebody arrives, each landing on a page already able
- * to answer it rather than on a heading over a dead end.
- */
-const INTENTS = [
-  {
-    label: 'Compare two cities',
-    sub: 'The same household, priced in each, line by line.',
-    href: '/compare',
-    icon: 'compare_arrows',
-  },
-  {
-    label: 'Find what something costs',
-    sub: 'Prices as the shops are charging them, with dates.',
-    href: '/products',
-    icon: 'storefront',
-  },
-  {
-    label: 'Ask a question',
-    sub: 'Answered from what we hold, or told it is not held.',
-    href: '/ask',
-    icon: 'auto_awesome',
-  },
-]
-
-/* ------------------------------------------------------------------ */
-/* Lives like yours                                                    */
-
-/* ------------------------------------------------------------------ */
-/* What a month is made of                                             */
-/* ------------------------------------------------------------------ */
-
-
-/** How the three lifestyle presets read in a sentence about a household. */
-const LIFESTYLE_LINE: Record<Lifestyle, string> = {
-  essential: 'covering the basics',
-  balanced: 'comfortable without extravagance',
-  premium: 'more space, more convenience',
-}
-
-/** Household shapes the demonstration can be switched between. */
-const HOUSEHOLDS = [
-  { value: '1:0', label: 'One adult', adults: 1, children: 0 },
-  { value: '2:0', label: 'A couple', adults: 2, children: 0 },
-  { value: '2:2', label: 'Family of four', adults: 2, children: 2 },
-]
-
-
-export default async function Home({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams
-
-  /* ---------------------------------------------------------------- */
-  /* Whose month are we showing?                                       */
-  /* ---------------------------------------------------------------- */
-
-  const jar = await cookies()
-  const remembered = parseSituation(jar.get(SITUATION_COOKIE)?.value)
-
-  const cities = await homeCities()
-  const cityById = new Map(cities.map((c) => [c.id, c]))
-
-  /* A remembered city that no longer exists — a rename, a reseed —
-     degrades to the default rather than pricing nothing. */
-  const knownRemembered = remembered && cityById.has(remembered.cityId) ? remembered : null
-
-  /* The two questions the demonstration can be switched on. A query
-     parameter beats the cookie, because it is the reader's most recent
-     statement about themselves. */
-  const askedCity = one(sp, 'city')
-  const askedHousehold = one(sp, 'household')
-
-  const shapeFromQuery = HOUSEHOLDS.find((h) => h.value === askedHousehold) ?? null
-
-  const cityId =
-    (askedCity && cityById.has(askedCity) ? askedCity : null) ??
-    knownRemembered?.cityId ??
-    (cityById.has('harare-city') ? 'harare-city' : cities[0]?.id)
-
-  const adults = shapeFromQuery?.adults ?? knownRemembered?.adults ?? REFERENCE_HOUSEHOLD.adults
-  const children = shapeFromQuery?.children ?? knownRemembered?.children ?? REFERENCE_HOUSEHOLD.children
-  const lifestyle: Lifestyle = knownRemembered?.lifestyle ?? REFERENCE_HOUSEHOLD.lifestyle
-
-  /* Switching the demonstration says nothing about the reader, so it
-     never promotes an example into "your month". Once we do know them,
-     changing a chip is a what-if on their own situation rather than a
-     restatement of it — and the rent they told us belongs only to the
-     city they told us about. */
-  const switched = Boolean((askedCity && askedCity !== knownRemembered?.cityId) || shapeFromQuery)
-  const mode: PictureMode = !knownRemembered ? 'example' : switched ? 'whatif' : 'yours'
-
-  /* A suburb and a rent belong to the city they were given for. Carrying
-     Hillside and its US$450 into a what-if about Harare would price a
-     Bulawayo suburb in the wrong city, so they are dropped — from the
-     calculation and from the link out of it. */
-  const keepsHome = Boolean(knownRemembered && cityId === knownRemembered.cityId)
-
-  const situationForLink = knownRemembered
-    ? {
-        ...knownRemembered,
-        cityId: cityId ?? knownRemembered.cityId,
-        adults,
-        children,
-        ...(keepsHome ? {} : { suburbId: null, housingMonthly: null }),
-      }
-    : null
-
-  const profile: BudgetProfile = situationForLink
-    ? budgetProfileFor(situationForLink)
-    : { cityId: cityId ?? '', adults, children, lifestyle }
-
-  const budget = cityId ? await homeBudget(profile) : null
-
-  /* The month they told us about, when they are looking at a what-if.
-   *
-   * The page already knew the difference between "your situation" and
-   * "a what-if" and labelled them differently, which was most of the
-   * work. What it did not do was answer the question a what-if is: the
-   * reader changed the city and got a second standalone total, leaving
-   * them to hold the first one in their head and subtract. The
-   * comparison is the point, so the baseline is priced too — through
-   * the same cache, so it is usually free — and stated as a difference. */
-  const baseline =
-    mode === 'whatif' && knownRemembered
-      ? await homeBudget(budgetProfileFor(knownRemembered))
-      : null
-
-  const cityName = cityId ? cityById.get(cityId)?.name ?? 'Zimbabwe' : 'Zimbabwe'
-  const currentShape =
-    HOUSEHOLDS.find((h) => h.adults === adults && h.children === children)?.value ?? `${adults}:${children}`
-
-
-
-  const resumeHref = situationForLink
-    ? planHref(situationForLink, keepsHome ? 'result' : 'area')
-    : `/plan?cityId=${cityId}&household=${currentShape}&lifestyle=${lifestyle}&step=area`
-
-  /* ---------------------------------------------------------------- */
-  /* Everything else on the page                                       */
-  /* ---------------------------------------------------------------- */
-
-  /* A catalogue of ten thousand lines throws up movers nobody budgets
-     around — a gin, a bag of crisps, a novelty cup. Two filters keep the
-     row to things that reach a household.
-
-     The category's own `isEssential` flag does most of the work, and it
-     is better than the name-matching this used to rely on: that dropped
-     diesel and petrol, which are not groceries by any heuristic and are
-     very much a household cost. The product-image key catches the rest —
-     an item that resolves to the generic 'groceries' tile is one the
-     taxonomy does not recognise, which on this catalogue means an
-     import, a novelty or a mis-parsed line.
-
-     Then the ones whose effect on a monthly shop we can actually work
-     out come first, because "what does this mean for me" is the whole
-     point of the section. */
-  const movers = (await homeMovers())
-    .filter((m) => Math.abs(m.changePct) >= 1)
-    .filter((m) => m.essential || productKeyFor(m.name) !== 'groceries')
-    .sort((a, b) => {
-      const ia = basketImpact(a, adults, children) ? 1 : 0
-      const ib = basketImpact(b, adults, children) ? 1 : 0
-      if (ia !== ib) return ib - ia
-      return Math.abs(b.changePct) - Math.abs(a.changePct)
-    })
-    .slice(0, 6)
-
-  const power = await homePower()
-
-  /* The city rail that stood here is gone.
-     It showed ten photographed cities with a rent band under each and a
-     paragraph explaining that the order was not a ranking, that rent was
-     the only line that differed, and that the band was compiled rather
-     than observed. Three disclaimers is what a section looks like when
-     it cannot honestly do the job it is shaped for. /compare now asks
-     the reader which two cities they mean and answers properly, so this
-     was a worse version of a page one link away. */
-
-  const coverage = await homeCoverage()
-  const hasOfficial = coverage.officialStatistics > 0
+  const planLink = remembered ? planHref(remembered) : '/plan'
 
   return (
     <>
-      {/* ==================== 1. THIS IS ZIMBABWE ==================== */}
-      {/* `/plan` with no parameters opens on the first question, so the
-          hero's call to action needs none — and a bare path is what a
-          reader sees when they hover it. */}
-      {/* The call to action points at the form immediately below rather
-          than at the planner's first question. "Tell us about your life"
-          used to open a nine-screen wizard; the four answers that matter
-          are now on this page, so the button scrolls to them instead of
-          navigating away from the thing it is asking for. */}
       <Hero
-        ctaHref={knownRemembered ? '#your-month' : '#start'}
-        ctaLabel={knownRemembered ? 'See your month' : 'Work out my costs'}
+        ctaHref={planLink}
+        ctaLabel={remembered ? 'See your month' : 'Build your monthly picture'}
       />
 
-      {/* ==================== 2. START HERE ========================== */}
-      {/* This replaces two sections that were doing the same job badly.
-          A row of intent cards and a rail of scenario cards were both
-          ways of being sent somewhere else to begin, and between them
-          the page offered no way of beginning on it. The form below is
-          the beginning; the three links under it are the journeys that
-          are not a budget. */}
-      <section className="page liz-sec" id="start">
-        {/* No heading above the button. "Start with your situation"
-            announced a form that was not there yet — the button says
-            what it does, and a title telling the reader to start is a
-            second instruction for the same click. */}
-        <BudgetStarter
-          cities={cities.map((c) => ({ id: c.id, name: c.name }))}
-          defaults={
-            knownRemembered
-              ? {
-                  cityId: knownRemembered.cityId,
-                  household: `${knownRemembered.adults}:${knownRemembered.children}`,
-                  housingMonthly: knownRemembered.housingMonthly ?? undefined,
-                }
-              : undefined
-          }
-        />
+      {/* ==================== ESSENTIALS ============================= */}
+      <section className="page liz-sec" id="essentials">
+        <h2 className="liz-eyebrow">Essentials</h2>
 
-        <div className="liz-elsewhere">
-          {INTENTS.map((i) => (
-            <Link key={i.label} href={i.href} className="liz-elsewhere__link">
-              <Icon name={i.icon} size={17} aria-hidden />
-              <span>
-                <strong>{i.label}</strong>
-                <em>{i.sub}</em>
-              </span>
-              <Icon name="chevron_right" size={16} aria-hidden />
-            </Link>
-          ))}
+        <div className="liz-essgroup">
+          <div className="liz-essgroup__item">
+            <h3 className="liz-h3">Basic food basket</h3>
+            <Suspense fallback={<EssentialsSkeleton />}>
+              <EssentialsSection />
+            </Suspense>
+          </div>
+
+          {power && (
+            <div className="liz-essgroup__item">
+              <h3 className="liz-h3">A typical month of electricity</h3>
+              <PowerBill power={power} />
+            </div>
+          )}
         </div>
       </section>
 
-      {/* ================= 3. YOUR LIFE. YOUR NUMBERS. =============== */}
-      {budget && (
-        <section className="page liz-sec" id="your-month">
-          <SectionHeader
-            title="Your life. Your numbers."
-            subtitle={
-              mode === 'yours'
-                ? 'Worked out from what you told us, on the prices we hold today.'
-                : 'A real household in one city, priced from current data.'
-            }
-          />
-          <MonthlyPicture
-            budget={budget}
-            heading={mode === 'yours' ? `Your month in ${cityName}` : `A month in ${cityName}`}
-            household={householdLine(adults, children)}
-            place={LIFESTYLE_LINE[lifestyle]}
-            mode={mode}
-            baseline={
-              baseline && cityId !== knownRemembered?.cityId
-                ? {
-                    total: baseline.total,
-                    label: cityById.get(knownRemembered!.cityId)?.name ?? 'your city',
-                  }
-                : baseline
-                  ? { total: baseline.total, label: 'the household you told us about' }
-                  : undefined
-            }
-            planHref={resumeHref}
-          />
-        </section>
-      )}
+      {/* ================= TODAY IN ZIMBABWE ========================= */}
+      <section className="page liz-sec" id="today">
+        <h2 className="liz-eyebrow">Today in Zimbabwe</h2>
 
-      {/* ============ 4. THIS MONTH'S ESSENTIALS BASKET ============= */}
-      {/* A figure and a sentence listing what was supposedly in it stood
-          here: "mealie meal, bread, oil, sugar, rice, beans, milk, eggs,
-          vegetables, soap and washing powder", US$186, and no way to
-          see one real product or one real price. Now the basket is the
-          section — every item that makes up the total is on screen, and
-          the total is the sum of what you can see.
-
-          Streamed, because a cold cache means a model is choosing a
-          dozen products out of four and a half thousand and the rest of
-          the page should not wait for it. */}
-      <section className="page liz-sec">
-        <SectionHeader
-          title="This month's essentials basket"
-          subtitle="The groceries and bathroom basics a household actually buys, at what shops are charging now."
-        />
-        <Suspense fallback={<EssentialsSkeleton />}>
-          <EssentialsSection adults={adults} children={children} />
-        </Suspense>
-      </section>
-
-      {/* ================= 5. WHAT A MONTH IS MADE OF =============== */}
-      <section className="page liz-sec">
-        <SectionHeader
-          title="What a month is made of"
-          subtitle="Four lines move a household total more than everything else put together."
-        />
-
-        <div className="liz-parts">
-          {PARTS.map((p) => (
-            <Link key={p.label} href={p.href} className="liz-part">
-              <span className="liz-part__icon" aria-hidden><Icon name={p.icon} size={22} /></span>
-              <span className="liz-part__body">
-                <span className="liz-part__title">{p.label}</span>
-                <span className="liz-part__sub">{p.sub}</span>
+        <div className="liz-today">
+          {today.rates && (
+            <Link href="/data/currency" className="liz-today__card">
+              <span className="liz-today__body">
+                <span className="liz-today__label">
+                  <Icon name="currency_exchange" size={17} aria-hidden />
+                  Exchange rates
+                </span>
+                <span className="liz-today__figures">
+                  <span className="liz-today__fig">
+                    <em>Official</em>
+                    <strong className="num">{today.rates.official.toFixed(2)}</strong>
+                  </span>
+                  <span className="liz-today__fig">
+                    <em>Cash</em>
+                    <strong className="num">{today.rates.cash.toFixed(2)}</strong>
+                  </span>
+                  <span className="liz-today__fig">
+                    <em>Gap</em>
+                    <strong className="num">{Math.round(today.rates.spreadPct)}%</strong>
+                  </span>
+                </span>
               </span>
               <Icon name="chevron_right" size={18} aria-hidden />
             </Link>
-          ))}
-        </div>
+          )}
 
-      </section>
-
-      {/* ============== 6. WHAT KEEPS THE LIGHTS ON ================= */}
-      {/* This was a paragraph — everything in it true, none of it
-          checkable. A reader could not tell whether the house being
-          described was theirs, and could not answer the one question
-          they actually have, which is whether the geyser is the
-          problem. The appliances are the section now. */}
-      {power && power.appliances.length > 0 && (
-        <section className="page liz-sec">
-          <SectionHeader
-            title="What keeps the lights on"
-            subtitle="A family home on ZETDC's current tariff, appliance by appliance."
-          />
-          <PowerBill power={power} />
-        </section>
-      )}
-
-      {/* ===================== 7. WHAT'S CHANGING =================== */}
-      {movers.length > 0 && (
-        <section className="liz-sec">
-          <div className="page">
-            <SectionHeader
-              title="What's changing"
-              subtitle="Individual prices that have moved — and whether the move reaches your household."
-              action="All trends"
-              actionHref="/trends"
-            />
-          </div>
-          <div className="page liz-changes" role="list">
-            {movers.map((m) => (
-              <div role="listitem" key={m.itemId}>
-                <PriceChange
-                  mover={m}
-                  impact={basketImpact(m, adults, children)}
-                  impactIsExample={mode === 'example'}
-                  href={`/products?q=${encodeURIComponent(m.name)}`}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="page">
-            <p className="t-xs liz-sec__note">
-              These are single products moving. That is not inflation — inflation is a basket-wide
-              figure measured across the whole economy, and ZIMSTAT&rsquo;s is on the{' '}
-              <Link href="/trends">trends page</Link> under its own name.
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* ============ 6. WHERE THE NUMBERS COME FROM ================ */}
-      {/* Three sections stood here: a row of Ask prompts, a paragraph
-          about sources with two tags under it, and a photographed panel
-          asking for contributions. They are one argument — this is
-          evidence, here is how much of it there is, here is how it gets
-          better — so they are one section. */}
-      <section className="page liz-sec">
-        <SectionHeader
-          title="Where the numbers come from"
-          subtitle="Official statistics for the foundation, collected shop prices to keep it current, and community reports for what neither reaches."
-        />
-
-        <div className="liz-evidence">
-          <div className="liz-evidence__figures">
-            <div className="liz-evidence__stat">
-              <span className="liz-evidence__n num">{coverage.currentObservations.toLocaleString()}</span>
-              <span className="liz-evidence__k">prices in the current currency era</span>
-            </div>
-            {hasOfficial && (
-              <div className="liz-evidence__stat">
-                <span className="liz-evidence__n num">{coverage.officialStatistics.toLocaleString()}</span>
-                <span className="liz-evidence__k">official statistics</span>
-              </div>
-            )}
-            {coverage.latest && (
-              <div className="liz-evidence__stat">
-                <span className="liz-evidence__n">
-                  {new Date(coverage.latest).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+          {today.fuel.length > 0 && (
+            <Link href="/calculators/fuel" className="liz-today__card">
+              <span className="liz-today__body">
+                <span className="liz-today__label">
+                  <Icon name="local_gas_station" size={17} aria-hidden />
+                  Fuel prices
                 </span>
-                <span className="liz-evidence__k">most recent collection</span>
-              </div>
-            )}
-          </div>
-
-          <p className="t-sm" style={{ color: 'var(--text-2)', maxWidth: '60ch' }}>
-            Every figure on this site carries where it came from and when. Where we hold nothing, the
-            page says so rather than estimating — a missing rent is a missing rent, not a zero.{' '}
-            <Link href="/data">See the evidence</Link> or{' '}
-            <Link href="/about">read how it is collected</Link>.
-          </p>
-
-          <div className="liz-evidence__actions">
-            <Button href="/contribute" variant="filled" trailingIcon="arrow_forward">
-              Report a price you paid
-            </Button>
-            <Button href="/ask" variant="text" icon="auto_awesome">
-              Ask a question instead
-            </Button>
-          </div>
+                <span className="liz-today__figures">
+                  {today.fuel.map((f) => (
+                    <span key={f.id} className="liz-today__fig">
+                      <em>{f.name}</em>
+                      <strong className="num">{money(f.price)}</strong>
+                    </span>
+                  ))}
+                </span>
+              </span>
+              <Icon name="chevron_right" size={18} aria-hidden />
+            </Link>
+          )}
         </div>
       </section>
 
+      {/* ==================== YOUR MONTH ============================= */}
+      <section className="page liz-sec" id="your-month">
+        <h2 className="liz-eyebrow">Your month</h2>
+
+        <Link href={planLink} className="liz-yourmonth">
+          <span className="liz-yourmonth__body">
+            <strong className="liz-yourmonth__title">Build your personal monthly picture</strong>
+            <span className="liz-yourmonth__sub">
+              {remembered
+                ? `Picking up where you left off — ${householdLine(remembered.adults, remembered.children)}.`
+                : 'Your home, your household, your shopping, your power. Worked out line by line.'}
+            </span>
+          </span>
+          <Icon name="arrow_forward" size={20} aria-hidden />
+        </Link>
+      </section>
+
+      {/* ================= ASK LIFE IN ZIM =========================== */}
+      <section className="page liz-sec" id="ask">
+        <h2 className="liz-eyebrow">Ask Life in Zim</h2>
+
+        <form method="get" action="/ask" className="liz-askbox">
+          <label className="liz-askbox__label" htmlFor="liz-home-ask">
+            Ask about prices, rates or what a month costs
+          </label>
+          <div className="liz-askbox__row">
+            <input
+              id="liz-home-ask"
+              type="search"
+              name="q"
+              maxLength={500}
+              placeholder="What is a loaf of bread costing now?"
+            />
+            <Button type="submit" variant="filled" icon="auto_awesome">
+              Ask
+            </Button>
+          </div>
+        </form>
+      </section>
+
+      {/* The one attribution that stays. */}
+      {coverage && (
+        <section className="page liz-sec liz-sec--last">
+          <p className="liz-zimstat">
+            Official statistics from ZIMSTAT, the Zimbabwe National Statistics Agency.
+          </p>
+        </section>
+      )}
     </>
   )
 }

@@ -5,7 +5,7 @@ import { refCategories } from '@/lib/db/reference'
 import { locations } from '@/lib/db/queries'
 import { contributionSchema, submitContribution, clientFingerprint, contributionStats } from '@/lib/contributions'
 import { rateLimit } from '@/lib/ratelimit'
-import { coverageGaps, localCoverage } from '@/lib/calc/gaps'
+import { coverageGaps } from '@/lib/calc/gaps'
 import { PageHeader, SectionHeader, Card, Chip, Button, Icon, Disclosure } from '@/components/ui'
 import { StatusChip } from '@/components/data'
 import { Field, FieldGrid, TextInput, Textarea, Select, SegmentedField } from '@/components/form'
@@ -80,13 +80,18 @@ export default async function ContributePage({
   const cats = [...(await refCategories())].sort((a, b) => a.sortOrder - b.sortOrder)
   const stats = await contributionStats()
   const today = new Date().toISOString().slice(0, 10)
-  const [gaps, coverage] = await Promise.all([coverageGaps(), localCoverage()])
+  const gaps = await coverageGaps()
 
   /* Following an ask should land on a form that already says what was
      asked for. Anything else makes the reader type out the thing they
      just tapped. */
   const prefillItem = one('item') ?? ''
-  const prefillCity = cities.some((c) => c.id === one('city')) ? one('city')! : 'harare-city'
+  /* No default.
+     A price is an observation of a place, and pre-answering that
+     question for a contributor is how an observation gets filed under
+     a town nobody saw it in. This field is also the only route by which
+     local data will ever exist here, so it is worth getting right. */
+  const prefillCity = cities.some((c) => c.id === one('city')) ? one('city')! : ''
 
   return (
     <div className="page" style={{ paddingBottom: 48 }}>
@@ -185,7 +190,14 @@ export default async function ContributePage({
             <p className="t-label" style={{ margin: '28px 0 16px' }}>Where and when</p>
             <FieldGrid>
               <Field label="Town or city">
-                <Select name="locationId" defaultValue={prefillCity} options={cities.map((c) => ({ value: c.id, label: c.name }))} />
+                <Select
+                  name="locationId"
+                  defaultValue={prefillCity}
+                  options={[
+                    { value: '', label: 'Where did you see it?' },
+                    ...cities.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
               </Field>
               <Field label="Date you saw it">
                 <TextInput type="date" name="observedAt" required defaultValue={today} max={today} />
@@ -216,14 +228,7 @@ export default async function ContributePage({
         </Card>
 
         <div>
-          <SectionHeader
-            title="Most useful right now"
-            subtitle={
-              coverage.withPrices < coverage.total
-                ? `Read off what we are missing today. ${coverage.withPrices} of ${coverage.total} cities has a price of its own.`
-                : 'Read off what we are missing today.'
-            }
-          />
+          <SectionHeader title="Most useful right now" />
           <Card variant="outlined" padding={18}>
             {gaps.length === 0 ? (
               <p className="t-sm" style={{ color: 'var(--text-2)' }}>

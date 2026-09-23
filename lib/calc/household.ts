@@ -22,7 +22,6 @@ import { genericPrice } from '../db/queries'
 import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
-import { estimateHousing } from './housing'
 import type { CostLine, HouseholdCost, HouseholdProfile, SourceRef } from './types'
 
 /**
@@ -430,100 +429,19 @@ async function housingLine(p: HouseholdProfile, currency: string): Promise<CostL
     }
   }
 
-  // Rental listings cannot be collected (propertybook disallows /residential/;
-  // other portals return 403), so rent comes from community contributions
-  // and labelled estimates only. See docs/planning/00-research-findings.md §6.
-  const est = (await db
-    .select()
-    .from(schema.estimates)
-    .where(inArray(schema.estimates.categoryId, ['housing']))
-    .all())
-    .filter((e) => e.itemId === `rent-${p.housingType}` && (e.locationId === p.locationId || e.locationId == null))
-    .sort((a, b) => (a.locationId === p.locationId ? -1 : 1))[0]
-
-  /* Nothing in `estimates`, so ask where the rest of the platform asks.
+  /* No estimate, in either table, ever.
    *
-   * This branch used to return "rent is not included" and every caller
-   * of this engine took it at face value — because the `estimates`
-   * table is empty and always has been. The city pages therefore
-   * published a family of four at US$356 a month in Harare, Bulawayo
-   * and Mutare alike, three identical rent-free totals presented as a
-   * cost of living, while the planner said US$810 for the same
-   * household from the same database.
-   *
-   * `housingRanges` is where the rent bands actually live — 306 rows,
-   * ten cities, the table `computeBudget` has been reading all along.
-   * Reading it here makes the two engines agree on the line that
-   * decides the answer. */
-  if (!est) {
-    const shape = HOUSING_SHAPE[p.housingType]
-    const band = shape
-      ? await estimateHousing({
-          cityId: p.locationId,
-          propertyType: shape.propertyType,
-          bedrooms: shape.bedrooms,
-        })
-      : null
-
-    if (!band) {
-      return await emptyLine(
-        'housing',
-        'Rent is not included — we hold no rent band for this kind of home here. Add yours to complete the total.',
-      )
-    }
-
-    let amount = band.range.typical
-    const warnings: string[] = []
-    if (band.currency !== currency) {
-      const c = await tryConvert(amount, band.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
-      if (c) amount = c.value
-      else warnings.push(`Could not convert rent from ${band.currency} to ${currency}.`)
-    }
-
-    const ref = await sourceRef(band.sourceKind === 'community' ? 'community' : 'editorial')
-    return {
-      categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
-      amount: Number(amount.toFixed(2)), currency,
-      basis: band.sourceKind === 'community' ? 'community' : 'estimate',
-      confidence: CONFIDENCE_VALUE[band.confidence], asOf: band.observedAt, sources: ref ? [ref] : [],
-      steps: [{
-        label: 'Rent',
-        detail: `${HOUSING_TYPES[p.housingType].label}, band ${Math.round(band.range.low)}–${Math.round(band.range.high)} ${band.currency}`,
-        value: Number(amount.toFixed(2)),
-        unit: currency,
-      }],
-      assumptions: [band.basisNote],
-      warnings: [
-        ...warnings,
-        ...band.warnings,
-        'Rent is the least certain figure here. Rental listings cannot be collected, so this rests on a compiled band rather than observed lettings.',
-      ],
-    }
-  }
-
-  const mid = (est.valueMin + est.valueMax) / 2
-  let amount = mid
-  const warnings: string[] = []
-  if (est.currency !== currency) {
-    const c = await tryConvert(mid, est.currency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
-    if (c) amount = c.value
-    else warnings.push(`Could not convert rent from ${est.currency} to ${currency}.`)
-  }
-
-  const ref = await sourceRef(est.author === 'community' ? 'community' : 'editorial')
-  return {
-    categoryId: 'housing', categoryName: meta.name, domain: meta.domain, isEssential: true,
-    amount: Number(amount.toFixed(2)), currency,
-    basis: est.author === 'community' ? 'community' : 'estimate',
-    confidence: est.confidence, asOf: est.validFrom, sources: ref ? [ref] : [],
-    steps: [{ label: 'Rent', detail: `${HOUSING_TYPES[p.housingType].label}, range ${est.valueMin}–${est.valueMax} ${est.currency}`, value: Number(amount.toFixed(2)), unit: currency }],
-    assumptions: [est.basisNote],
-    warnings: [
-      ...warnings,
-      'Rent is the least certain figure on this page. We cannot collect rental listings, so this rests on a reference range rather than observed prices.',
-    ],
-  }
+   * Rent used to come from a band held per city, and every one of those
+   * bands was compiled rather than observed. A number nobody had seen,
+   * in the largest line of the budget, wearing a city's name to look
+   * local. So the line is the reader's figure or it is not there, and
+   * the total says what it is missing. */
+  return await emptyLine(
+    'housing',
+    'Rent is not included. Add what you pay to complete the total.',
+  )
 }
+
 
 async function communicationsLine(p: HouseholdProfile, currency: string): Promise<CostLine> {
   const meta = await categoryMeta('communications')

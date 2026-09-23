@@ -25,8 +25,6 @@ export const SITUATION_COOKIE = 'liz-situation'
 export const SITUATION_MAX_AGE = 60 * 60 * 24 * 365
 
 export type Situation = {
-  cityId: string
-  suburbId: string | null
   adults: number
   children: number
   lifestyle: Lifestyle
@@ -42,30 +40,24 @@ function clampInt(v: unknown, min: number, max: number): number | null {
 }
 
 /**
- * `cityId|suburbId|adults|children|lifestyle|housingMonthly`.
+ * `adults|children|lifestyle|housingMonthly`.
  *
  * A pipe-separated string rather than JSON so it survives a round trip
  * through a cookie without encoding, and so a human reading their own
  * cookie jar can see exactly what we kept.
+ *
+ * This used to begin with a city and a suburb. A cookie still carrying
+ * them parses to nothing — the first field is no longer a number — and
+ * absent is exactly the right reading of a plan built on a place we
+ * never had prices for.
  */
 export function encodeSituation(s: Situation): string {
-  return [
-    s.cityId,
-    s.suburbId ?? '',
-    s.adults,
-    s.children,
-    s.lifestyle,
-    s.housingMonthly ?? '',
-  ].join('|')
+  return [s.adults, s.children, s.lifestyle, s.housingMonthly ?? ''].join('|')
 }
 
 export function parseSituation(raw: string | undefined | null): Situation | null {
   if (!raw) return null
-  const [cityId, suburbId, adults, children, lifestyle, housing] = raw.split('|')
-
-  /* A city id we do not recognise is checked against the database by the
-     caller; the shape check here only rejects obvious junk. */
-  if (!cityId || !/^[a-z0-9-]{2,64}$/.test(cityId)) return null
+  const [adults, children, lifestyle, housing] = raw.split('|')
 
   const a = clampInt(adults, 1, 12)
   const c = clampInt(children, 0, 12)
@@ -75,8 +67,6 @@ export function parseSituation(raw: string | undefined | null): Situation | null
   const rent = Number(housing)
 
   return {
-    cityId,
-    suburbId: suburbId && /^[a-z0-9-]{2,64}$/.test(suburbId) ? suburbId : null,
     adults: a,
     children: c,
     lifestyle: lifestyle as Lifestyle,
@@ -87,8 +77,6 @@ export function parseSituation(raw: string | undefined | null): Situation | null
 /** The subset of a plan worth remembering. */
 export function situationFrom(p: BudgetProfile): Situation {
   return {
-    cityId: p.cityId,
-    suburbId: p.suburbId ?? null,
     adults: p.adults,
     children: p.children,
     lifestyle: p.lifestyle,
@@ -99,8 +87,6 @@ export function situationFrom(p: BudgetProfile): Situation {
 /** Feed a remembered situation straight back into the budget engine. */
 export function budgetProfileFor(s: Situation): BudgetProfile {
   return {
-    cityId: s.cityId,
-    suburbId: s.suburbId,
     adults: s.adults,
     children: s.children,
     lifestyle: s.lifestyle,
@@ -111,13 +97,11 @@ export function budgetProfileFor(s: Situation): BudgetProfile {
 /** Where "see your full picture" should land, with the plan pre-filled. */
 export function planHref(s: Situation, step = 'result'): string {
   const q = new URLSearchParams({
-    cityId: s.cityId,
     adults: String(s.adults),
     children: String(s.children),
     lifestyle: s.lifestyle,
     step,
   })
-  if (s.suburbId) q.set('suburbId', s.suburbId)
   if (s.housingMonthly != null) q.set('housingMonthly', String(s.housingMonthly))
   return `/plan?${q.toString()}`
 }

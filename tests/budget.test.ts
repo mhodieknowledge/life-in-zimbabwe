@@ -10,7 +10,6 @@ import {
   formatRange, sumRanges,
 } from '../lib/calc/range'
 import { computeBudget } from '../lib/calc/budget'
-import { suggestHome } from '../lib/calc/housing'
 
 const today = new Date().toISOString().slice(0, 10)
 const longAgo = '2021-01-01'
@@ -105,21 +104,21 @@ describe('bands', () => {
 
 describe('the budget', () => {
   it('never returns a complete-looking total with housing missing', async () => {
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 2, children: 2, lifestyle: 'balanced' })
     const housing = b.categories.find((c) => c.id === 'housing')!
     // Either housing is priced, or completeness says the total is partial.
     expect(housing.missing ? !b.completeness.complete : housing.range.typical > 0).toBe(true)
   })
 
   it('puts a band around the total rather than a single figure', async () => {
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 1, children: 0, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 1, children: 0, lifestyle: 'balanced' })
     expect(b.total.high).toBeGreaterThan(b.total.low)
     expect(b.total.typical).toBeGreaterThanOrEqual(b.total.low)
     expect(b.total.typical).toBeLessThanOrEqual(b.total.high)
   })
 
   it('grades the whole budget no higher than its weakest priced part', async () => {
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 1, children: 0, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 1, children: 0, lifestyle: 'balanced' })
     const order = ['none', 'low', 'moderate', 'high']
     const worst = b.categories
       .filter((c) => !c.missing)
@@ -127,35 +126,32 @@ describe('the budget', () => {
     expect(order.indexOf(b.confidence)).toBe(worst)
   })
 
-  it('costs more in a low-density suburb than a high-density one', async () => {
-    const kumalo = await computeBudget({ cityId: 'bulawayo-city', suburbId: 'byo-kumalo', adults: 2, children: 2, lifestyle: 'balanced' })
-    const nkulumane = await computeBudget({ cityId: 'bulawayo-city', suburbId: 'byo-nkulumane', adults: 2, children: 2, lifestyle: 'balanced' })
-    expect(kumalo.total.typical).toBeGreaterThan(nkulumane.total.typical)
-  })
-
   it('scales with the household', async () => {
-    const solo = await computeBudget({ cityId: 'bulawayo-city', adults: 1, children: 0, lifestyle: 'balanced' })
-    const family = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
+    const solo = await computeBudget({ adults: 1, children: 0, lifestyle: 'balanced' })
+    const family = await computeBudget({ adults: 2, children: 2, lifestyle: 'balanced' })
     expect(family.total.typical).toBeGreaterThan(solo.total.typical)
   })
 
   it('reports what is left when income is given', async () => {
     const b = await computeBudget({
-      cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced', incomeMonthly: 1500,
+      adults: 2, children: 2, lifestyle: 'balanced', incomeMonthly: 1500,
     })
     expect(b.affordability).toBeDefined()
-    expect(b.affordability!.remaining.typical).toBeCloseTo(1500 - b.total.typical, 0)
+    /* Rounded the same way every other figure on the page is, so the
+       sentence about what is left cannot disagree with the total above
+       it by a few dollars of unrounded arithmetic. */
+    expect(b.affordability!.remaining.typical).toBe(roundSensibly(1500 - b.total.typical))
   })
 
   it('calls a budget short when the cost exceeds the income', async () => {
     const b = await computeBudget({
-      cityId: 'harare-city', suburbId: 'hre-borrowdale', adults: 2, children: 3, lifestyle: 'premium', incomeMonthly: 200,
+      adults: 2, children: 3, lifestyle: 'premium', housingMonthly: 900, incomeMonthly: 200,
     })
     expect(b.affordability!.pressure).toBe('deficit')
   })
 
   it('explains what the numbers mean in plain language', async () => {
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 2, children: 2, lifestyle: 'balanced' })
     expect(b.insights.length).toBeGreaterThan(0)
     // Every insight is a sentence, not a label or a bare figure.
     for (const i of b.insights) expect(i).toMatch(/\w+\s\w+.*\./)
@@ -165,7 +161,7 @@ describe('the budget', () => {
     /* This used to be the first line of `insights`. It now leads the
        result as "what's driving your cost", so it is asserted where it
        actually lives — and not duplicated four lines further down. */
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 2, children: 2, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 2, children: 2, lifestyle: 'balanced' })
     const driving = biggestVariable(b)
     expect(driving).not.toBeNull()
     expect(driving!.share).toBeGreaterThan(0)
@@ -222,7 +218,7 @@ describe('the budget', () => {
   })
 
   it('names missing categories rather than silently zeroing them', async () => {
-    const b = await computeBudget({ cityId: 'bulawayo-city', adults: 1, children: 0, lifestyle: 'balanced' })
+    const b = await computeBudget({ adults: 1, children: 0, lifestyle: 'balanced' })
     // Water and home internet are not collected; they must be declared.
     const ids = b.completeness.missing.map((m) => m.id)
     expect(ids).toContain('water')
@@ -230,12 +226,3 @@ describe('the budget', () => {
   })
 })
 
-describe('home suggestion', () => {
-  it('reads a family of four as a three-bedroom house', () => {
-    expect(suggestHome(2, 2)).toEqual({ propertyType: 'house', bedrooms: 3 })
-  })
-
-  it('puts one person in a one-bedroom flat', () => {
-    expect(suggestHome(1, 0)).toEqual({ propertyType: 'flat', bedrooms: 1 })
-  })
-})

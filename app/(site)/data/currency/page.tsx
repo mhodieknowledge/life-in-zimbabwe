@@ -189,7 +189,6 @@ export default async function CurrencyPage({ searchParams }: { searchParams: Pro
       <section style={{ marginTop: 44 }}>
         <SectionHeader
           title={`${fmtMoney(salary, 'ZWG', { decimals: 0 })} in US dollars`}
-          subtitle="The same money, at each rate. This is the whole reason the basis has to be named."
         />
         <Card variant="outlined" padding={20}>
           {headline.map((r) => (
@@ -206,7 +205,7 @@ export default async function CurrencyPage({ searchParams }: { searchParams: Pro
 
       {retailers.length > 0 && (
         <section style={{ marginTop: 44 }}>
-          <SectionHeader title="Retailer till rates" subtitle="What shops charge to convert a USD price into ZiG." />
+          <SectionHeader title="Retailer till rates" />
           <Card variant="outlined" padding={20}>
             {retailers.map((r) => {
               const official = rates.find((x) => x.basis === 'official' && !x.retailerId)
@@ -227,7 +226,7 @@ export default async function CurrencyPage({ searchParams }: { searchParams: Pro
         <section style={{ marginTop: 44 }}>
           <SectionHeader
             title="The poverty line moves too"
-            subtitle={`ZIMSTAT publishes it as ${fmtMoney(poverty.tcpl, poverty.currency, { decimals: 2 })} — one figure, which becomes ${headline.length} different US dollar amounts.`}
+            subtitle={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 2 })}
           />
           <div className="liz-grid-metrics">
             {headline.map((r) => (
@@ -248,7 +247,7 @@ export default async function CurrencyPage({ searchParams }: { searchParams: Pro
       )}
 
       <section style={{ marginTop: 44 }}>
-        <SectionHeader title="What each rate is" subtitle="Five rates, five different situations. None of them is the wrong one." />
+        <SectionHeader title="What each rate is" />
         <Card variant="outlined" padding={20}>
           {headline.map((r) => (
             <KeyValue

@@ -3,13 +3,11 @@ import { redirect } from 'next/navigation'
 import { LIFESTYLES, TENURES, type Budget, type BudgetProfile, type Lifestyle, type Tenure } from '@/lib/calc/budget'
 import { planBudget } from '@/lib/home-data'
 import { formatRange } from '@/lib/calc/range'
-import { suburbsOf, suggestHome } from '@/lib/calc/housing'
-import { PROPERTY_TYPES } from '@/data/housing'
 import { APPLIANCES, DEFAULT_PATTERN, USAGE_PATTERN_MAP, patternsFor, type ApplianceId } from '@/lib/calc/appliances'
 import { TRANSPORT_MODES, TRIP_DISTANCES, TRIP_FREQUENCIES, DEFAULT_FARE_USD, type TransportMode, type TripDistance, type TripFrequency } from '@/lib/calc/transport'
 import { VEHICLE_CATEGORIES } from '@/lib/calc/vehicle'
 import { NETWORKS, bundlesForNetwork, hasOwnPrices, type Network } from '@/lib/calc/mobile'
-import { locations, shoppableItems, searchGroceryItems } from '@/lib/db/queries'
+import { shoppableItems, searchGroceryItems } from '@/lib/db/queries'
 import { groupByAisle, aisleFor, type AisleId } from '@/lib/taxonomy/aisles'
 import { ProductPick } from '@/components/shop/ProductTile'
 import { PageHeader, SectionHeader, Card, Chip, Icon } from '@/components/ui'
@@ -103,8 +101,6 @@ function readProfile(sp: SP): BudgetProfile {
     : adults
 
   return {
-    cityId: one(sp, 'cityId') ?? 'bulawayo-city',
-    suburbId: one(sp, 'suburbId') || null,
     adults,
     children: one(sp, 'children') ? Math.max(0, Math.min(12, num(sp, 'children', 0))) : shortcut?.children ?? 0,
     lifestyle: LIFESTYLES.some((l) => l.id === lifestyle) ? lifestyle : 'balanced',
@@ -149,8 +145,6 @@ function readProfile(sp: SP): BudgetProfile {
     extraLabel: one(sp, 'extraLabel')?.slice(0, 40) || undefined,
     internetMonthly: one(sp, 'internetMonthly') ? num(sp, 'internetMonthly', 0) : undefined,
     incomeMonthly: one(sp, 'incomeMonthly') ? num(sp, 'incomeMonthly', 0) : undefined,
-    bedrooms: one(sp, 'bedrooms') ? num(sp, 'bedrooms', 2) : undefined,
-    propertyType: (one(sp, 'propertyType') as BudgetProfile['propertyType']) || undefined,
   }
 }
 
@@ -173,13 +167,11 @@ function parseHousehold(raw: string | undefined): { adults: number; children: nu
    home decides the largest line in the budget, and `other` sits last
    because it is the only step that adds categories the engine cannot
    price for anybody. */
-const STEPS = ['city', 'home', 'area', 'who', 'food', 'power', 'travel', 'travelDetail', 'phone', 'bundle', 'other'] as const
+const STEPS = ['home', 'who', 'food', 'power', 'travel', 'travelDetail', 'phone', 'bundle', 'other'] as const
 type Step = (typeof STEPS)[number]
 
 const STEP_TITLE: Record<Step, string> = {
-  city: 'Which city?',
-  home: 'How do you hold your home?',
-  area: 'Which part of town?',
+  home: 'What do you pay for your home?',
   who: 'Who are you planning for?',
   food: 'How do you shop?',
   power: 'What do you run at home?',
@@ -218,9 +210,7 @@ const TYPICAL_APPLIANCES: ApplianceId[] = ['fridge', 'lights', 'tv', 'kettle', '
  * about them.
  */
 const ANSWERED_BY: Record<Step, string[]> = {
-  city: ['cityId'],
   home: ['tenure', 'housingMonthly'],
-  area: ['suburbId', 'propertyType', 'bedrooms'],
   who: ['adults', 'children', 'household'],
   food: ['foodItems', 'essentials'],
   power: ['appliances'],
@@ -233,9 +223,7 @@ const ANSWERED_BY: Record<Step, string[]> = {
 
 /** What the preset decided, in the reader's words, when they did not. */
 const ASSUMED_LABEL: Record<Step, string> = {
-  city: 'which city',
-  home: 'how you hold your home',
-  area: 'the part of town and the size of home',
+  home: 'what you pay for your home',
   who: 'how many of you there are',
   food: 'what you buy at the shops',
   power: 'what you run at home',
@@ -256,18 +244,8 @@ function answeredSteps(sp: SP): Set<Step> {
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
-  const rawStep = one(sp, 'step') ?? 'city'
+  const rawStep = one(sp, 'step') ?? 'home'
   const profile = readProfile(sp)
-
-  const cities = (await locations('city')).filter((l) => l.isMajor)
-  const cityName = cities.find((c) => c.id === profile.cityId)?.name ?? 'Zimbabwe'
-  const suburbs = await suburbsOf(profile.cityId)
-
-  /* A suburb carried over from a different city is worse than none: it
-     silently prices the wrong place. Changing city drops it. */
-  if (profile.suburbId && !suburbs.some((s) => s.id === profile.suburbId)) {
-    profile.suburbId = null
-  }
 
   const carried: Record<string, string> = {}
   for (const [k, v] of Object.entries(sp)) {
@@ -279,7 +257,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     if (k === 'step' || k === 'q' || k === 'dropped' || v == null) continue
     carried[k] = Array.isArray(v) ? v.join(',') : v
   }
-  if (!profile.suburbId) delete carried.suburbId
   const hrefFor = (s: string, extra: Record<string, string> = {}) =>
     `/plan?${new URLSearchParams({ ...carried, ...extra, step: s }).toString()}`
 
@@ -301,7 +278,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     const assumed = STEPS.filter((st) => !answered.has(st) && !(st === 'travelDetail' && !travelDetailApplies(profile.transportMode)))
     const levers = await computeLevers(profile, budget)
     const driving = biggestVariable(budget)
-    const suburbName = suburbs.find((s) => s.id === profile.suburbId)?.name
     const household =
       profile.children > 0
         ? `${profile.adults} adult${profile.adults === 1 ? '' : 's'} · ${profile.children} child${profile.children === 1 ? '' : 'ren'}`
@@ -311,7 +287,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       <div className="page" style={{ paddingBottom: 48 }}>
         <PageHeader
           eyebrow="Your plan"
-          title={suburbName ? `${suburbName}, ${cityName}` : cityName}
+          title="Your month"
           chips={
             <>
               <Chip icon="group">{household}</Chip>
@@ -413,10 +389,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Rent and income</p>
               <p className="t-xs" style={{ color: 'var(--text-3)' }}>Put in what you actually pay</p>
             </Card>
-            <Card href={hrefFor('city')} variant="outlined" padding={18}>
-              <Icon name="location_on" size={22} style={{ color: 'var(--text-3)' }} />
+            <Card href={hrefFor('home')} variant="outlined" padding={18}>
+              <Icon name="restart_alt" size={22} style={{ color: 'var(--text-3)' }} />
               <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Start again</p>
-              <p className="t-xs" style={{ color: 'var(--text-3)' }}>Somewhere else, or someone else</p>
+              <p className="t-xs" style={{ color: 'var(--text-3)' }}>For a different household</p>
             </Card>
             <Card href="/ask" variant="outlined" padding={18}>
               <Icon name="auto_awesome" size={22} style={{ color: 'var(--text-3)' }} />
@@ -433,10 +409,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   /* Adjust — the numbers only the user can know                       */
   /* ---------------------------------------------------------------- */
   if (rawStep === 'adjust') {
-    const home = profile.propertyType && profile.bedrooms
-      ? { propertyType: profile.propertyType, bedrooms: profile.bedrooms }
-      : suggestHome(profile.adults, profile.children)
-
     return (
       <div className="page page-narrow" style={{ paddingBottom: 24 }}>
         <PageHeader breadcrumb={[{ label: 'Your plan', href: hrefFor('result') }]} title="Your own numbers" />
@@ -445,41 +417,28 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <CarryForward
             values={Object.fromEntries(
               Object.entries(carried).filter(
-                ([k]) => !['housingMonthly', 'internetMonthly', 'incomeMonthly', 'propertyType', 'bedrooms'].includes(k),
+                ([k]) => !['housingMonthly', 'internetMonthly', 'incomeMonthly'].includes(k),
               ),
             )}
           />
           <input type="hidden" name="step" value="result" />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
-            <FieldGrid>
-              <Field label="Type of home">
-                <Select
-                  name="propertyType"
-                  defaultValue={home.propertyType}
-                  options={PROPERTY_TYPES.map((t) => ({ value: t.id, label: t.label }))}
-                />
-              </Field>
-              <Field label="Bedrooms">
-                <TextInput type="number" name="bedrooms" min={1} max={5} defaultValue={home.bedrooms} inputMode="numeric" />
-              </Field>
-            </FieldGrid>
-
-            <Field label="Rent you actually pay" hint="Leave this blank and we will use the range for your area.">
+            <Field label="Rent or bond you pay">
               <TextInput
                 type="number" name="housingMonthly" min={0} step="any"
                 defaultValue={profile.housingMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
               />
             </Field>
 
-            <Field label="Home internet a month" hint="We do not have package prices, so this one is yours to fill in.">
+            <Field label="Home internet a month">
               <TextInput
                 type="number" name="internetMonthly" min={0} step="any"
                 defaultValue={profile.internetMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
               />
             </Field>
 
-            <Field label="What you earn a month" hint="Optional. It shows you what is left over.">
+            <Field label="What you earn a month">
               <TextInput
                 type="number" name="incomeMonthly" min={0} step="any"
                 defaultValue={profile.incomeMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
@@ -496,7 +455,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   /* ---------------------------------------------------------------- */
   /* The questions                                                     */
   /* ---------------------------------------------------------------- */
-  const step = (isQuestion ? rawStep : 'city') as Step
+  /* An unrecognised step is somebody's stale link, not a question, so it
+     opens the first one rather than rendering a step that does not
+     exist. It used to name a step that no longer does, and 500ed. */
+  const step = (isQuestion ? rawStep : STEPS[0]) as Step
   const idx = STEPS.indexOf(step)
   const pct = Math.round(((idx + 1) / STEPS.length) * 100)
 
@@ -520,15 +482,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
    * no running total.
    */
   const answered = answeredSteps(sp)
-  const showRunning = answered.has('city')
+  const showRunning = answered.has('home')
   const running = showRunning ? await planBudget(profile) : null
 
   /* Each step clears the answers it is about to ask for, so going back and
      changing one does not leave the old value in a hidden field. */
   const clears: Record<Step, string[]> = {
-    city: ['cityId', 'suburbId'],
     home: ['tenure', 'housingMonthly'],
-    area: ['suburbId', 'propertyType', 'bedrooms'],
     who: ['adults', 'children', 'household'],
     food: ['lifestyle', 'essentials', 'foodItems'],
     power: ['appliances'],
@@ -583,25 +543,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     </div>
   )
 
-  if (step === 'city') {
-    return frame(
-      <Field label="Where are you planning to live?" group>
-        <ChoiceCards
-          name="cityId"
-          value={profile.cityId}
-          columns={2}
-          options={cities.map((c) => ({ value: c.id, label: c.name, icon: 'location_city' }))}
-        />
-      </Field>,
-    )
-  }
-
   if (step === 'home') {
-    /* Asked second, because it decides the largest line in the budget.
-       Everybody used to be priced as a tenant — an owner and somebody
-       living rent-free with family both got a compiled rental band for
-       a home they are not renting, which is a wrong number rather than
-       a missing one. */
+    /* Asked first, because it is the largest line and the only one the
+       reader is the sole source for. We hold no rent figures for
+       anywhere in Zimbabwe: what goes in this box is the number, and
+       an empty box leaves the line out of the total rather than
+       filling it with a guess. */
     return frame(
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <Field label="Which of these is you?" group>
@@ -613,53 +560,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           />
         </Field>
 
-        <Field
-          label="What do you pay a month?"
-          hint="Leave it blank and we will use the band for your area — which is compiled rather than observed, so your own figure is always better."
-        >
+        <Field label="What do you pay a month?">
           <TextInput
             type="number" name="housingMonthly" min={0} step="any"
             defaultValue={profile.housingMonthly ?? ''} placeholder="0" prefix="US$" inputMode="decimal"
           />
         </Field>
-      </div>,
-      { note: 'Living with family and paying nothing? Choose that and leave the box empty.' },
-    )
-  }
-
-  if (step === 'area') {
-    const home = profile.propertyType && profile.bedrooms
-      ? { propertyType: profile.propertyType, bedrooms: profile.bedrooms }
-      : suggestHome(profile.adults, profile.children)
-
-    return frame(
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
-        <Field
-          label={`Suburbs in ${cityName}`}
-          hint={suburbs.length ? 'Rent varies a lot between suburbs, so this sharpens the answer.' : undefined}
-        >
-          <Select
-            name="suburbId"
-            defaultValue={profile.suburbId ?? ''}
-            options={[
-              { value: '', label: suburbs.length ? 'Anywhere in the city' : 'We have no suburbs for this city yet' },
-              ...suburbs.map((s) => ({ value: s.id, label: s.name })),
-            ]}
-          />
-        </Field>
-
-        <FieldGrid>
-          <Field label="Type of home">
-            <Select
-              name="propertyType"
-              defaultValue={home.propertyType}
-              options={PROPERTY_TYPES.map((t) => ({ value: t.id, label: t.label }))}
-            />
-          </Field>
-          <Field label="Bedrooms">
-            <TextInput type="number" name="bedrooms" min={1} max={5} defaultValue={home.bedrooms} inputMode="numeric" />
-          </Field>
-        </FieldGrid>
       </div>,
     )
   }

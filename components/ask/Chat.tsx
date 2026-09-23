@@ -31,11 +31,14 @@ type Msg = {
   meta?: { provider: string; grounded: boolean; tools: number }
 }
 
+/* Questions we can actually answer from what we hold. Two of these
+   used to name a city and a suburb, which now produce an honest refusal
+   — a poor advertisement for the first thing a reader taps. */
 const SUGGESTIONS = [
-  'What does it cost to live alone in Harare?',
   'How much is 300 units of electricity?',
-  'What is rent like in Kumalo?',
   'What does a family of four spend on food?',
+  'What is the cash rate today?',
+  'What is a loaf of bread costing now?',
 ]
 
 export function Chat({ initialQuestion }: { initialQuestion?: string }) {

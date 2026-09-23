@@ -144,7 +144,7 @@ export default async function TrendsPage({
         <section style={{ marginTop: 48 }}>
           <SectionHeader
             title="Inflation"
-            subtitle={`ZIMSTAT's consumer price index — a basket across the whole economy, not the products above. Period ${inflation[0].period}.`}
+            subtitle={`Period ${inflation[0].period}.`}
           />
           <div className="liz-grid-metrics">
             {inflation.map((i) => (
@@ -175,7 +175,6 @@ export default async function TrendsPage({
         <section style={{ marginTop: 48 }}>
           <SectionHeader
             title="The exchange rate"
-            subtitle="A move here changes what every ZiG figure converts to without any price changing at all."
           />
           <Card variant="filled" padding={20}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px 40px' }}>
@@ -206,7 +205,6 @@ export default async function TrendsPage({
         <section style={{ marginTop: 48 }}>
           <SectionHeader
             title="Individual products that moved"
-            subtitle="One item at the shops we collect from, between two observed periods. Not inflation, and not the rate — those are above, measured differently."
           />
           <div className="liz-grid-movers">
             {movers.map((m) => (

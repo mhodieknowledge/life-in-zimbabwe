@@ -153,33 +153,6 @@ export default async function ProductsPage({
         ))}
       </nav>
 
-      {/* What the number is ------------------------------------------ */}
-      {result.products.length > 0 && (
-        <Card variant="filled" padding={14} style={{ marginTop: 16 }}>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <Icon name="info" size={17} style={{ color: 'var(--text-3)', flexShrink: 0, marginTop: 2 }} />
-            <p className="t-xs" style={{ color: 'var(--text-2)' }}>
-              Each price is the middle reading across the shops we hold for that product, in US
-              dollars, for the whole country — not a quote from any one shop and not specific to
-              your town. Where two figures appear, the second is the spread between the cheapest
-              and dearest reading.{' '}
-              {oneShop > 0 && (
-                <>
-                  <strong>
-                    {oneShop === result.products.length
-                      ? 'Every product on this page'
-                      : `${oneShop} of the ${result.products.length} here`}{' '}
-                    rests on a single shop&rsquo;s reading
-                  </strong>
-                  , so the middle of the market is, for now, the middle of one shelf.{' '}
-                </>
-              )}
-              Under each price is what it rests on, and an old reading is marked.
-            </p>
-          </div>
-        </Card>
-      )}
-
       {basket && basket.items.length > 0 && (
         <BasketPanel
           lines={priced?.lines ?? []}
@@ -247,7 +220,6 @@ export default async function ProductsPage({
       <section style={{ marginTop: 40 }}>
         <SectionHeader
           title="Know a different price?"
-          subtitle="Prices move faster than any list. Tell us what you paid."
         />
         <Button href="/contribute" variant="filled" icon="add_circle">Add a price</Button>
       </section>

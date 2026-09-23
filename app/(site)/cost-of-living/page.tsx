@@ -97,7 +97,7 @@ export default async function ExplorePage() {
 
       {historicalOnly.length > 0 && (
         <section style={{ marginTop: 44 }}>
-          <SectionHeader title="Historical only" subtitle="Data exists, but from before the 2024 currency change." />
+          <SectionHeader title="Historical only" />
 
           <div className="liz-grid-cats">
             {historicalOnly.map((c) => (

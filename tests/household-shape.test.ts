@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest'
 import { computeBudget, type BudgetProfile } from '../lib/calc/budget'
 
 const base: BudgetProfile = {
-  cityId: 'harare-city',
+
   adults: 2,
   children: 2,
   lifestyle: 'essential',
@@ -28,11 +28,21 @@ const housingOf = async (p: BudgetProfile) => {
 }
 
 describe('tenure', () => {
-  it('prices a tenant from the city band', async () => {
-    const { housing } = await housingOf(base)
+  it('leaves a tenant’s rent missing until they enter it', async () => {
+    /* There is no band to fall back on any more, and that is the point:
+       every rent figure this codebase used to carry was compiled rather
+       than observed. */
+    const { budget, housing } = await housingOf(base)
+    expect(housing.missing).toBe(true)
+    expect(housing.range.typical).toBe(0)
+    expect(budget.completeness.complete).toBe(false)
+  })
+
+  it('takes a tenant’s own figure exactly, with no band around it', async () => {
+    const { housing } = await housingOf({ ...base, housingMonthly: 420 })
     expect(housing.missing).toBe(false)
-    expect(housing.scope).toBe('city')
-    expect(housing.range.typical).toBeGreaterThan(0)
+    expect(housing.scope).toBe('yours')
+    expect(housing.range).toEqual({ low: 420, typical: 420, high: 420 })
   })
 
   it('charges nothing to someone living with family, and says so', async () => {
@@ -46,18 +56,16 @@ describe('tenure', () => {
     expect(housing.assumptions.join(' ')).toMatch(/family/i)
   })
 
-  it('asks an owner rather than pricing them off rental bands', async () => {
+  it('asks an owner rather than pricing them off anything', async () => {
     const { budget, housing } = await housingOf({ ...base, tenure: 'own' })
     expect(housing.missing).toBe(true)
     expect(budget.completeness.complete).toBe(false)
-    expect(housing.warnings.join(' ')).toMatch(/bond/i)
   })
 
-  it("takes an owner's own figure and flags what it leaves out", async () => {
+  it("takes an owner's own figure", async () => {
     const { housing } = await housingOf({ ...base, tenure: 'own', housingMonthly: 300 })
     expect(housing.range.typical).toBe(300)
     expect(housing.scope).toBe('yours')
-    expect(housing.warnings.join(' ')).toMatch(/rates|insurance|maintenance/i)
   })
 })
 

@@ -24,7 +24,6 @@ import { computeElectricity } from './electricity'
 import { applianceKwh, defaultAppliances, type ApplianceId } from './appliances'
 import { computeTransport, type TransportMode, type TripDistance, type TripFrequency } from './transport'
 import { computeMobile, bundlesForNetwork, pickBundle, type Network } from './mobile'
-import { estimateHousing, suggestHome, type PropertyType } from './housing'
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
 import { pickedBasketCost } from './basket-pick'
@@ -94,15 +93,11 @@ export const TENURES: { id: Tenure; label: string; hint: string }[] = [
 ]
 
 export type BudgetProfile = {
-  cityId: string
-  suburbId?: string | null
   adults: number
   children: number
   lifestyle: Lifestyle
 
   /* Everything below is an override. Absent means "use the preset". */
-  propertyType?: PropertyType
-  bedrooms?: number
   /** Absent means "I have not said", which still defaults to renting. */
   tenure?: Tenure
   /** Rent, bond or upkeep — whatever this household actually pays. */
@@ -267,17 +262,22 @@ const HOUSING_WORD: Record<Tenure, string> = {
 async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
   const tenure: Tenure = p.tenure ?? 'rent'
 
-  /* Living with family is a real answer, and it is not the same answer
-     as "we could not find a rent". A compiled band handed to somebody
-     who pays nothing is a wrong number in the largest line of their
-     budget; zero, stated, is a right one. */
+  /* Housing is only ever what the reader pays.
+   *
+   * It used to be estimated from a band held per city, and every one of
+   * those bands was compiled rather than observed — a figure nobody had
+   * seen, in the largest line of the budget, carrying a city's name to
+   * make it look local. There is no honest version of that, so there is
+   * no estimate: the reader's own figure, or the line stays missing and
+   * the total says it is short. */
+
   if (tenure === 'family' && (p.housingMonthly == null || p.housingMonthly === 0)) {
     return {
       id: 'housing', label: LABELS.housing,
       range: ZERO_RANGE,
       confidence: 'high', missing: false, major: true, scope: 'yours',
-      assumptions: ['You said you live with family and pay no rent of your own.'],
-      warnings: ['This budget carries no housing cost. If you contribute to the household, add it as rent.'],
+      assumptions: ['You live with family and pay no rent of your own.'],
+      warnings: [],
       sources: [], detail: [{ label: 'Housing', value: 'None paid' }],
     }
   }
@@ -288,50 +288,14 @@ async function housingCategory(p: BudgetProfile): Promise<BudgetCategory> {
       id: 'housing', label: LABELS.housing,
       range: { low: p.housingMonthly, typical: p.housingMonthly, high: p.housingMonthly },
       confidence: 'high', missing: false, major: true, scope: 'yours',
-      assumptions: [`${word} is the figure you entered.`],
-      /* An owner's monthly outlay is not the whole cost of owning, and
-         saying so costs one line. */
-      warnings: tenure === 'own'
-        ? ['Rates, insurance and maintenance are not included unless you put them in this figure.']
-        : [],
+      assumptions: [],
+      warnings: [],
       sources: [],
       detail: [{ label: `Your ${word.toLowerCase()}`, value: `${p.housingMonthly}` }],
     }
   }
 
-  /* An owner with no figure entered cannot be priced from rental bands:
-     a bond repayment depends on what was borrowed and when, which
-     nothing here knows. Asking is the only honest option. */
-  if (tenure === 'own') {
-    return empty(
-      'housing',
-      'A bond repayment depends on what was borrowed and when, which we cannot know. Enter what you pay each month.',
-      'yours',
-    )
-  }
-
-  const home = p.propertyType && p.bedrooms
-    ? { propertyType: p.propertyType, bedrooms: p.bedrooms }
-    : suggestHome(p.adults, p.children)
-
-  const est = await estimateHousing({
-    cityId: p.cityId, suburbId: p.suburbId,
-    propertyType: home.propertyType, bedrooms: home.bedrooms,
-  })
-
-  if (!est) {
-    return empty('housing', `No rent range is held for a ${home.bedrooms}-bedroom ${home.propertyType} here.`, 'city')
-  }
-
-  return {
-    id: 'housing', label: LABELS.housing,
-    range: est.range, confidence: est.confidence, missing: false, major: true, scope: 'city',
-    assumptions: est.assumptions, warnings: est.warnings, sources: [],
-    detail: [
-      { label: 'Home', value: `${home.bedrooms}-bedroom ${home.propertyType}` },
-      { label: 'Based on', value: est.sourceKind === 'editorial' ? 'Reference range' : `${est.observations} listings` },
-    ],
-  }
+  return empty('housing', 'Add what you pay each month.', 'yours')
 }
 
 async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
@@ -526,7 +490,6 @@ async function transportCategory(p: BudgetProfile, currency: string): Promise<Bu
       vehicleType: p.vehicleType ?? 'saver',
       farePerTrip: p.farePerTrip,
       commuters: p.adults,
-      cityId: p.cityId,
     },
     currency,
   )

@@ -41,7 +41,7 @@ export default async function DataPage() {
 
       {/* Three series, because the state publishes three */}
       <section style={{ marginTop: 28 }}>
-        <SectionHeader title="Inflation" subtitle="Zimbabwe publishes a rate for each currency it transacts in." />
+        <SectionHeader title="Inflation" />
         <div className="liz-grid-metrics stagger">
           {inflation.map((s) => (
             <MetricWidget
@@ -82,7 +82,7 @@ export default async function DataPage() {
       )}
 
       <section style={{ marginTop: 52 }}>
-        <SectionHeader title="By province" subtitle="The same month, two currencies, two experiences." action="Cities" actionHref="/cities" />
+        <SectionHeader title="By province" />
         <div className="liz-split-even">
           <ChartCard title="ZiG">
             <BarList

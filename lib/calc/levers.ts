@@ -11,8 +11,6 @@
  * save anything, the lever does not appear.
  */
 import { computeBudget, type Budget, type BudgetProfile } from './budget'
-import { estimateHousing, suburbsOf, suggestHome } from './housing'
-import { locations } from '../db/queries'
 import type { Range } from './range'
 
 export type Lever = {
@@ -30,8 +28,6 @@ export type Lever = {
 /** A profile as query parameters, so a lever links to a real plan. */
 function toQuery(p: BudgetProfile, extra: Record<string, string> = {}): string {
   const q = new URLSearchParams()
-  q.set('cityId', p.cityId)
-  if (p.suburbId) q.set('suburbId', p.suburbId)
   q.set('adults', String(p.adults))
   q.set('children', String(p.children))
   q.set('lifestyle', p.lifestyle)
@@ -39,8 +35,6 @@ function toQuery(p: BudgetProfile, extra: Record<string, string> = {}): string {
   if (p.transportMode) q.set('transportMode', p.transportMode)
   if (p.tripDistance) q.set('tripDistance', p.tripDistance)
   if (p.tripFrequency) q.set('tripFrequency', p.tripFrequency)
-  if (p.propertyType) q.set('propertyType', p.propertyType)
-  if (p.bedrooms) q.set('bedrooms', String(p.bedrooms))
   if (p.includeEssentials) q.set('essentials', 'yes')
   if (p.incomeMonthly) q.set('incomeMonthly', String(p.incomeMonthly))
   for (const [k, v] of Object.entries(extra)) q.set(k, v)
@@ -69,73 +63,18 @@ export async function computeLevers(p: BudgetProfile, current: Budget): Promise<
     await add('no-car', 'Use kombis instead of driving', { transportMode: 'public' }, { transportMode: 'public' })
   }
 
-  /* Suburb: the single largest variable in most Zimbabwean budgets. The
-     comparison is against the cheapest suburb we hold for this city, so
-     the figure is a real alternative address rather than a percentage. */
-  const suburbs = await suburbsOf(p.cityId)
-  const currentHousing = current.categories.find((c) => c.id === 'housing')
-
-  if (suburbs.length && currentHousing && !currentHousing.missing) {
-    /* Only rent changes between suburbs, so this prices rent per suburb
-       and substitutes it into the total rather than recomputing food,
-       transport and everything else twelve times over. That loop was the
-       whole cost of this page. */
-    const home = p.propertyType && p.bedrooms
-      ? { propertyType: p.propertyType, bedrooms: p.bedrooms }
-      : suggestHome(p.adults, p.children)
-
-    let best: { id: string; name: string; rent: number } | null = null
-    for (const s of suburbs) {
-      if (s.id === p.suburbId) continue
-      const est = await estimateHousing({ cityId: p.cityId, suburbId: s.id, ...home })
-      if (!est) continue
-      if (!best || est.range.typical < best.rent) best = { id: s.id, name: s.name, rent: est.range.typical }
-    }
-
-    if (best) {
-      const delta = currentHousing.range.typical - best.rent
-      if (delta >= MIN_SAVING) {
-        out.push({
-          id: 'cheaper-suburb',
-          label: `Live in ${best.name} instead`,
-          saving: delta,
-          range: {
-            low: current.total.low - delta,
-            typical: base - delta,
-            high: current.total.high - delta,
-          },
-          href: toQuery({ ...p, suburbId: best.id }, { suburbId: best.id }),
-        })
-      }
-    }
+  /* Food: the one big line the engine can genuinely re-price, because
+     it is built from observed shelf prices rather than from a band. */
+  if (p.lifestyle !== 'essential') {
+    await add('essential-food', 'Shop for basics only', { lifestyle: 'essential' }, { lifestyle: 'essential' })
   }
 
-  /* The other city, for anyone weighing a move rather than a street. */
-  const cities = (await locations('city')).filter((c) => c.isMajor && c.id !== p.cityId)
-  for (const city of cities) {
-    const alt = await computeBudget({ ...p, cityId: city.id, suburbId: null })
-    const housing = alt.categories.find((c) => c.id === 'housing')
-    if (!housing || housing.missing) continue // no rent there: not a real comparison
-    const saving = base - alt.total.typical
-    if (Math.abs(saving) < MIN_SAVING) continue
-    out.push({
-      id: `city-${city.id}`,
-      label: `Live in ${city.name} instead`,
-      saving,
-      range: alt.total,
-      href: toQuery({ ...p, cityId: city.id, suburbId: null }, { cityId: city.id, suburbId: '' }),
-    })
-    break // one alternative city is a prompt; a list is a different page
-  }
-
-  /* A smaller home, where there is one to drop to. */
-  if ((p.bedrooms ?? 0) > 1) {
-    await add(
-      'smaller-home',
-      `A ${(p.bedrooms ?? 2) - 1}-bedroom instead`,
-      { bedrooms: (p.bedrooms ?? 2) - 1 },
-      { bedrooms: String((p.bedrooms ?? 2) - 1) },
-    )
+  /* Appliances: the tariff is stepped and published, so switching one
+     off produces a figure rather than a guess. The geyser is almost
+     always the one worth naming. */
+  if (p.appliances?.includes('geyser')) {
+    const without = p.appliances.filter((a) => a !== 'geyser')
+    await add('no-geyser', 'Heat water on the stove instead', { appliances: without }, { appliances: without.join(',') })
   }
 
   return out.sort((a, b) => b.saving - a.saving).slice(0, 4)

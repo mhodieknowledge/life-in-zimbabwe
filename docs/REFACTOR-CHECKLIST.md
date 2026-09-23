@@ -96,6 +96,52 @@ observation with a date and a source, which is the promise the rest of
 the platform keeps. It would be untraceable *and* plausible — the
 combination this codebase exists to avoid.
 
+## Stage 6 — real data only
+
+An audit of the database settled a question the product had been
+avoiding:
+
+- **12,508 of 12,569 price observations have no location at all.** Only
+  61 are tied to a place. Every price on this site was collected
+  nationally.
+- **All 306 housing ranges are `editorial`** — compiled bands, not
+  observations. There has never been a single collected or contributed
+  rent figure.
+
+So every city page, every city comparison and every rent line was a
+national number wearing a local badge, or a number nobody had seen at
+all. This stage removes them rather than dressing them up.
+
+| # | Removed | Replaced with | Test |
+|---|---|---|---|
+| ✅ R1 | `cityId` and `suburbId` from the budget profile, the situation cookie, the levers and both cost engines | Housing is the reader's own figure or it is missing | `tests/engines.test.ts` pins that neither engine invents a rent |
+| ✅ R2 | `/cities`, `/cities/[slug]`, `/compare`, `/compare/[from]/[to]`, `/credits` | Permanent redirects, so no link in the wild breaks | An e2e walk of all four redirects |
+| ✅ R3 | The planner's `city` and `area` steps | It opens on "what do you pay for your home?" — nine questions, not eleven | A stale `step=city` link opens the first question instead of 500ing |
+| ✅ R4 | Eleven homepage sections | Banner, Essentials, Today in Zimbabwe, Your month, Ask | The four blocks render in that order, and no city name or rent appears |
+| ✅ R5 | A thirteen-tile grid and a five-column appliance table | A shelf that scrolls sideways; appliance tiles two up | The shelf scrolls and the page does not |
+| ✅ R6 | The old hero and footer copy | "The intelligence layer for everyday life in Zimbabwe" | — |
+| ✅ R7 | An about page that had become a dashboard | Prose about what this is and what it refuses to do | — |
+| ✅ R8 | The source catalogue and the photo credits | ZIMSTAT, named once | — |
+| ✅ R9 | Every (i) note explaining a section | Nothing; a section that needs explaining is the wrong section | — |
+
+### The photographs
+
+Removing the credits page had a consequence worth stating. Eleven of the
+site's photographs were reused under CC BY or CC BY-SA, which require the
+photographer to be named — the credits page was that attribution, not
+decoration. A picture whose licence we cannot honour is not a picture we
+can publish, so those files are deleted and the banner is a public-domain
+image. Product photographs come from a retailer's own catalogue and are
+unaffected.
+
+### What the assistant says about rent now
+
+`get_housing_estimate` still exists and still takes every rent question,
+because the alternative is a model answering one from memory. It now
+returns a refusal: we hold no rent figures, do not give one from any
+other source, and the reader can enter what they pay. Verified live —
+the assistant declines and offers the planner instead.
+
 ## Done in earlier passes (verified, not re-done)
 
 - Compare Cities rebuilt as explicit A-vs-B with comparability verdicts
@@ -107,10 +153,10 @@ combination this codebase exists to avoid.
 
 ## Verified after the work
 
-- 230 unit tests, 17 files, all passing
-- 184 end-to-end checks, desktop and mobile projects, all passing
-- 247 distinct internal links across every public route: none broken
-- No horizontal overflow, 24 routes × 4 widths (320 / 390 / 768 / 1280)
+- 225 unit tests, 17 files, all passing
+- 168 end-to-end checks, desktop and mobile projects, all passing
+- 216 distinct internal links across every public route: none broken
+- No horizontal overflow, 19 routes × 4 widths (320 / 390 / 768 / 1280)
 - No unlabelled controls, missing alt text or duplicate h1 on any swept
   route; the only inputs without a label are hidden ones. First tab stop
   is the skip link

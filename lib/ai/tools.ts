@@ -18,7 +18,6 @@ import { computeHouseholdAffordability } from '../calc/household'
 import { loadPovertyLines } from '../calc/affordability'
 import { simulate, type ScenarioDelta } from '../calc/scenario'
 import { archetypeProfile, profileSchema } from '../calc/profile'
-import { estimateHousing, suggestHome, suburbsOf, resolveCity, allCities, type PropertyType } from '../calc/housing'
 import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice } from '../db/queries'
 import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
 import { searchWeb, searchProviders } from './search'
@@ -173,75 +172,13 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_housing_estimate',
     description:
-      'Monthly rent range for a home in a Zimbabwean city or suburb, with confidence and what the figure rests on. Use this for ANY question about rent, accommodation or what a house or flat costs to live in. Suburbs are held for Bulawayo and Harare; other cities fall back to a city-wide range. Never estimate a rent yourself — call this.',
-    schema: z.object({
-      city_id: z.string().describe("City name or id — 'Harare', 'harare' and 'harare-city' all work"),
-      suburb_id: z.string().optional().describe("Suburb location id from list_suburbs, e.g. 'byo-kumalo'"),
-      property_type: z.enum(['room', 'cottage', 'flat', 'house']).optional(),
-      bedrooms: z.number().int().min(1).max(5).optional(),
-      adults: z.number().int().min(1).max(12).optional().describe('Used to suggest a home when type and bedrooms are not given'),
-      children: z.number().int().min(0).max(12).optional(),
+      'Rent. Call this for ANY question about rent, accommodation, or what a house, flat or room costs to live in — it reports that we hold no rent figures, which is the honest answer. Never estimate a rent yourself, and never quote one from memory or from a web search.',
+    schema: z.object({}),
+    run: async () => ({
+      ok: false,
+      error:
+        'We hold no rent figures for anywhere in Zimbabwe. Rental listings cannot be collected and the bands we once carried were compiled rather than observed, so they were removed. Say plainly that we do not hold this, and do not give a figure from any other source. A reader can enter what they pay in the monthly planner and everything else will be worked out around it.',
     }),
-    run: async (a) => {
-      const q = a as {
-        city_id: string; suburb_id?: string; property_type?: PropertyType
-        bedrooms?: number; adults?: number; children?: number
-      }
-      const home = q.property_type && q.bedrooms
-        ? { propertyType: q.property_type, bedrooms: q.bedrooms }
-        : suggestHome(q.adults ?? 1, q.children ?? 0)
-
-      /* Resolve the city here rather than demanding the exact stored id.
-         Our ids are uneven — harare-city but plain mutare — and a caller
-         that passes the city's own name should not be told we hold no
-         rent for it when we do. */
-      const city = await resolveCity(q.city_id)
-      if (!city) {
-        const known = (await allCities()).map((c) => c.name).join(', ')
-        return { ok: false, error: `"${q.city_id}" is not a city we hold. We hold: ${known}.` }
-      }
-
-      const est = await estimateHousing({
-        cityId: city.id,
-        suburbId: q.suburb_id ?? null,
-        propertyType: home.propertyType,
-        bedrooms: home.bedrooms,
-      })
-      if (!est) {
-        return { ok: false, error: `No rent range held for a ${home.bedrooms}-bedroom ${home.propertyType} in ${city.name}. Say so; do not estimate one.` }
-      }
-      return wrap({
-        property: `${home.bedrooms}-bedroom ${home.propertyType}`,
-        monthly_low: Math.round(est.range.low),
-        monthly_typical: Math.round(est.range.typical),
-        monthly_high: Math.round(est.range.high),
-        currency: est.currency,
-        confidence: est.confidence,
-        covers: est.locality === 'suburb' ? 'this suburb' : 'the whole city',
-        based_on: est.sourceKind,
-        observations: est.observations,
-        as_of: est.observedAt,
-        basis_note: est.basisNote,
-        warnings: est.warnings,
-      })
-    },
-  },
-
-  {
-    name: 'list_suburbs',
-    description: 'Suburbs held for a city, with their ids, so a rent question can be answered for the right part of town.',
-    schema: z.object({ city_id: z.string().describe("City name or id — 'Harare' and 'harare-city' both work") }),
-    run: async (a) => {
-      const { city_id } = a as { city_id: string }
-      const city = await resolveCity(city_id)
-      if (!city) {
-        const known = (await allCities()).map((c) => c.name).join(', ')
-        return { ok: false, error: `"${city_id}" is not a city we hold. We hold: ${known}.` }
-      }
-      const rows = await suburbsOf(city.id)
-      if (!rows.length) return { ok: false, error: `No suburbs held for ${city.name}. Rent can still be given city-wide.` }
-      return wrap({ suburbs: rows.map((r) => ({ id: r.id, name: r.name })) })
-    },
   },
 
   {

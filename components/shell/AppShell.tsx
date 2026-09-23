@@ -23,16 +23,15 @@ import { RouteFeedback } from './RouteFeedback'
  * primary link at all; it was reachable through "Explore", which is a
  * word for a feeling rather than for a question.
  *
- * So: work out my costs, compare two places, find what something costs,
- * ask. Trends, market data, cities and the calculators are a tap away
- * in the menu, where the evidence belongs — it is what makes the answer
- * credible, not what the visitor came for. Routes are unchanged, so
- * every bookmark and shared plan still resolves.
+ * So: work out my costs, find what something costs, ask. Trends, market
+ * data and the calculators are a tap away in the menu, where the
+ * evidence belongs — it is what makes the answer credible, not what the
+ * visitor came for.
  */
 const PRIMARY_NAV = [
-  { href: '/plan', label: 'My budget', icon: 'tune' },
-  { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
+  { href: '/plan', label: 'My month', icon: 'tune' },
   { href: '/products', label: 'Prices', icon: 'storefront' },
+  { href: '/data', label: 'Today', icon: 'insights' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
 
@@ -42,9 +41,9 @@ const PRIMARY_NAV = [
    where there is room for them. */
 const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'My budget', icon: 'tune' },
-  { href: '/compare', label: 'Compare cities', icon: 'compare_arrows' },
+  { href: '/plan', label: 'My month', icon: 'tune' },
   { href: '/products', label: 'Prices', icon: 'storefront' },
+  { href: '/data', label: 'Today', icon: 'insights' },
 ]
 
 /**
@@ -58,8 +57,7 @@ const FOOTER_COLUMNS = [
   {
     title: 'Work it out',
     links: [
-      { href: '/plan', label: 'My budget' },
-      { href: '/compare', label: 'Compare cities' },
+      { href: '/plan', label: 'My month' },
       { href: '/calculators', label: 'Calculators' },
       { href: '/ask', label: 'Ask Life in Zim' },
     ],
@@ -78,7 +76,6 @@ const FOOTER_COLUMNS = [
     links: [
       { href: '/about', label: 'About' },
       { href: '/contribute', label: 'Contribute a price' },
-      { href: '/credits', label: 'Photo credits' },
     ],
   },
 ]
@@ -89,7 +86,6 @@ const DRAWER_MORE = [
   { href: '/cost-of-living', label: 'Explore by category', icon: 'grid_view' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: "What's changing", icon: 'trending_up' },
-  { href: '/cities', label: 'Cities', icon: 'location_on' },
   { href: '/calculators', label: 'Calculators', icon: 'calculate' },
   { href: '/contribute', label: 'Contribute a price', icon: 'add_circle' },
   { href: '/about', label: 'About', icon: 'info' },
@@ -197,7 +193,7 @@ export function Footer() {
         <div className="liz-footer__brand">
           <Wordmark />
           <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 10, maxWidth: '28ch' }}>
-            What life in Zimbabwe actually costs, worked out from real prices.
+            Real data. Real context. A living picture of Zimbabwe.
           </p>
         </div>
 

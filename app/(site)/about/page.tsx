@@ -1,117 +1,98 @@
 import type { Metadata } from 'next'
-import { dataCoverage, rateSpread } from '@/lib/db/queries'
-import { fmtDate } from '@/lib/format'
-import { PageHeader, SectionHeader, Card, Chip, Button, Icon } from '@/components/ui'
-import { MetricWidget } from '@/components/data'
+import { PageHeader, Button } from '@/components/ui'
 
-/* Cached and revalidated rather than rebuilt per request. Collectors
-   run at most daily, so serving a five-minute-old page costs nothing in
-   accuracy and turns every navigation from a round trip to the database
-   into a static serve. */
-export const revalidate = 300
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'About',
-  description: 'What Life in Zim is, who it is for, and the data ethics position behind it.',
+  description: 'What Life in Zim is, who it is for, and the position it takes on data.',
 }
 
-const AUDIENCES: [string, string, string][] = [
-  ['Households deciding something', 'Whether a salary covers a city, what a car really adds, whether to move.', 'home_work'],
-  ['People sending money home', 'What a remittance actually buys, at which rate.', 'currency_exchange'],
-  ['Employers and negotiators', 'What a wage means in a specific place, in a specific currency.', 'balance'],
-  ['Researchers and journalists', 'Sourced, dated figures with the methodology stated.', 'analytics'],
-]
-
-export default async function About() {
-  const coverage = await dataCoverage()
-  const spread = await rateSpread()
-
+/**
+ * An about page.
+ *
+ * This had become a dashboard: coverage counters, a rate spread, chips
+ * for which categories were strong and which were thin, a widget. All
+ * of it live data, none of it what somebody reads an about page for.
+ * Somebody who wants the numbers is one tap from them everywhere else
+ * on the site; somebody here wants to know what this is and whether to
+ * trust it, and that is a matter of prose.
+ */
+export default function About() {
   return (
     <div className="page page-narrow" style={{ paddingBottom: 48 }}>
-      <PageHeader
-        eyebrow="About"
-        title="What this is"
-        chips={
-          <>
-            <Chip icon="public">Zimbabwe</Chip>
-          </>
-        }
-      />
+      <PageHeader eyebrow="About" title="What this is" />
 
-      <Card variant="filled" padding={22} style={{ marginTop: 24 }}>
-        <p className="t-body" style={{ color: 'var(--text-2)' }}>
-          A cost-of-living intelligence platform for Zimbabwe. It answers a question that sounds
-          simple and is not: what does it actually cost to live here, and can a given income cover
-          it? Prices are the raw material, not the product — the product is what you get when real
-          prices meet official statistics, a household, an income, a place and a date, with the
-          arithmetic left inspectable.
+      <div className="liz-prose">
+        <p>
+          Life in Zim is an intelligence layer for everyday life in Zimbabwe. It brings together
+          the signals that shape how people live, spend and plan — shop prices, the exchange rate,
+          the electricity tariff, official statistics — and turns fragmented information into a
+          clearer picture of the country and the realities of its households.
         </p>
-      </Card>
 
+        <p>
+          Prices are the raw material, not the product. The product is what you get when real
+          prices meet a household, an income and a date, with the arithmetic left open to
+          inspection.
+        </p>
 
+        <h2>The one rule</h2>
 
-      {/* Strengths and gaps, as chips rather than a confession --------- */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="Strong here, thin there" subtitle="Gaps stay visible throughout the interface rather than papered over." />
-        <Card variant="outlined" padding={18}>
-          <p className="t-label" style={{ marginBottom: 10 }}>Strong</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {['Electricity', 'Fuel', 'Fresh produce', 'Statutory fees', 'Official statistics'].map((s) => (
-              <Chip key={s} tone="positive" icon="check_circle">{s}</Chip>
-            ))}
-          </div>
-          <p className="t-label" style={{ margin: '20px 0 10px' }}>Thin or absent</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {['Rent', 'Supermarket staples', 'Outside Harare', 'Kombi fares'].map((s) => (
-              <Chip key={s} tone="caution" icon="warning">{s}</Chip>
-            ))}
-          </div>
-          <div style={{ marginTop: 18 }}>
-            <Button href="/contribute" variant="tonal" icon="add">Help close a gap</Button>
-          </div>
-        </Card>
-      </section>
+        <p>
+          No figure here is invented. Every number on this site is either something we observed and
+          recorded with a date, something published by an official source, or something you told us
+          about your own life. Nothing is filled in to make a total look complete.
+        </p>
 
-      {/* The currency problem ----------------------------------------- */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="Why the currency question dominates everything" />
-        {spread && (
-          <div className="liz-grid-metrics" style={{ marginBottom: 16 }}>
-            <MetricWidget label="Official rate" value={spread.official.toFixed(2)} unit="ZiG per USD" status="official" icon="account_balance" />
-            <MetricWidget label="Cash rate" value={spread.cash.toFixed(2)} unit="ZiG per USD" icon="local_fire_department" accent />
-            <MetricWidget label="Gap" value={`${spread.spreadPct.toFixed(0)}%`} unit="between the two" icon="balance" />
-          </div>
-        )}
-        <Card variant="outlined" padding={20}>
-          <p className="t-body" style={{ color: 'var(--text-2)' }}>
-            A loaf of bread does not have one price in Zimbabwe. It has a US dollar price and a
-            ZiG price, and the ZiG price depends on which exchange rate the shop is using that
-            day, and both depend on where you are and when you asked. A site that squashes all
-            of that into a single figure has thrown away the part you actually needed, so we
-            show it as it is.
-          </p>
-          <div style={{ marginTop: 16 }}>
-            <Button href="/data/currency" variant="text" trailingIcon="arrow_forward">See every rate in force</Button>
-          </div>
-        </Card>
-      </section>
+        <p>
+          That rule does real work, and it costs us. We hold no rent figures for anywhere in
+          Zimbabwe: rental listings cannot be collected, and the reference bands this site once
+          carried were compiled rather than observed, so they were removed rather than dressed up.
+          The same goes for anything presented by city. All but a handful of our price observations
+          were collected nationally, never tied to a place — so a figure labelled with a city name
+          would have been a national number wearing a local badge. Those pages are gone.
+        </p>
 
-      {/* Audience ------------------------------------------------------ */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="Who it is for" />
-        <div className="liz-grid-metrics">
-          {AUDIENCES.map(([t, d, icon]) => (
-            <Card key={t} variant="outlined" padding={18}>
-              <Icon name={icon} size={22} style={{ color: 'var(--text-3)' }} />
-              <p className="t-body" style={{ fontWeight: 650, marginTop: 10 }}>{t}</p>
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 4 }}>{d}</p>
-            </Card>
-          ))}
+        <p>
+          What is left is smaller and true. When a cost cannot be worked out, the total says it is
+          short rather than quietly counting the gap as zero.
+        </p>
+
+        <h2>Currencies and rates</h2>
+
+        <p>
+          Zimbabwe has more than one answer to what something costs, depending on the currency and
+          which rate you get. Official, interbank, cash and retailer rates are held separately and
+          never treated as interchangeable, and a price always carries the currency it was observed
+          in.
+        </p>
+
+        <h2>Who it is for</h2>
+
+        <p>
+          Households working out whether an income covers a month. People sending money home and
+          wanting to know what it buys. Anyone negotiating a wage who needs to know what that wage
+          means in practice. And researchers and journalists who need a figure they can cite with a
+          date against it.
+        </p>
+
+        <h2>Where the numbers come from</h2>
+
+        <p>
+          Prices are collected from Zimbabwean retailers. Official statistics come from ZIMSTAT, the
+          Zimbabwe National Statistics Agency. The electricity tariff is ZETDC&rsquo;s published
+          stepped tariff. Contributions from readers fill gaps that collection cannot reach.
+        </p>
+
+        <div className="liz-prose__actions">
+          <Button href="/plan" variant="filled" trailingIcon="arrow_forward">
+            Build your monthly picture
+          </Button>
+          <Button href="/contribute" variant="text" icon="add_circle">
+            Contribute a price
+          </Button>
         </div>
-      </section>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 40 }}>
-        <Button href="/plan" variant="text" trailingIcon="arrow_forward">Work out what your month costs</Button>
       </div>
     </div>
   )

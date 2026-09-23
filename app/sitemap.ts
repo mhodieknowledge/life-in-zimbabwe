@@ -1,5 +1,4 @@
 import type { MetadataRoute } from 'next'
-import { refLocations } from '@/lib/db/reference'
 import { categorySummaries } from '@/lib/db/queries'
 
 export const dynamic = 'force-dynamic'
@@ -16,8 +15,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
        redirect into /plan, and listing a redirect in a sitemap asks
        search engines to keep the old URL alive. */
     ['/plan', 0.9, 'weekly'],
-    ['/compare', 0.8, 'weekly'],
-    ['/cities', 0.8, 'weekly'],
     ['/trends', 0.8, 'daily'],
     ['/data', 0.8, 'daily'],
     ['/data/currency', 0.9, 'hourly'],
@@ -45,16 +42,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: c.latestObserved ? new Date(c.latestObserved) : now,
       changeFrequency: 'daily',
       priority: 0.7,
-    })
-  }
-
-  for (const l of await refLocations()) {
-    if (l.kind !== 'city') continue
-    entries.push({
-      url: `${BASE}/cities/${l.id}`,
-      lastModified: now,
-      changeFrequency: 'weekly',
-      priority: l.isMajor ? 0.7 : 0.5,
     })
   }
 

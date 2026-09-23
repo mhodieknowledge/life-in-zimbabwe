@@ -22,10 +22,6 @@ type SP = Record<string, string | string[] | undefined>
 
 const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
 
-const RENAME: Record<string, string> = {
-  locationId: 'cityId',
-}
-
 /**
  * The deltas themselves have no planner equivalent — the planner prices a
  * household, it does not apply a change to one — so they are dropped
@@ -68,7 +64,7 @@ export default async function SimulateRedirect({ searchParams }: { searchParams:
     const value = Array.isArray(raw) ? raw.join(',') : raw
     if (!value) continue
     if (DELTAS[key]) { dropped.push(DELTAS[key]); continue }
-    q.set(RENAME[key] ?? key, value)
+    q.set(key, value)
   }
 
   const lifestyle = one(sp, 'lifestyle')

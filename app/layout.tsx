@@ -4,16 +4,15 @@ import './globals.css'
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'),
   title: {
-    default: 'Life in Zim — know what life actually costs',
+    default: 'Life in Zim — the intelligence layer for everyday life in Zimbabwe',
     template: '%s · Life in Zim',
   },
-  description:
-    "Zimbabwe's prices, costs and everyday data in one place. Build your cost of living, compare cities, track prices and ask questions.",
+  description: 'Life in Zim brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
   openGraph: {
     type: 'website',
     siteName: 'Life in Zim',
-    title: 'Life in Zim — know what life actually costs',
-    description: "Zimbabwe's prices, costs and everyday data in one place.",
+    title: 'The intelligence layer for everyday life in Zimbabwe',
+    description: 'Life in Zim brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
   },
   robots: { index: true, follow: true },
   icons: { icon: '/icon.svg' },

@@ -238,7 +238,7 @@ export default async function CategoryPage({
       {/* ---- What people actually need, first ---- */}
       {everyday.length > 0 && (
         <section style={{ marginTop: 28 }}>
-          <SectionHeader title="Common documents" subtitle="What most people come here for." />
+          <SectionHeader title="Common documents" />
           <div className="liz-grid-docs">
             {everyday.map(({ fee, item }) => (
               <article key={fee.id} className="liz-doccard">
@@ -304,7 +304,7 @@ export default async function CategoryPage({
 
       {shelves.length > 0 && (
         <section style={{ marginTop: 28 }}>
-          <SectionHeader title="Bundles by network" subtitle="Pick your network, then how long you want it to last." />
+          <SectionHeader title="Bundles by network" />
           {shelves.map(({ provider, periods }) => (
             <div key={provider.id} className="liz-netshelf">
               <h3 className="liz-netshelf__name">
@@ -341,7 +341,6 @@ export default async function CategoryPage({
         {everyday.length > 0 && (
           <SectionHeader
             title="Looking for something else?"
-            subtitle="Several hundred other statutory fees and fines are held here. Search for one by name."
           />
         )}
         {/* On the documents page the full schedule is a wall of fines

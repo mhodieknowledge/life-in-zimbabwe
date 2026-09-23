@@ -1,99 +1,107 @@
 /**
  * The two cost engines, held to each other.
  *
- * This platform runs two of them. `computeBudget` backs the planner, the
- * comparison and the city pages; `computeHouseholdAffordability` backs
- * the assistant's household tool and the scenario model. They are not
- * the same model and are not meant to produce the same number — they
- * differ in preset, in which categories they include, and in how they
- * band.
+ * This platform runs two of them. `computeBudget` backs the planner;
+ * `computeHouseholdAffordability` backs the assistant's household tool
+ * and the scenario model. They are not the same model and are not meant
+ * to produce the same number — they differ in preset, in which
+ * categories they include, and in how they band.
  *
- * What they must not do is disagree about the evidence. They did, badly
- * and invisibly: the older engine read rent from an `estimates` table
- * that has never had a row in it, so it reported "rent is not included"
- * for every household in every city and returned a total roughly a
- * third of the real one. The city pages published that as a cost of
- * living. Nothing failed, no test went red, and the number was simply
- * wrong everywhere it appeared.
+ * What they must not do is disagree about the evidence, and they have
+ * form. The older engine once read rent from an `estimates` table that
+ * has never had a row in it, reported "rent is not included" for every
+ * household, and returned a total roughly a third of the real one,
+ * which the city pages published as a cost of living. Nothing failed
+ * and no test went red.
  *
- * So these tests do not assert that the engines agree on a total. They
- * assert that both of them can find the rent, that neither quietly
- * prices a city at a figure with the largest line missing, and that a
- * city we genuinely hold no band for is reported as missing by both
- * rather than by neither.
+ * Both engines now hold the same position, which is the only honest one
+ * available: we have no rent figures for anywhere in Zimbabwe. Rental
+ * listings cannot be collected, and the bands this codebase used to
+ * carry were compiled rather than observed. So these tests pin the
+ * thing that would be a scandal if it broke — that neither engine ever
+ * produces a rent nobody gave it, and that a total missing its largest
+ * line says so instead of quietly counting the gap as zero.
  */
 import { describe, it, expect } from 'vitest'
 import { computeBudget } from '../lib/calc/budget'
 import { computeHouseholdAffordability } from '../lib/calc/household'
 import { archetypeProfile } from '../lib/calc/profile'
 
-/** Cities we hold a rent band for, and one we do not. */
-const PRICED = ['harare-city', 'bulawayo-city', 'mutare']
-const UNPRICED = 'bindura'
+const RENT = 480
 
-const housingOf = async (cityId: string) => {
+const legacyHousing = async (housingMonthly?: number) => {
   const { cost } = await computeHouseholdAffordability(
-    archetypeProfile('family', { locationId: cityId }),
+    archetypeProfile('family', housingMonthly != null ? { housingMonthly } : {}),
     'USD',
   )
   return cost.lines.find((l) => l.categoryId === 'housing')
 }
 
+const plannerHousing = async (housingMonthly?: number) => {
+  const budget = await computeBudget({
+    adults: 2,
+    children: 2,
+    lifestyle: 'essential',
+    ...(housingMonthly != null ? { housingMonthly } : {}),
+  })
+  return { budget, housing: budget.categories.find((c) => c.id === 'housing') }
+}
+
 describe('the two cost engines', () => {
-  it.each(PRICED)('both find a rent for %s', async (cityId) => {
-    const budget = await computeBudget({ cityId, adults: 2, children: 2, lifestyle: 'essential' })
-    const housing = budget.categories.find((c) => c.id === 'housing')
-    const legacy = await housingOf(cityId)
-
-    expect(housing?.missing).toBe(false)
-    expect(housing!.range.typical).toBeGreaterThan(0)
-    expect(legacy?.amount).toBeGreaterThan(0)
-  })
-
-  it.each(PRICED)('agree about rent in %s to within a fifth', async (cityId) => {
-    const budget = await computeBudget({ cityId, adults: 2, children: 2, lifestyle: 'essential' })
-    const housing = budget.categories.find((c) => c.id === 'housing')!
-    const legacy = await housingOf(cityId)!
-
-    /* Both read the same band; the newer engine takes its typical and
-       the older one converts it, so a small gap is expected and a large
-       one means they have drifted onto different evidence again. */
-    const ratio = legacy!.amount / housing.range.typical
-    expect(ratio).toBeGreaterThan(0.8)
-    expect(ratio).toBeLessThan(1.25)
-  })
-
-  it('does not report the same total for three different cities', async () => {
-    /* The symptom that made the old bug visible: identical figures for
-       Harare, Bulawayo and Mutare, because the line that differs
-       between them was zero in all three. */
-    const totals = await Promise.all(
-      PRICED.map(async (cityId) => {
-        const { cost } = await computeHouseholdAffordability(
-          archetypeProfile('family', { locationId: cityId }),
-          'USD',
-        )
-        return Math.round(cost.total)
-      }),
-    )
-    expect(new Set(totals).size).toBe(totals.length)
-  })
-
-  it('both declare housing missing where no band is held', async () => {
-    const budget = await computeBudget({ cityId: UNPRICED, adults: 2, children: 2, lifestyle: 'essential' })
-    const housing = budget.categories.find((c) => c.id === 'housing')
-    const legacy = await housingOf(UNPRICED)
+  it('neither invents a rent when none was given', async () => {
+    const { housing } = await plannerHousing()
+    const legacy = await legacyHousing()
 
     expect(housing?.missing).toBe(true)
-    expect(budget.completeness.complete).toBe(false)
+    expect(housing?.range.typical).toBe(0)
     expect(legacy?.amount).toBe(0)
-    expect(legacy?.warnings.length).toBeGreaterThan(0)
   })
 
-  it('never calls a total complete while a major category is absent', async () => {
-    const budget = await computeBudget({ cityId: UNPRICED, adults: 2, children: 2, lifestyle: 'essential' })
-    const major = budget.completeness.missing.filter((m) => m.major)
-    expect(major.length).toBeGreaterThan(0)
+  it('says what is missing rather than calling the total complete', async () => {
+    const { budget } = await plannerHousing()
+
     expect(budget.completeness.complete).toBe(false)
+    expect(budget.completeness.missing.some((m) => m.id === 'housing' && m.major)).toBe(true)
+  })
+
+  it('both use the reader’s own figure, exactly, when they have one', async () => {
+    const { housing } = await plannerHousing(RENT)
+    const legacy = await legacyHousing(RENT)
+
+    expect(housing?.missing).toBe(false)
+    expect(housing?.range.typical).toBe(RENT)
+    /* A band would be wrong here: the reader did not give us a range,
+       they gave us a number. */
+    expect(housing?.range.low).toBe(RENT)
+    expect(housing?.range.high).toBe(RENT)
+    expect(legacy?.amount).toBe(RENT)
+  })
+
+  it('a rent moves the total by exactly its own value', async () => {
+    const withoutRent = await computeBudget({ adults: 2, children: 2, lifestyle: 'essential' })
+    const withRent = await computeBudget({
+      adults: 2,
+      children: 2,
+      lifestyle: 'essential',
+      housingMonthly: RENT,
+    })
+
+    /* Nothing else may shift. A rent that also moved food or transport
+       would mean some other line was being derived from it. */
+    expect(withRent.total.typical - withoutRent.total.typical).toBeCloseTo(RENT, 2)
+  })
+
+  it('living with family is nothing paid, not nothing known', async () => {
+    const budget = await computeBudget({
+      adults: 2,
+      children: 2,
+      lifestyle: 'essential',
+      tenure: 'family',
+    })
+    const housing = budget.categories.find((c) => c.id === 'housing')
+
+    expect(housing?.missing).toBe(false)
+    expect(housing?.range.typical).toBe(0)
+    expect(housing?.confidence).toBe('high')
   })
 })

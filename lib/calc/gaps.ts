@@ -16,7 +16,6 @@
  * so. When a contribution closes one, the ask disappears on the next
  * revalidation without anybody editing a file.
  */
-import { locations, observationCountsByLocation } from '../db/queries'
 import { computeBudget } from './budget'
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
@@ -42,33 +41,6 @@ export type Gap = {
   href?: string
 }
 
-/**
- * Cities we cannot say anything local about.
- *
- * A place with no observations of its own is priced entirely out of
- * national figures, which is exactly the failure the compare page had to
- * start labelling. Naming those cities here is the cheapest route out of
- * it: one person in Gweru with a till slip fixes Gweru.
- */
-async function cityGaps(): Promise<Gap[]> {
-  const cities = (await locations('city')).filter((c) => c.isMajor)
-  const counts = await observationCountsByLocation()
-
-  return cities
-    .map((c) => ({ city: c, n: counts.get(c.id) ?? 0 }))
-    .filter((x) => x.n < 5)
-    .sort((a, b) => a.n - b.n)
-    .map(({ city, n }) => ({
-      id: `city:${city.id}`,
-      label: `Any price at all in ${city.name}`,
-      why:
-        n === 0
-          ? `Not one price has ever been recorded here, so every figure we show for ${city.name} is a national average wearing its name.`
-          : `Only ${n} price${n === 1 ? '' : 's'} ${n === 1 ? 'is' : 'are'} recorded here, which is not enough to tell ${city.name} apart from anywhere else.`,
-      severity: n === 0 ? ('blocking' as const) : ('thin' as const),
-      href: `/contribute?city=${city.id}`,
-    }))
-}
 
 /**
  * Whole categories no budget can include.
@@ -91,7 +63,6 @@ const ASK_FOR: Record<string, string> = {
 
 async function categoryGaps(): Promise<Gap[]> {
   const budget = await computeBudget({
-    cityId: 'harare-city',
     adults: 2,
     children: 2,
     lifestyle: 'balanced',
@@ -150,14 +121,12 @@ async function basketGaps(): Promise<Gap[]> {
 /**
  * The asks, worst first and trimmed to a readable handful.
  *
- * Nine cities with no prices is nine true statements and one unusable
- * page, so each kind of gap is capped. A contributor needs somewhere to
- * start, not an inventory.
+ * Each kind of gap is capped. A contributor needs somewhere to start,
+ * not an inventory.
  */
 export async function coverageGaps(limit = 8): Promise<Gap[]> {
-  const [cats, cities, staples] = await Promise.all([
+  const [cats, staples] = await Promise.all([
     categoryGaps(),
-    cityGaps(),
     basketGaps(),
   ])
 
@@ -165,24 +134,10 @@ export async function coverageGaps(limit = 8): Promise<Gap[]> {
   const take = <T,>(xs: T[], n: number) => xs.slice(0, n)
 
   return [
-    ...take(staples.filter((g) => g.severity === 'blocking'), 3),
-    ...take(cities, 3),
+    ...take(staples.filter((g) => g.severity === 'blocking'), 4),
     ...take(cats, 2),
-    ...take(staples.filter((g) => g.severity !== 'blocking'), 2),
+    ...take(staples.filter((g) => g.severity !== 'blocking'), 3),
   ]
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, limit)
-}
-
-/**
- * How many cities we can say nothing local about, for the line that
- * explains why the list looks the way it does.
- */
-export async function localCoverage(): Promise<{ withPrices: number; total: number }> {
-  const cities = (await locations('city')).filter((c) => c.isMajor)
-  const counts = await observationCountsByLocation()
-  return {
-    withPrices: cities.filter((c) => (counts.get(c.id) ?? 0) > 0).length,
-    total: cities.length,
-  }
 }

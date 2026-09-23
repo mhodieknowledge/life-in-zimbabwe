@@ -15,8 +15,6 @@ import { basketImpact } from '../lib/calc/basket-impact'
 import type { Mover } from '../lib/db/queries'
 
 const SAMPLE: Situation = {
-  cityId: 'bulawayo-city',
-  suburbId: 'byo-hillside',
   adults: 2,
   children: 2,
   lifestyle: 'balanced',
@@ -30,8 +28,7 @@ describe('the remembered situation', () => {
 
   it('round-trips a household with nothing optional set', () => {
     const bare: Situation = {
-      cityId: 'harare-city', suburbId: null, adults: 1, children: 0,
-      lifestyle: 'essential', housingMonthly: null,
+      adults: 1, children: 0, lifestyle: 'essential', housingMonthly: null,
     }
     expect(parseSituation(encodeSituation(bare))).toEqual(bare)
   })
@@ -53,14 +50,14 @@ describe('the remembered situation', () => {
   })
 
   it('drops a rent that is not a positive number rather than failing the whole cookie', () => {
-    const s = parseSituation('harare-city||2|2|balanced|abc')
+    const s = parseSituation('2|2|balanced|abc')
     expect(s?.housingMonthly).toBeNull()
     expect(s?.adults).toBe(2)
   })
 
   it('feeds the budget engine the rent the reader gave', () => {
     expect(budgetProfileFor(SAMPLE)).toMatchObject({
-      cityId: 'bulawayo-city', adults: 2, children: 2, housingMonthly: 450,
+      adults: 2, children: 2, housingMonthly: 450,
     })
   })
 
@@ -71,10 +68,17 @@ describe('the remembered situation', () => {
 
   it('links back into the planner with the plan already filled in', () => {
     const href = planHref(SAMPLE)
-    expect(href).toContain('cityId=bulawayo-city')
-    expect(href).toContain('suburbId=byo-hillside')
+    expect(href).toContain('adults=2')
+    expect(href).toContain('children=2')
     expect(href).toContain('housingMonthly=450')
     expect(href).toContain('step=result')
+  })
+
+  it('carries no place, because there is no place to carry', () => {
+    /* A cookie written before cities were removed still parses to
+       nothing, and nothing we write can put one back. */
+    expect(planHref(SAMPLE)).not.toMatch(/cityId|suburbId/)
+    expect(parseSituation('bulawayo-city|byo-hillside|2|2|balanced|450')).toBeNull()
   })
 
   it('counts people the way a person would say it', () => {
@@ -152,7 +156,7 @@ describe('the basket the planner was actually given', () => {
     expect(inPicker).toBe(false)
 
     const b = await computeBudget({
-      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential', foodItems: [hit.id],
+      adults: 2, children: 2, lifestyle: 'essential', foodItems: [hit.id],
     })
     const food = b.categories.find((c) => c.id === 'food')!
     expect(food.missing).toBe(false)
@@ -166,7 +170,7 @@ describe('the basket the planner was actually given', () => {
     if (!hit) return
 
     const b = await computeBudget({
-      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential',
+      adults: 2, children: 2, lifestyle: 'essential',
       foodItems: [hit.id, 'zzz-not-a-real-item'],
     })
     const food = b.categories.find((c) => c.id === 'food')!
@@ -187,7 +191,7 @@ describe('the basket the planner was actually given', () => {
     if (!known.has('kapenta')) return
 
     const b = await computeBudget({
-      cityId: 'harare-city', adults: 2, children: 2, lifestyle: 'essential',
+      adults: 2, children: 2, lifestyle: 'essential',
       foodItems: ['kapenta', 'zzz-not-a-real-item'],
     })
     const warnings = b.categories.find((c) => c.id === 'food')!.warnings.join(' ')
