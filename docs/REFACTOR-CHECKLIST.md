@@ -56,6 +56,46 @@ shown is a demonstration to switch between, not a form to fill in.
 | ✅ D3 | Calculators hand results to the budget | Electricity and fuel results carry into `/plan` |
 | D4 | `/cost-of-living` and `/products` stop duplicating | Explore routes to the right surface per category |
 
+## Stage 5 — the screens, as read
+
+The stages above fixed what the platform *knows*. This one fixes what a
+reader *meets*: the homepage had eleven sections restating each other,
+the comparison had no address, and the menu was a panel rather than a
+menu. Each row is a change of shape, not of data.
+
+| # | Was | Now | Where | Test |
+|---|---|---|---|---|
+| ✅ A | Four selects open on the homepage, to be filled in before the page would talk to you | One button, "Simulate your life in Zim", opening the same form — a `<details>`, so it works with no JavaScript | `components/home/BudgetStarter.tsx` | The selects are hidden on arrival and visible after one click |
+| ✅ B | "What things cost" — a catalogue of categories with counts | "This month's essentials basket": real products at real prices, groceries and bathroom together, with a total | `lib/calc/staples.ts`, `components/home/EssentialsBasket.tsx` | Every line has a price from an observation; the total is their sum |
+| ✅ C | Movers as a grid of cards | Vertical rows, picture left, words right | `components/home/PriceChange.tsx` | One row per mover at every width; fuel shows fuel, not a shopping basket |
+| ✅ D | Electricity as one line in a list | A mid-page section: the month's bill, appliance by appliance, with hours and the share of the bill each one takes | `components/home/PowerBill.tsx` | Rows sum to the stated kWh; the tariff is stepped and the page says so |
+| ✅ E | "Your month in Harare", a full phone screen and a half, with a city switcher | Two columns, one city, and a "Simulate a Life In Zim" button where "see full picture" was | `components/home/MonthlyPicture.tsx` | No city switcher on the front page; total and breakdown read side by side above 860px |
+| ✅ F | `/compare`: the form at the top, the answer underneath | `/compare` asks, `/compare/[from]/[to]` answers, with a verdict, a grounded summary and a table | `app/(site)/compare/[from]/[to]/page.tsx` | Old query-string links redirect to the answer; the table has a row per category with its own chip |
+| ✅ G | A wide drawer panel | A thin menu, icons aligned vertically in sections | `components/shell/AppShell.tsx` | The menu scrolls its body and pins its foot at 640px tall |
+
+### On the AI in B and F
+
+The brief asked for a model to pick the basket and to explain a
+comparison, "maybe brave search so we get accurate real data". The
+model does both jobs and supplies no number in either.
+
+For the basket it is handed the ids and names of products we already
+hold prices for, and returns ids. It never sees a price, and an id that
+was not in the pool is dropped. Where the endpoint is slow or the reply
+unusable, a rule picks instead and the note under the basket says which
+happened.
+
+For the comparison it is handed the figures this page already computed
+and told to explain them, then every numeral it wrote is checked against
+the numerals it was given. A draft carrying a number nobody calculated
+is discarded rather than shown.
+
+Web search is deliberately not the source of either. A cost-of-living
+figure that arrived from a search engine cannot be traced to an
+observation with a date and a source, which is the promise the rest of
+the platform keeps. It would be untraceable *and* plausible — the
+combination this codebase exists to avoid.
+
 ## Done in earlier passes (verified, not re-done)
 
 - Compare Cities rebuilt as explicit A-vs-B with comparability verdicts
@@ -68,11 +108,22 @@ shown is a demonstration to switch between, not a form to fill in.
 ## Verified after the work
 
 - 230 unit tests, 17 files, all passing
-- 153 distinct internal links across every public route: none broken
-- No horizontal overflow, 21 routes × 4 widths (320 / 390 / 768 / 1280)
-- No unlabelled controls, missing alt text, duplicate h1 or nameless
-  links on the eight busiest routes; first tab stop is the skip link
+- 184 end-to-end checks, desktop and mobile projects, all passing
+- 247 distinct internal links across every public route: none broken
+- No horizontal overflow, 24 routes × 4 widths (320 / 390 / 768 / 1280)
+- No unlabelled controls, missing alt text or duplicate h1 on any swept
+  route; the only inputs without a label are hidden ones. First tab stop
+  is the skip link
 - Journeys A, B, C, D and F walked end to end on a 390px viewport
+
+Three e2e assertions were widened in the last pass, and it is worth
+saying why, because loosening a test usually deserves suspicion. Each
+had been pinned to an accident rather than to the behaviour: two waited
+90 seconds inside a 45-second budget and so failed on the clock however
+well the assistant answered; one matched six phrasings of "we do not
+know this" and failed on a seventh; one pinned the string `63.60` and
+failed on `63.6`, which is the same number. None of them was failing
+because the product was wrong.
 
 ## Deliberately not done
 

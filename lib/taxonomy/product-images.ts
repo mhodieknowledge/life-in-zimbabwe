@@ -26,6 +26,9 @@ export const PRODUCT_KEYS = [
   'washing-powder', 'bleach', 'dish-soap', 'shoe-polish',
   'bath-soap', 'toothpaste', 'lotion', 'sanitary', 'nappies', 'tissues',
   'candles', 'matches',
+  /* Not a grocery, but the movers list carries fuel alongside food and a
+     shopping basket beside "Diesel" is a picture of the wrong thing. */
+  'fuel',
   'groceries',
 ] as const
 
@@ -46,6 +49,10 @@ const RULES: { key: ProductKey; test: RegExp }[] = [
   { key: 'shoe-polish', test: /shoe polish|polish/i },
   { key: 'candles', test: /candle/i },
   { key: 'matches', test: /\bmatch/i },
+
+  /* Before the food rules: "paraffin" and "gas" are household fuels, and
+     nothing in the grocery catalogue should claim them. */
+  { key: 'fuel', test: /\b(diesel|petrol|paraffin|lpg|gas cylinder)\b/i },
 
   // Drinks
   { key: 'tea', test: /\btea\b|coffee/i },
