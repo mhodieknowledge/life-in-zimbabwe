@@ -561,9 +561,12 @@ table { border-collapse: collapse; width: 100%; }
 }
 .liz-menu-btn:hover { background: var(--surface-2); color: var(--text); }
 
-@media (min-width: 900px) {
-  .liz-menu-btn { display: none; }
-}
+/* Shown at every width.
+   It was hidden above 900px, on the reasoning that the inline nav
+   covers a desktop — but the inline nav carries four destinations and
+   the menu carries eleven, so on a desktop the other seven were
+   reachable only through the footer. A menu that exists on a phone and
+   not on a laptop is two different sites. */
 
 /* ---- Navigation drawer ---- */
 .liz-drawer-toggle { position: fixed; opacity: 0; pointer-events: none; }
@@ -581,238 +584,160 @@ table { border-collapse: collapse; width: 100%; }
 /* A floating card that lands over the page, rather than a panel that
    slides in from the edge. Fourteen destinations in a column is a list to
    read; in a grid it is a board to glance at. */
-.liz-menu {
+/* ---- The drawer ----
+   Anchored to the edge and full height. It was a card floating in the
+   middle of the screen with its destinations as tiles, which reads as a
+   dialogue interrupting you — the wrong shape for "where else can I
+   go". Navigation is a list, so this is one. */
+.liz-drawer {
   position: fixed;
-  z-index: 61;
-  top: 50%;
-  left: 50%;
-  /* Thin. Fourteen destinations in a two- or three-column grid made a
-     card the width of a tablet, which reads as a second page rather
-     than as a menu — and a menu that looks like a page invites the
-     reader to stay in it. One narrow column of rows is a menu. */
-  width: min(88vw, 306px);
-  max-height: min(86dvh, 760px);
-  transform: translate(-50%, -46%) scale(0.97);
-  opacity: 0;
-  visibility: hidden;
-  background: var(--bg);
-  border-radius: 24px;
-  box-shadow: var(--elev-3);
-  transition:
-    transform var(--dur-slow) var(--ease-emphasised),
-    opacity var(--dur) var(--ease),
-    visibility var(--dur-slow) var(--ease);
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 60;
   display: flex;
   flex-direction: column;
-  /* The card itself no longer scrolls; the list inside it does, so the
-     wordmark stays at the top and the theme control stays at the
-     bottom instead of being scrolled off the end of a long menu. */
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-/* Navigation feedback ---------------------------------------------------
-   Pages that query the database on every request can take a second to
-   arrive, and a tap that changes nothing on screen reads as a dead link.
-   A floating pill, not a hairline at the very top: the point is to be
-   noticed by somebody who is not looking for it. */
-.liz-spin {
-  position: fixed;
-  top: 12px;
-  left: 50%;
-  z-index: 200;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 15px 8px 12px;
-  border-radius: 99px;
+  inline-size: min(320px, 86vw);
   background: var(--bg);
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: var(--elev-3, 0 8px 28px rgba(0, 0, 0, 0.22));
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -14px);
-  transition: opacity 160ms var(--ease), transform 200ms var(--ease-emphasised, ease);
+  border-inline-start: 1px solid var(--border);
+  box-shadow: var(--elev-3);
+  transform: translateX(101%);
+  visibility: hidden;
+  transition: transform var(--dur) var(--ease), visibility var(--dur) var(--ease);
 }
-.liz-spin.is-on { opacity: 1; transform: translate(-50%, 0); }
-
-.liz-spin svg { animation: liz-spin-rotate 720ms linear infinite; }
-.liz-spin__track { stroke: color-mix(in srgb, var(--text) 14%, transparent); }
-.liz-spin__arc {
-  stroke: var(--primary);
-  stroke-dasharray: 44;
-  stroke-dashoffset: 33;
-}
-
-@keyframes liz-spin-rotate { to { transform: rotate(360deg); } }
-.liz-spin svg { transform-origin: 50% 50%; }
-
-@media (prefers-reduced-motion: reduce) {
-  .liz-spin svg { animation-duration: 2.4s; }
-}
-
+.liz-drawer-toggle:checked ~ .liz-drawer { transform: none; visibility: visible; }
 .liz-drawer-toggle:checked ~ .liz-scrim { opacity: 1; visibility: visible; }
-.liz-drawer-toggle:checked ~ .liz-menu {
-  transform: translate(-50%, -50%) scale(1);
-  opacity: 1;
-  visibility: visible;
+.liz-drawer-toggle:focus-visible ~ .liz-appbar .liz-menu-btn {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
-
-.liz-menu__head {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 15px 18px 4px;
-}
-.liz-menu__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px; height: 40px;
-  border-radius: 50%;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.liz-menu__close:hover { background: var(--surface-2); }
-
-.liz-menu__body {
-  padding: 2px 10px 6px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.liz-menu__title {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  margin: 14px 10px 5px;
-}
-/* A hairline above every section but the first, so the groups read as
-   groups without each needing a box. */
-.liz-menu__title + .liz-menu__grid { margin-bottom: 2px; }
-.liz-menu__grid + .liz-menu__title {
-  border-top: 1px solid var(--border);
-  padding-top: 13px;
-}
-.liz-menu__grid { display: flex; flex-direction: column; gap: 1px; }
-
-/* One column of rows, icon leading. Tiles in a grid needed a card wide
-   enough to hold three of them; stacked, every destination gets the
-   same left edge and the icons line up down the side, which is what
-   makes a list of fourteen things scannable rather than a wall. */
-.liz-menu__tile {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 9px 10px;
-  border-radius: 11px;
-  transition: background var(--dur-fast) var(--ease);
-}
-.liz-menu__tile:hover { background: var(--surface); }
-.liz-menu__tile:active { background: var(--surface-2); }
-.liz-menu__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 30px; height: 30px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  color: var(--primary);
-}
-.liz-menu__tile--quiet .liz-menu__icon {
-  background: var(--surface-3);
-  color: var(--text-2);
-}
-.liz-menu__label { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
-
-.liz-menu__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  flex-shrink: 0;
-  border-top: 1px solid var(--border);
-  padding: 11px 16px 14px;
-}
-/* The theme control was running off the right edge, so "Dark" was a
-   sliver. It wraps under its own label on a narrow card instead. */
-.liz-menu__foot > * { min-width: 0; }
-
-/* Two lines at most, and a tidy ellipsis beyond — a wrapped label must
-   not make one tile taller than the rest of its row. */
-.liz-menu__label {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 13.5px;
-  line-height: 1.25;
-}
-.liz-drawer-toggle:focus-visible ~ .liz-appbar .liz-menu-btn { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .liz-drawer { transition: none; } }
 
 .liz-drawer__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--header-h);
-  padding: 0 12px 0 20px;
+  block-size: var(--header-h);
+  padding: 0 10px 0 18px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
-
 .liz-drawer__close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px; height: 44px;
+  inline-size: 42px;
+  block-size: 42px;
   border-radius: var(--radius-full);
   color: var(--text-2);
   cursor: pointer;
 }
 .liz-drawer__close:hover { background: var(--surface-2); }
 
-.liz-drawer__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px;
+.liz-drawer__body {
   flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 10px 16px;
 }
 
-.liz-drawer__item {
-  display: flex;
+.liz-drawer__title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 14px 10px 6px;
+}
+
+.liz-drawer__link {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) 16px;
   align-items: center;
-  gap: 14px;
-  height: 50px;
-  padding: 0 16px;
-  border-radius: var(--radius-full);
-  font-size: 15px;
-  font-weight: 550;
+  gap: 13px;
+  padding: 11px 10px;
+  border-radius: var(--radius-sm);
   color: var(--text);
+  text-decoration: none;
+  font-size: 14.5px;
+  font-weight: 540;
   transition: background var(--dur-fast) var(--ease);
 }
-.liz-drawer__item:hover { background: var(--surface-2); }
-.liz-drawer__item svg { color: var(--text-2); }
+.liz-drawer__link:hover { background: var(--surface); }
+.liz-drawer__link > svg:first-child { color: var(--text-2); }
+.liz-drawer__link > svg:last-child { color: var(--text-3); }
 
 .liz-drawer__foot {
-  padding: 16px 20px 24px;
-  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   flex-shrink: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--text-2);
 }
 
-/* Lock scroll behind an open drawer */
 .liz-drawer-toggle:checked ~ .liz-scrim { touch-action: none; }
+
+/* ---- Appearance switch ----
+   Two states with a knob between them, because nobody arrives wanting
+   to decide whether they are following their phone. */
+.liz-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.liz-switch[data-ready='false'] { opacity: 0; }
+
+.liz-switch__track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 52px;
+  block-size: 30px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: background var(--dur) var(--ease);
+}
+.liz-switch[aria-checked='true'] .liz-switch__track { background: var(--primary); border-color: var(--primary); }
+
+.liz-switch__ico {
+  position: absolute;
+  display: inline-flex;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  transition: opacity var(--dur) var(--ease);
+}
+.liz-switch__ico--sun { inset-inline-start: 7px; color: var(--caution); }
+.liz-switch__ico--moon { inset-inline-end: 7px; color: #fff; opacity: 0; }
+.liz-switch[aria-checked='true'] .liz-switch__ico--sun { opacity: 0; }
+.liz-switch[aria-checked='true'] .liz-switch__ico--moon { opacity: 1; }
+
+.liz-switch__knob {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  box-shadow: var(--elev-1);
+  transition: transform var(--dur) var(--ease-spring);
+}
+.liz-switch[aria-checked='true'] .liz-switch__knob { transform: translateX(22px); }
+@media (prefers-reduced-motion: reduce) { .liz-switch__knob { transition: none; } }
+
+.liz-switch:focus-visible .liz-switch__track { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* In the app bar it sits beside the menu button, so it loses a little. */
+.liz-switch--compact .liz-switch__track { inline-size: 46px; block-size: 27px; }
+.liz-switch--compact .liz-switch__knob { inline-size: 20px; block-size: 20px; inset-block-start: 3px; }
+.liz-switch--compact[aria-checked='true'] .liz-switch__knob { transform: translateX(19px); }
 
 /* ---- Footer ---- */
 .liz-footer {
@@ -1614,87 +1539,6 @@ table { border-collapse: collapse; width: 100%; }
   .liz-footer__links {
     row-gap: 0;
   }
-}
-
-/* --------------------------------------------------------------------------
-   Appearance control
-   -------------------------------------------------------------------------- */
-
-.liz-theme {
-  display: inline-flex;
-  padding: 3px;
-  gap: 2px;
-  background: var(--surface-2);
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-}
-
-/* Until the stored choice has been read, no option is highlighted — better
-   than highlighting the wrong one for a frame. */
-.liz-theme[data-ready='false'] .liz-theme__opt[aria-checked='true'] {
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-2);
-}
-
-.liz-theme__opt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-
-.liz-theme__opt:hover { color: var(--text); }
-
-.liz-theme__opt[aria-checked='true'] {
-  background: var(--bg);
-  color: var(--text);
-  box-shadow: var(--elev-1);
-}
-
-.liz-theme__opt:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-/* Header variant: icons only, so three options cost ~110px not ~240px. */
-.liz-theme--compact .liz-theme__opt {
-  width: 34px;
-  height: 30px;
-  padding: 0;
-}
-
-/* The header is already tight at phone width, and the drawer carries the
-   full control there. */
-.liz-theme--compact { display: none; }
-@media (min-width: 900px) {
-  .liz-theme--compact { display: inline-flex; }
-}
-
-@media (pointer: coarse) {
-  .liz-tab { min-height: 44px; }
-  .liz-theme__opt { min-height: 44px; }
-  .liz-theme--compact .liz-theme__opt { min-width: 40px; min-height: 44px; }
-}
-
-/* Drawer placement */
-.liz-drawer__appearance {
-  padding: 14px 20px 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
 }
 
 /* ---- Builder ------------------------------------------------------ */
@@ -4327,10 +4171,10 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
     gap: 16px;
     padding-top: 34px;
   }
-  .liz-board > .liz-basketcard { grid-column: 1; grid-row: 1 / span 2; }
+  .liz-board > .liz-basketcard { grid-column: 1; grid-row: 1; }
+  .liz-board > .liz-monthcard { grid-column: 1; grid-row: 2; }
   .liz-board > .liz-powercard { grid-column: 2; grid-row: 1; }
   .liz-board > .liz-market { grid-column: 2; grid-row: 2; }
-  .liz-board > .liz-monthcard,
   .liz-board > .liz-zimstat { grid-column: 1 / -1; }
 }
 
@@ -4380,15 +4224,12 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
 
 /* --- The figure a card exists to give ----------------------------- */
 
-.liz-headline {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-bottom: 18px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--card-border);
-}
+/* No caption, no rule. Both were said twice — the caption repeated the
+   card's own title, and the rule drew a line between a figure and the
+   evidence that makes it up. */
 .liz-headline__figure {
+  display: block;
+  margin-bottom: 10px;
   font-size: 38px;
   font-weight: 700;
   line-height: 1.05;
@@ -4396,33 +4237,22 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   color: var(--text);
 }
 @media (min-width: 600px) { .liz-headline__figure { font-size: 42px; } }
-.liz-headline__label { font-size: 13px; color: var(--text-3); }
 
 /* --- The currency switch ------------------------------------------- */
 
 .liz-fx {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: -6px 0 14px;
-}
-.liz-fx__rate { font-size: 12.5px; font-weight: 620; color: var(--text-2); }
-.liz-fx__basis { font-weight: 500; color: var(--text-3); }
-
-.liz-fx__switch {
   display: inline-flex;
+  flex-shrink: 0;
   padding: 2px;
   border-radius: var(--radius-full);
   background: var(--canvas);
   border: 1px solid var(--card-border);
 }
 .liz-fx__opt {
-  padding: 4px 12px;
+  padding: 4px 11px;
   border-radius: var(--radius-full);
-  font-size: 12px;
-  font-weight: 620;
+  font-size: 11.5px;
+  font-weight: 640;
   color: var(--text-3);
   text-decoration: none;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
@@ -4434,86 +4264,103 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   box-shadow: var(--elev-1);
 }
 
-/* --- Basket: two columns of short rows ----------------------------- */
+/* --- Basket: full-width rows -------------------------------------- */
 
-/* Thirteen products down one column is most of a phone spent scrolling
-   past groceries; a sideways rail hides half the basket off the edge,
-   which is the wrong trade for the card whose argument is "here is
-   every item". So the rows got shorter and there are two of them
-   across. */
-.liz-goods {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 14px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-@media (min-width: 1000px) { .liz-goods { gap: 2px 18px; } }
+/* One column. Two halved the height and cost every product name a
+   truncation, which is a poor trade on a card whose rows are product
+   names. The height comes back through disclosure instead. */
+.liz-goods { list-style: none; margin: 0; padding: 0; }
 
-/* Top-aligned, with the name reserving its second line whether it
-   needs one or not. Centred, a one-line name sat halfway down a tile
-   whose neighbour had two, and the column read as a ragged edge. */
 .liz-good {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: start;
-  gap: 9px;
-  padding: 8px 0;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
   color: inherit;
   text-decoration: none;
 }
-.liz-good__name { min-block-size: 29px; }
 .liz-good:hover .liz-good__name { color: var(--primary); }
 
 .liz-good__media {
   position: relative;
   display: block;
-  inline-size: 34px;
-  block-size: 34px;
-  border-radius: 8px;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 10px;
   overflow: hidden;
   background: var(--canvas);
 }
-.liz-good__media img { object-fit: contain; padding: 3px; }
+.liz-good__media img { object-fit: contain; padding: 4px; }
 
 .liz-good__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .liz-good__name {
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 560;
-  line-height: 1.25;
-  color: var(--text-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  transition: color var(--dur-fast) var(--ease);
-}
-.liz-good__line { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.liz-good__cost { font-size: 13px; font-weight: 680; color: var(--text); white-space: nowrap; }
-.liz-good__qty {
-  font-size: 11px;
-  color: var(--text-3);
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease);
 }
+.liz-good__qty { font-size: 11.5px; color: var(--text-3); }
+.liz-good__cost { font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+/* --- Disclosure, and a card's way out ------------------------------ */
+
+.liz-more { margin-top: 4px; }
+.liz-more summary::-webkit-details-marker { display: none; }
+
+.liz-more__open,
+.liz-more__link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  inline-size: 100%;
+  block-size: 42px;
+  margin-top: 10px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-full);
+  background: var(--canvas);
+  color: var(--primary);
+  font-size: 13.5px;
+  font-weight: 620;
+  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
+  transition: background var(--dur-fast) var(--ease);
+}
+.liz-more__open:hover,
+.liz-more__link:hover { background: var(--surface-2); }
+.liz-more__open svg { transition: transform var(--dur) var(--ease); }
+
+.liz-more__opened { display: none; }
+.liz-more[open] .liz-more__closed { display: none; }
+.liz-more[open] .liz-more__opened { display: inline; }
+.liz-more[open] .liz-more__open svg { transform: rotate(180deg); }
+.liz-more[open] .liz-more__open { margin-bottom: 4px; }
 
 /* --- Appliances: a rail ------------------------------------------- */
 
+/* The rail bleeds to the card's edges so a tile can sit flush while
+   scrolling, but its padding has to match that bleed exactly or the
+   first and last tiles clip against the card's rounded corner. */
 .liz-appliances {
   display: flex;
   gap: 10px;
   list-style: none;
-  margin: 0;
-  padding: 0 20px 4px;
-  margin-inline: -20px;
+  margin: 8px -20px 0;
+  padding: 2px 20px 6px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 20px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
-@media (min-width: 600px) { .liz-appliances { padding-inline: 24px; margin-inline: -24px; } }
+@media (min-width: 600px) {
+  .liz-appliances { margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
+}
 
 .liz-appliance {
   flex: 0 0 116px;
@@ -4860,3 +4707,110 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   gap: 10px;
   margin-top: 34px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Questions people ask                                                */
+/* ------------------------------------------------------------------ */
+
+.liz-faq { margin-top: 10px; }
+.liz-faq__title {
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin-bottom: 14px;
+}
+@media (min-width: 600px) { .liz-faq__title { font-size: 22px; } }
+
+.liz-faq__list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 640px) { .liz-faq__list { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1100px) { .liz-faq__list { grid-template-columns: repeat(3, 1fr); } }
+
+.liz-faq__card {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 11px;
+  block-size: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.liz-faq__card:hover { border-color: var(--primary); box-shadow: var(--elev-1); }
+.liz-faq__card > svg:last-child { color: var(--text-3); }
+
+.liz-faq__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 10px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-faq__q { font-size: 13.5px; font-weight: 560; line-height: 1.35; }
+
+/* ------------------------------------------------------------------ */
+/* The closing banner                                                  */
+/* ------------------------------------------------------------------ */
+
+.liz-closer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-block-size: 340px;
+}
+.liz-closer__img { object-fit: cover; z-index: -2; }
+.liz-closer__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(10 12 16 / 0.86) 0%, rgb(10 12 16 / 0.66) 60%, rgb(10 12 16 / 0.5) 100%);
+}
+.liz-closer__inner { padding-block: 54px; width: 100%; }
+.liz-closer__title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #fff;
+  max-width: 16ch;
+  text-wrap: balance;
+}
+@media (min-width: 700px) { .liz-closer__title { font-size: 34px; } }
+.liz-closer__sub {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: rgb(255 255 255 / 0.84);
+  margin-top: 12px;
+  max-width: 48ch;
+}
+.liz-closer__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  block-size: 50px;
+  padding: 0 24px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease);
+}
+.liz-closer__cta:hover { background: var(--primary-hover); }

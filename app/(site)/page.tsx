@@ -9,6 +9,8 @@ import { AskBar } from '@/components/home/AskBar'
 import { BasketCard, BasketSkeleton } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
 import { MarketCard } from '@/components/home/MarketCard'
+import { AskCards } from '@/components/home/AskCards'
+import { ClosingHero } from '@/components/home/ClosingHero'
 import type { Money } from '@/components/home/CurrencyToggle'
 
 /**
@@ -49,24 +51,16 @@ export const dynamic = 'force-dynamic'
 async function BasketSection({
   currency,
   rate,
-  shops,
   otherCurrency,
 }: {
   currency: Money
   rate: number | null
-  shops: number
   otherCurrency: Money
 }) {
   const basket = await homeEssentials(2, 2)
   if (!basket || !basket.lines.length) return null
   return (
-    <BasketCard
-      basket={basket}
-      currency={currency}
-      rate={rate}
-      shops={shops}
-      otherCurrency={otherCurrency}
-    />
+    <BasketCard basket={basket} currency={currency} rate={rate} otherCurrency={otherCurrency} />
   )
 }
 
@@ -105,24 +99,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           <BasketSection
             currency={basketFx}
             rate={fx.store?.rate ?? null}
-            shops={fx.store?.shops ?? 0}
             otherCurrency={powerFx}
           />
         </Suspense>
 
-        {power && (
-          <PowerCard
-            power={power}
-            currency={powerFx}
-            rate={fx.government?.rate ?? null}
-            otherCurrency={basketFx}
-          />
-        )}
-
-        <MarketCard quotes={today.quotes} fuel={today.fuel} />
-
-        {/* The one thing on the board that is about the reader rather
-            than about the country. */}
+        {/* Straight under the basket, where somebody who has just read
+            what a month of groceries costs is closest to wanting their
+            own figure. It was three cards further down. */}
         <Link href={planLink} className="liz-card liz-monthcard">
           <span className="liz-monthcard__text">
             <span className="liz-monthcard__eyebrow">Your month</span>
@@ -138,10 +121,28 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           </span>
         </Link>
 
+        {power && (
+          <PowerCard
+            power={power}
+            currency={powerFx}
+            rate={fx.government?.rate ?? null}
+            otherCurrency={basketFx}
+          />
+        )}
+
+        <MarketCard quotes={today.quotes} fuel={today.fuel} />
+
+        <AskCards />
+
         <p className="liz-zimstat">
           Official statistics from ZIMSTAT, the Zimbabwe National Statistics Agency.
         </p>
       </div>
+
+      <ClosingHero
+        href={planLink}
+        label={remembered ? 'See your month' : 'Build your monthly picture'}
+      />
     </div>
   )
 }

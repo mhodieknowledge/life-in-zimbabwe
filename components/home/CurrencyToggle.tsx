@@ -10,11 +10,9 @@ import Link from 'next/link'
  * switching one does not reset the other, and lands on its own section
  * rather than throwing the reader back to the top of the page.
  *
- * The rate is named beside it, deliberately. An official rate, a till
- * rate and a cash rate are three different numbers, and a ZiG figure
- * without the rate attached is a figure you cannot check. This is the
- * one label on the front page that is not decoration: take it away and
- * the number above it means nothing in particular.
+ * Each card converts at the rate it is actually paid at — the
+ * government's for a ZESA token, the supermarkets' for a trolley — which
+ * is why there are two switches rather than one over the whole page.
  */
 export type Money = 'usd' | 'zwg'
 
@@ -24,8 +22,6 @@ export function CurrencyToggle({
   otherParam,
   otherValue,
   anchor,
-  rate,
-  rateLabel,
 }: {
   value: Money
   /** The query key this toggle owns. */
@@ -34,8 +30,6 @@ export function CurrencyToggle({
   otherParam: string
   otherValue: Money
   anchor: string
-  rate: number | null
-  rateLabel: string
 }) {
   const href = (to: Money) => {
     const q = new URLSearchParams()
@@ -46,32 +40,25 @@ export function CurrencyToggle({
   }
 
   return (
-    <div className="liz-fx">
-      {value === 'zwg' && rate != null && (
-        <span className="liz-fx__rate num">
-          {rate.toFixed(2)} <span className="liz-fx__basis">{rateLabel}</span>
-        </span>
-      )}
-      <div className="liz-fx__switch" role="group" aria-label="Currency">
-        <Link
-          href={href('usd')}
-          className="liz-fx__opt"
-          data-on={value === 'usd' || undefined}
-          aria-current={value === 'usd' || undefined}
-          scroll={false}
-        >
-          USD
-        </Link>
-        <Link
-          href={href('zwg')}
-          className="liz-fx__opt"
-          data-on={value === 'zwg' || undefined}
-          aria-current={value === 'zwg' || undefined}
-          scroll={false}
-        >
-          ZiG
-        </Link>
-      </div>
+    <div className="liz-fx" role="group" aria-label="Currency">
+      <Link
+        href={href('usd')}
+        className="liz-fx__opt"
+        data-on={value === 'usd' || undefined}
+        aria-current={value === 'usd' || undefined}
+        scroll={false}
+      >
+        USD
+      </Link>
+      <Link
+        href={href('zwg')}
+        className="liz-fx__opt"
+        data-on={value === 'zwg' || undefined}
+        aria-current={value === 'zwg' || undefined}
+        scroll={false}
+      >
+        ZiG
+      </Link>
     </div>
   )
 }
@@ -82,6 +69,12 @@ export function CurrencyToggle({
  * Every price we hold is observed in US dollars, so a ZiG figure is a
  * conversion and is rounded like one — to the whole ZiG, because a shop
  * that converts at 31.67 is not pricing to the cent.
+ *
+ * Which rate is used is decided by the caller, and the two callers do
+ * not use the same one: a ZESA token is bought at the government's
+ * rate, a trolley at the supermarkets'. The figure no longer says so on
+ * the card, so the choice lives in `conversionRates` where it can be
+ * read in one place.
  */
 export function money(usd: number, currency: Money, rate: number | null): string {
   if (currency === 'zwg' && rate != null) {

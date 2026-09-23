@@ -390,7 +390,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               <p className="t-xs" style={{ color: 'var(--text-3)' }}>Put in what you actually pay</p>
             </Card>
             <Card href={hrefFor('home')} variant="outlined" padding={18}>
-              <Icon name="restart_alt" size={22} style={{ color: 'var(--text-3)' }} />
+              <Icon name="refresh" size={22} style={{ color: 'var(--text-3)' }} />
               <p className="t-body" style={{ fontWeight: 600, marginTop: 10 }}>Start again</p>
               <p className="t-xs" style={{ color: 'var(--text-3)' }}>For a different household</p>
             </Card>

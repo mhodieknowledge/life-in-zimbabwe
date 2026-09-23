@@ -6,87 +6,89 @@ import type { StaplesBasket } from '@/lib/calc/staples'
 import { CurrencyToggle, money, type Money } from './CurrencyToggle'
 
 /**
- * The basic food basket, as one figure with its evidence under it.
+ * The basic food basket: a figure, and the three items behind most of it.
  *
- * Two columns rather than one. Thirteen products down a single column
- * is most of a phone screen spent scrolling past groceries, and a rail
- * you push sideways hides half the basket off the edge — which is the
- * wrong trade for the one card whose whole argument is "here is every
- * item, and they add up to the number above".
+ * One column, not two. Two columns halved the height and cost every
+ * product name a truncation — "PROBRANDS STERILIS…", "COLGATE
+ * TOOTHPASTE-…" — which is a poor trade on a card whose rows are
+ * product names. A full-width row gives the name the space it needs and
+ * puts the price where a price belongs, hard right.
  *
- * So the rows got shorter instead. The picture is an avatar rather than
- * a thumbnail, the name sits over its own price, and the quantity rides
- * beside the name. Two of those fit across a phone, which halves the
- * card without taking anything off it.
+ * Height comes back through disclosure instead. Three rows are on
+ * screen; the rest are one tap away. Nobody reads thirteen groceries
+ * top to bottom, but the dearest three answer "what is this made of"
+ * immediately, and the total above them is still the sum of all
+ * thirteen rather than of the three you can see.
  *
- * Prices are observed in US dollars. Converted, they go at the mean of
- * the supermarket till rates, because a trolley is paid for at a till —
- * not at the government's rate, which is a fifth away from it.
+ * The list opens in place with `<details>`, so it needs no JavaScript
+ * and no second page.
  */
+const SHOWN = 3
+
 export function BasketCard({
   basket,
   currency,
   rate,
-  shops,
   otherCurrency,
 }: {
   basket: StaplesBasket
   currency: Money
   rate: number | null
-  shops: number
   otherCurrency: Money
 }) {
-  const people = basket.adults + basket.children
   const show = (v: number) => money(v, currency, rate)
+
+  /* Dearest first. The three rows on show should be the three doing
+     the most work in the figure above them. */
+  const ranked = [...basket.lines].sort((a, b) => b.monthly - a.monthly)
+  const head = ranked.slice(0, SHOWN)
+  const rest = ranked.slice(SHOWN)
+
+  const row = (l: (typeof ranked)[number]) => (
+    <li key={l.itemId}>
+      <Link href={`/products?q=${encodeURIComponent(l.name)}`} className="liz-good">
+        <span className="liz-good__media">
+          <Image src={productImage(l.name)} alt="" fill sizes="40px" loading="lazy" />
+        </span>
+        <span className="liz-good__text">
+          <span className="liz-good__name">{l.name}</span>
+          <span className="liz-good__qty">
+            {l.quantity}
+            {l.unit === 'count' ? '' : ` ${l.unit}`}
+          </span>
+        </span>
+        <span className="liz-good__cost num">{show(l.monthly)}</span>
+      </Link>
+    </li>
+  )
 
   return (
     <section className="liz-card liz-basketcard" id="basket">
       <header className="liz-card__head">
         <h2 className="liz-card__title">Basic food basket</h2>
-        <Link href="/products" className="liz-card__action">
-          Edit basket
-          <Icon name="chevron_right" size={15} aria-hidden />
-        </Link>
+        <CurrencyToggle
+          value={currency}
+          param="basket"
+          otherParam="power"
+          otherValue={otherCurrency}
+          anchor="basket"
+        />
       </header>
 
-      <div className="liz-headline">
-        <span className="liz-headline__figure num">{show(basket.total)}</span>
-        <span className="liz-headline__label">
-          a month for {people} {people === 1 ? 'person' : 'people'} · {basket.lines.length} items
-        </span>
-      </div>
+      <p className="liz-headline__figure num">{show(basket.total)}</p>
 
-      <CurrencyToggle
-        value={currency}
-        param="basket"
-        otherParam="power"
-        otherValue={otherCurrency}
-        anchor="basket"
-        rate={rate}
-        rateLabel={shops === 1 ? 'shop rate' : `mean of ${shops} shops`}
-      />
+      <ul className="liz-goods">{head.map(row)}</ul>
 
-      <ul className="liz-goods">
-        {basket.lines.map((l) => (
-          <li key={l.itemId}>
-            <Link href={`/products?q=${encodeURIComponent(l.name)}`} className="liz-good">
-              <span className="liz-good__media">
-                <Image src={productImage(l.name)} alt="" fill sizes="44px" loading="lazy" />
-              </span>
-              <span className="liz-good__text">
-                <span className="liz-good__name">{l.name}</span>
-                <span className="liz-good__line">
-                  <span className="liz-good__cost num">{show(l.monthly)}</span>
-                  <span className="liz-good__qty">
-                    {l.quantity}
-                    {l.unit === 'count' ? '' : ` ${l.unit}`}
-                  </span>
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {rest.length > 0 && (
+        <details className="liz-more">
+          <summary className="liz-more__open">
+            <span className="liz-more__closed">View all {basket.lines.length} items</span>
+            <span className="liz-more__opened">Show fewer</span>
+            <Icon name="expand_more" size={18} aria-hidden />
+          </summary>
+          <ul className="liz-goods">{rest.map(row)}</ul>
+        </details>
+      )}
     </section>
   )
 }
@@ -98,11 +100,9 @@ export function BasketSkeleton() {
       <header className="liz-card__head">
         <h2 className="liz-card__title">Basic food basket</h2>
       </header>
-      <div className="liz-headline">
-        <span className="liz-ghost liz-ghost--figure" aria-hidden />
-      </div>
+      <span className="liz-ghost liz-ghost--figure" aria-hidden />
       <ul className="liz-goods" aria-hidden>
-        {Array.from({ length: 8 }, (_, i) => (
+        {Array.from({ length: SHOWN }, (_, i) => (
           <li key={i}>
             <span className="liz-good liz-ghost" />
           </li>

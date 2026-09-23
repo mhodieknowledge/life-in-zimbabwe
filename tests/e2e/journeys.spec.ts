@@ -99,9 +99,9 @@ test('there is one button below the banner, and it is not on a card', async ({ p
   const cardButtons = page.locator('.liz-board .liz-card button')
   expect(await cardButtons.count()).toBe(0)
 
-  for (const label of ['Edit basket', 'Adjust usage']) {
-    await expect(page.getByRole('link', { name: new RegExp(label, 'i') })).toBeVisible()
-  }
+  /* The way out of a card is a link, not a button. */
+  await expect(page.getByRole('link', { name: /work out my own bill/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /all rates/i })).toBeVisible()
 })
 
 test('the search bar sits under the banner, not at the foot of the page', async ({ page }) => {
@@ -136,11 +136,12 @@ test('nowhere on the front page is there a city, or a rent', async ({ page }) =>
 test('the basket total is the sum of the products under it', async ({ page }) => {
   await open(page, '/')
 
-  const items = page.locator('.liz-good')
-  await expect.poll(async () => items.count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
 
-  /* Every tile is a product with a price, and the headline is their sum
-     — not a figure the reader is asked to take on trust. */
+  /* The card shows three rows and hides the rest behind a disclosure,
+     so the sum has to be taken over the opened list — the figure above
+     is the total of all thirteen, not of the three you can see. */
+  await page.locator('.liz-more__open').click()
   const costs = await page.locator('.liz-good__cost').allInnerTexts()
   const sum = costs.reduce((acc, t) => acc + Number(t.replace(/[^0-9.]/g, '')), 0)
   const total = Number(
@@ -149,17 +150,27 @@ test('the basket total is the sum of the products under it', async ({ page }) =>
   expect(Math.abs(sum - total)).toBeLessThan(0.05)
 })
 
-test('the basket reads two across', async ({ page }) => {
-  /* Thirteen products down one column is most of a phone spent
-     scrolling past groceries. */
+test('the basket shows three rows and offers the rest', async ({ page }) => {
+  /* Thirteen products is most of a phone spent scrolling past
+     groceries, and two columns bought the height back by truncating
+     every name. Three rows, then a button. */
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
   await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
 
-  const lefts = await page.locator('.liz-good').evaluateAll((els) =>
-    els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().left)),
-  )
-  expect(new Set(lefts).size).toBe(2)
+  const visible = page.locator('.liz-good:visible')
+  expect(await visible.count()).toBe(3)
+
+  /* The three on show are the three doing the most work in the figure
+     above them, so they are the dearest rather than the first. */
+  const shown = await visible.locator('.liz-good__cost').allInnerTexts()
+  const values = shown.map((t) => Number(t.replace(/[^0-9.]/g, '')))
+  expect([...values]).toEqual([...values].sort((a, b) => b - a))
+
+  const opener = page.getByRole('group').first()
+  await page.locator('.liz-more__open').click()
+  expect(await page.locator('.liz-good:visible').count()).toBeGreaterThan(3)
+  expect(opener).toBeTruthy()
 })
 
 test('the appliances read sideways, each with its hours, units and cost', async ({ page }) => {
@@ -198,13 +209,24 @@ test('each card converts at its own rate, and names it', async ({ page }) => {
   await expect(basket.locator('.liz-headline__figure')).toContainText(/ZiG/)
   await expect(power.locator('.liz-headline__figure')).toContainText(/ZiG/)
 
-  // Each says which rate it used, and they are not the same rate.
-  await expect(basket.locator('.liz-fx__basis')).toContainText(/shop/i)
-  await expect(power.locator('.liz-fx__basis')).toContainText(/government/i)
+  /* The rates are not named on the cards any more, so the proof they
+     differ is arithmetic: convert both figures back and the implied
+     rates must not match. A trolley at the government's rate would be
+     a fifth cheaper than the till a reader actually meets. */
+  const implied = async (card: typeof basket, usdUrl: string) => {
+    const zig = Number((await card.locator('.liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''))
+    await open(page, usdUrl)
+    await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+    const usd = Number((await card.locator('.liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''))
+    return zig / usd
+  }
 
-  const rate = async (l: typeof basket) =>
-    Number((await l.locator('.liz-fx__rate').innerText()).replace(/[^0-9.]/g, ''))
-  expect(await rate(basket)).not.toBe(await rate(power))
+  const basketRate = await implied(basket, '/?power=zwg')
+  await open(page, '/?basket=zwg&power=zwg')
+  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  const powerRate = await implied(power, '/?basket=zwg')
+
+  expect(Math.abs(basketRate - powerRate)).toBeGreaterThan(1)
 })
 
 test('one card can be in ZiG while the other stays in dollars', async ({ page }) => {
@@ -748,14 +770,33 @@ test('the menu opens and closes without JavaScript state', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
 
-  const menu = page.locator('.liz-menu')
+  const menu = page.locator('.liz-drawer')
   await expect(menu).toBeHidden()
 
   await page.locator('.liz-menu-btn').click()
   await expect(menu).toBeVisible()
-  /* Destinations are tiles in a grid, not rows in a column. */
-  expect(await menu.locator('.liz-menu__tile').count()).toBeGreaterThanOrEqual(8)
+
+  /* A drawer anchored to the edge, and its destinations are a list.
+     They were tiles in a card floating mid-screen, which is the shape
+     of a dialogue interrupting you rather than of navigation. */
+  expect(await menu.locator('.liz-drawer__link').count()).toBeGreaterThanOrEqual(8)
   await expect(menu.getByRole('link', { name: /explore/i }).first()).toBeVisible()
+
+  // And the scrim behind it is actually drawn.
+  expect(
+    Number(await page.locator('.liz-scrim').evaluate((el) => getComputedStyle(el).opacity)),
+  ).toBeGreaterThan(0.5)
+})
+
+test('the menu is offered at every width, not only on a phone', async ({ page }) => {
+  /* The inline nav carries four destinations and the menu carries
+     eleven, so hiding the menu on a desktop left seven of them
+     reachable only through the footer. */
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await open(page, '/')
+
+  await page.locator('.liz-menu-btn').click()
+  await expect(page.locator('.liz-drawer')).toBeVisible()
 })
 
 test.describe('appearance', () => {
@@ -777,10 +818,13 @@ test.describe('appearance', () => {
     const page = await ctx.newPage()
     await open(page, '/')
 
-    // The control reports when its handler is live; clicking before that
-    // lands on inert markup and silently does nothing.
-    await expect(page.locator('.liz-theme--compact')).toHaveAttribute('data-ready', 'true')
-    await page.locator('.liz-theme--compact .liz-theme__opt[aria-label="Light"]').click()
+    /* The switch reports when its handler is live; clicking before that
+       lands on inert markup and silently does nothing. On a device set
+       to dark it starts checked, so one flip is the light choice. */
+    const sw = page.locator('.liz-switch--compact')
+    await expect(sw).toHaveAttribute('data-ready', 'true')
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await sw.click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)')
 
@@ -789,9 +833,14 @@ test.describe('appearance', () => {
     // already applied it, or the page flashes the wrong theme.
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light')
 
-    await expect(page.locator('.liz-theme--compact')).toHaveAttribute('data-ready', 'true')
-    await page.locator('.liz-theme--compact .liz-theme__opt[aria-label="System"]').click()
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')
+    /* There is no way back to "follow my phone" now, and that is the
+       trade a switch makes: two states, no third. Flipping it again is
+       an explicit dark, not a return to the device's preference. */
+    const back = page.locator('.liz-switch--compact')
+    await expect(back).toHaveAttribute('data-ready', 'true')
+    await expect(back).toHaveAttribute('aria-checked', 'false')
+    await back.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(18, 18, 18)')
     await ctx.close()
   })
@@ -801,15 +850,18 @@ test.describe('appearance', () => {
     const page = await ctx.newPage()
     await open(page, '/')
 
-    // The compact header control is hidden at phone width by design.
-    await expect(page.locator('.liz-theme--compact')).toBeHidden()
-
     await page.locator('.liz-menu-btn').click()
-    const drawerControl = page.locator('.liz-menu__foot .liz-theme')
-    await expect(drawerControl).toBeVisible()
-    await expect(drawerControl).toHaveAttribute('data-ready', 'true')
-    await drawerControl.locator('.liz-theme__opt', { hasText: 'Dark' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+    /* A switch, not three radio buttons. Nobody arrives wanting to
+       decide whether they are following their phone. */
+    const sw = page.locator('.liz-drawer__foot [role=switch]')
+    await expect(sw).toBeVisible()
+    await expect(sw).toHaveAttribute('data-ready', 'true')
+
+    const before = await sw.getAttribute('aria-checked')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', before === 'true' ? 'light' : 'dark')
     await ctx.close()
   })
 })

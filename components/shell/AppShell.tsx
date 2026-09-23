@@ -31,7 +31,7 @@ import { RouteFeedback } from './RouteFeedback'
 const PRIMARY_NAV = [
   { href: '/plan', label: 'My month', icon: 'tune' },
   { href: '/products', label: 'Prices', icon: 'storefront' },
-  { href: '/data', label: 'Today', icon: 'insights' },
+  { href: '/data', label: 'Today', icon: 'analytics' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
 
@@ -43,7 +43,7 @@ const DRAWER_NAV = [
   { href: '/', label: 'Home', icon: 'home' },
   { href: '/plan', label: 'My month', icon: 'tune' },
   { href: '/products', label: 'Prices', icon: 'storefront' },
-  { href: '/data', label: 'Today', icon: 'insights' },
+  { href: '/data', label: 'Today', icon: 'analytics' },
 ]
 
 /**
@@ -145,43 +145,51 @@ export async function TopAppBar() {
       {/* Scrim + drawer */}
       <label htmlFor="liz-drawer" className="liz-scrim" aria-hidden="true" />
 
-      {/* A floating card, not a side panel: fourteen destinations read
-          faster as a grid of tiles than as a column you scroll. */}
-      <aside className="liz-menu" aria-label="Navigation">
-        <div className="liz-menu__head">
+      {/* A drawer, not a floating card.
+          It was a panel hovering in the middle of the screen with its
+          destinations laid out as tiles — which reads as a dialogue
+          interrupting you, and a dialogue is the wrong shape for "where
+          else can I go". This is anchored to the edge, full height, and
+          its contents are a list, because navigation is a list. */}
+      <nav className="liz-drawer" aria-label="Navigation">
+        <div className="liz-drawer__head">
           <Wordmark />
-          <label htmlFor="liz-drawer" className="liz-menu__close" aria-label="Close menu" role="button" tabIndex={0}>
-            <Icon name="close" size={22} />
+          <label
+            htmlFor="liz-drawer"
+            className="liz-drawer__close"
+            aria-label="Close menu"
+            role="button"
+            tabIndex={0}
+          >
+            <Icon name="close" size={21} />
           </label>
         </div>
 
-        <nav className="liz-menu__body">
-          <h2 className="liz-menu__title">Work it out</h2>
-          <div className="liz-menu__grid">
-            {DRAWER_NAV.map((n) => (
-              <Link key={n.href} href={n.href} className="liz-menu__tile">
-                <span className="liz-menu__icon" aria-hidden><Icon name={n.icon} size={21} /></span>
-                <span className="liz-menu__label">{n.label}</span>
-              </Link>
-            ))}
-          </div>
+        <div className="liz-drawer__body">
+          <p className="liz-drawer__title">Work it out</p>
+          {DRAWER_NAV.map((n) => (
+            <Link key={n.href} href={n.href} className="liz-drawer__link">
+              <Icon name={n.icon} size={19} aria-hidden />
+              <span>{n.label}</span>
+              <Icon name="chevron_right" size={16} aria-hidden />
+            </Link>
+          ))}
 
-          <h2 className="liz-menu__title">Prices and data</h2>
-          <div className="liz-menu__grid">
-            {DRAWER_MORE.map((n) => (
-              <Link key={n.href} href={n.href} className="liz-menu__tile liz-menu__tile--quiet">
-                <span className="liz-menu__icon" aria-hidden><Icon name={n.icon} size={21} /></span>
-                <span className="liz-menu__label">{n.label}</span>
-              </Link>
-            ))}
-          </div>
-        </nav>
+          <p className="liz-drawer__title">Prices and data</p>
+          {DRAWER_MORE.map((n) => (
+            <Link key={n.href} href={n.href} className="liz-drawer__link">
+              <Icon name={n.icon} size={19} aria-hidden />
+              <span>{n.label}</span>
+              <Icon name="chevron_right" size={16} aria-hidden />
+            </Link>
+          ))}
+        </div>
 
-        <div className="liz-menu__foot">
-          <span className="t-label">Appearance</span>
+        <div className="liz-drawer__foot">
+          <span>Dark mode</span>
           <ThemeToggle />
         </div>
-      </aside>
+      </nav>
     </>
   )
 }

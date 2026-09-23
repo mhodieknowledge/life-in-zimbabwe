@@ -57,28 +57,16 @@ export function PowerCard({
     <section className="liz-card liz-powercard" id="power">
       <header className="liz-card__head">
         <h2 className="liz-card__title">Typical month of electricity</h2>
-        <Link href="/calculators/electricity" className="liz-card__action">
-          Adjust usage
-          <Icon name="chevron_right" size={15} aria-hidden />
-        </Link>
+        <CurrencyToggle
+          value={currency}
+          param="power"
+          otherParam="basket"
+          otherValue={otherCurrency}
+          anchor="power"
+        />
       </header>
 
-      <div className="liz-headline">
-        <span className="liz-headline__figure num">{show(power.usd)}</span>
-        <span className="liz-headline__label">
-          a month · <span className="num">{power.kwh}</span> units on ZETDC&rsquo;s stepped tariff
-        </span>
-      </div>
-
-      <CurrencyToggle
-        value={currency}
-        param="power"
-        otherParam="basket"
-        otherValue={otherCurrency}
-        anchor="power"
-        rate={rate}
-        rateLabel="government rate"
-      />
+      <p className="liz-headline__figure num">{show(power.usd)}</p>
 
       <ul className="liz-appliances">
         {shown.map((a) => (
@@ -93,6 +81,11 @@ export function PowerCard({
           </li>
         ))}
       </ul>
+
+      <Link href="/calculators/electricity" className="liz-more__link">
+        Work out my own bill
+        <Icon name="chevron_right" size={16} aria-hidden />
+      </Link>
     </section>
   )
 }

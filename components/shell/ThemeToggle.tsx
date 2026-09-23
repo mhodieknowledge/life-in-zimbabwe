@@ -3,10 +3,15 @@
 /**
  * Appearance control.
  *
- * Three states, not two. "System" is the default and the honest one — it
- * follows the phone's own setting, which is what most people have already
- * decided. Light and dark are explicit overrides for the minority who want
- * this site to differ from the rest of their device.
+ * A switch. It was three radio buttons — System, Light, Dark — which is
+ * the honest model and the wrong control: nobody arrives wanting to
+ * think about whether they are following their phone. The switch shows
+ * where you are and flips you to the other one.
+ *
+ * "System" survives as the starting position rather than as a button.
+ * Until somebody touches the switch there is nothing in storage and the
+ * page follows the device; the first flip writes an explicit choice,
+ * and from then on this site is wherever they put it.
  *
  * The token layer does the actual work: `data-theme` on <html> overrides the
  * `prefers-color-scheme` media query. This component only sets that
@@ -22,12 +27,6 @@ import { Icon } from '@/components/ui/Icon'
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
 export const THEME_KEY = 'liz-theme'
-
-const OPTIONS: { value: ThemeChoice; label: string; icon: string }[] = [
-  { value: 'system', label: 'System', icon: 'smartphone' },
-  { value: 'light', label: 'Light', icon: 'sun' },
-  { value: 'dark', label: 'Dark', icon: 'moon' },
-]
 
 /** Keep the browser chrome (iOS status bar, Android address bar) in step. */
 function syncThemeColor() {
@@ -50,9 +49,10 @@ export function applyTheme(choice: ThemeChoice) {
 }
 
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
-  // Rendered as "system" on the server; corrected on mount. Without this the
-  // markup would differ between server and client and hydration would warn.
-  const [choice, setChoice] = useState<ThemeChoice>('system')
+  /* Rendered light on the server and corrected on mount: the server
+     cannot know the device preference, and markup that differed between
+     the two would warn on hydration. */
+  const [dark, setDark] = useState(false)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -62,55 +62,61 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     } catch {
       // Private browsing, or storage blocked. System preference still works.
     }
-    if (stored === 'light' || stored === 'dark') setChoice(stored)
+    setDark(
+      stored === 'dark' ||
+        (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches),
+    )
     setReady(true)
     syncThemeColor()
   }, [])
 
-  // A change to the OS setting only matters while we are following it.
+  /* While no explicit choice is stored we are still following the
+     device, so a change out there has to move the switch. */
   useEffect(() => {
-    if (choice !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => syncThemeColor()
+    const onChange = () => {
+      let stored: string | null = null
+      try {
+        stored = localStorage.getItem(THEME_KEY)
+      } catch {
+        /* ignore */
+      }
+      if (stored !== 'light' && stored !== 'dark') {
+        setDark(mq.matches)
+        syncThemeColor()
+      }
+    }
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [choice])
+  }, [])
 
-  function pick(next: ThemeChoice) {
-    setChoice(next)
-    applyTheme(next)
+  function flip() {
+    const next = !dark
+    setDark(next)
+    applyTheme(next ? 'dark' : 'light')
     try {
-      if (next === 'system') localStorage.removeItem(THEME_KEY)
-      else localStorage.setItem(THEME_KEY, next)
+      localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
     } catch {
       // The choice still applies for this page view.
     }
   }
 
   return (
-    <div
-      className={`liz-theme ${compact ? 'liz-theme--compact' : ''}`}
-      role="radiogroup"
-      aria-label="Appearance"
-      // Until the stored choice is read, the highlight would sit on the wrong
-      // option for a frame. Hiding it avoids that flicker.
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark mode"
+      title={dark ? 'Switch to light' : 'Switch to dark'}
+      className={`liz-switch ${compact ? 'liz-switch--compact' : ''}`}
       data-ready={ready ? 'true' : 'false'}
+      onClick={flip}
     >
-      {OPTIONS.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={choice === o.value}
-          aria-label={compact ? o.label : undefined}
-          title={compact ? o.label : undefined}
-          className="liz-theme__opt"
-          onClick={() => pick(o.value)}
-        >
-          <Icon name={o.icon} size={compact ? 17 : 16} />
-          {!compact && <span>{o.label}</span>}
-        </button>
-      ))}
-    </div>
+      <span className="liz-switch__track" aria-hidden>
+        <span className="liz-switch__ico liz-switch__ico--sun"><Icon name="sun" size={13} /></span>
+        <span className="liz-switch__ico liz-switch__ico--moon"><Icon name="moon" size={13} /></span>
+        <span className="liz-switch__knob" />
+      </span>
+    </button>
   )
 }
