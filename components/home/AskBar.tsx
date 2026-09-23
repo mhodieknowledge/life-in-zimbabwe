@@ -20,7 +20,7 @@ export function AskBar() {
     <div className="page liz-askwrap">
       <form method="get" action="/ask" className="liz-ask" role="search">
         <label className="liz-ask__label" htmlFor="liz-ask-input">
-          Ask Life in Zim
+          Ask ZiMINDEX
         </label>
         <div className="liz-ask__field">
           <Icon name="search" size={20} aria-hidden />

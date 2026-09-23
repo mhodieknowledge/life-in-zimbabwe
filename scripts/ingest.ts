@@ -13,6 +13,8 @@ import { collectGovBills } from '../lib/ingest/collectors/gov-bills'
 import { collectFares } from '../lib/ingest/collectors/fares'
 import { collectFuelHistory } from '../lib/ingest/collectors/fuel-history'
 import { collectZimstat } from '../lib/ingest/collectors/zimstat'
+import { collectZimstatHistory } from '../lib/ingest/collectors/zimstat-history'
+import { collectFxArchive } from '../lib/ingest/collectors/fx-archive'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
 import { collectTmPickNPay, collectGreens, collectSpar } from '../lib/ingest/collectors/online-shops'
 import { envPositiveInt } from '../lib/env'
@@ -43,6 +45,13 @@ const COLLECTORS: Collector[] = [
   { name: 'gov-bills', run: collectGovBills },
   { name: 'fares', run: collectFares },
   { name: 'zimstat', run: collectZimstat },
+  /* ZIMSTAT's monthly releases since the ZiG, one per series per month.
+     Skips any month already held, so after the first run it only asks
+     for the months not yet published. */
+  { name: 'zimstat-history', run: collectZimstatHistory },
+  /* Informal and cash ZiG rates from before the daily collector started,
+     read from archived copies of the page that collector reads today. */
+  { name: 'fx-archive', run: collectFxArchive },
   { name: 'zpc-tables', run: collectZpcTables },
 ]
 

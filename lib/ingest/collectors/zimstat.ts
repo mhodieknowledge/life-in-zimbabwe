@@ -11,7 +11,7 @@
  * official fact.
  */
 import { db, schema } from '../../db'
-import { politeFetch, fetchJson } from '../fetcher'
+import { politeFetchBytes, fetchJson } from '../fetcher'
 import { PROVINCE_STAT_NAMES } from '../../../data/reference'
 import { extractText, getDocumentProxy } from 'unpdf'
 
@@ -35,6 +35,8 @@ export type ParsedRelease = {
   inflation: { series: string; measure: 'mom_pct' | 'yoy_pct'; value: number; currency: string }[]
   provincial: { series: string; province: string; measure: 'mom_pct' | 'yoy_pct'; value: number; currency: string }[]
   poverty: { series: string; value: number; currency: string }[]
+  /** The previous month's rates, as this release quotes them. */
+  previous: { series: string; period: string; measure: 'mom_pct' | 'yoy_pct'; value: number; currency: string }[]
 }
 
 export function parseRelease(pages: string[]): ParsedRelease | null {
@@ -45,7 +47,7 @@ export function parseRelease(pages: string[]): ParsedRelease | null {
   const period = cover ? toPeriod(cover[1], cover[2]) : null
   if (!period) return null
 
-  const out: ParsedRelease = { period, inflation: [], provincial: [], poverty: [] }
+  const out: ParsedRelease = { period, inflation: [], provincial: [], poverty: [], previous: [] }
 
   // Headline inflation for each of the three series.
   const seriesSpecs: { key: string; label: RegExp; currency: string }[] = [
@@ -62,6 +64,19 @@ export function parseRelease(pages: string[]): ParsedRelease | null {
 
     const mom = flat.match(/month-on-month\s+inflation\s+rate\s+was\s+(-?[\d.]+)\s+percent/i)
     if (mom) out.inflation.push({ series: spec.key, measure: 'mom_pct', value: Number(mom[1]), currency: spec.currency })
+
+    /* The month before, as the release quotes it: "…remaining constant
+       on the July 2026 rate of 0.1 percent". When the previous month's
+       own release never appears on the site — July 2026's did not —
+       this is the only place its figure is published. */
+    for (const [measure, re] of [
+      ['mom_pct', /month-on-month inflation rate[\s\S]{0,160}?on the\s+([A-Za-z]+)\s+(\d{4})\s+rate of\s+(-?\d+(?:\.\d+)?)\s*percent/i],
+      ['yoy_pct', /year-on-year inflation rate[\s\S]{0,320}?on the\s+([A-Za-z]+)\s+(\d{4})\s+rate of\s+(-?\d+(?:\.\d+)?)\s*percent/i],
+    ] as const) {
+      const prev = flat.match(re)
+      const pp = prev ? toPeriod(prev[1], prev[2]) : null
+      if (prev && pp) out.previous.push({ series: spec.key, period: pp, measure, value: Number(prev[3]), currency: spec.currency })
+    }
 
     const yoy = flat.match(/year-on-year inflation rate[\s\S]{0,220}?was\s+(-?[\d.]+)\s*\n?\s*percent/i)
       ?? flat.match(/all-\s*items[^.]{0,80}?Consumer Price Index \(CPI\),?\s*was\s+(-?[\d.]+)\s+percent/i)
@@ -124,15 +139,9 @@ export async function collectZimstat(log: (s: string) => void): Promise<number> 
 
   let written = 0
   for (const pdf of pdfs.slice(0, 3)) {
-    const res = await politeFetch('zimstat', pdf.source_url, { maxAgeMs: 7 * 24 * 60 * 60 * 1000 })
-    if (!res.ok) { log(`  ${pdf.source_url}: fetch failed — ${res.error}`); continue }
-
-    // politeFetch returns text; re-fetch as bytes for the PDF parser.
-    const bin = await fetch(pdf.source_url, {
-      headers: { 'user-agent': process.env.INGEST_USER_AGENT ?? 'LifeInZimBot/0.1' },
-      signal: AbortSignal.timeout(90_000),
-    })
-    const buf = new Uint8Array(await bin.arrayBuffer())
+    const res = await politeFetchBytes('zimstat', pdf.source_url, { maxAgeMs: 7 * 24 * 60 * 60 * 1000 })
+    if (!res.ok || !res.bytes) { log(`  ${pdf.source_url}: fetch failed — ${res.error}`); continue }
+    const buf = res.bytes
 
     let pages: string[]
     try {
@@ -157,6 +166,14 @@ export async function collectZimstat(log: (s: string) => void): Promise<number> 
     }
 
     for (const i of parsed.inflation) await insert(i.series, 'zw', i.measure, i.value, i.currency)
+    for (const q of parsed.previous) {
+      const r = await db.insert(schema.officialStatistics).values({
+        series: q.series, geographyId: 'zw', period: q.period, measure: q.measure, value: q.value,
+        currency: q.currency, sourceId: 'zimstat', documentUrl: pdf.source_url, publishedAt,
+        note: 'Quoted for this month in a later ZIMSTAT release.',
+      }).onConflictDoNothing().run()
+      written += r.rowsAffected
+    }
     for (const p of parsed.provincial) await insert(p.series, p.province, p.measure, p.value, p.currency)
     for (const p of parsed.poverty) {
       await insert(p.series, 'zw', 'level', p.value, p.currency,

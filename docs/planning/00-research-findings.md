@@ -89,7 +89,7 @@ This is the single most important finding of the research. It means:
 
 > **There is no such thing as "the" cost of living in Zimbabwe. The same basket costs dramatically different amounts depending on which currency you earn in and which rate you are charged at.**
 
-A household earning USD cash and a household earning ZiG salary face *different real prices for identical goods*. No existing Zimbabwean platform models this. It is the core intelligence Life in Zim must deliver, and it is why this product cannot be a price-comparison website — a single price column would be actively misleading.
+A household earning USD cash and a household earning ZiG salary face *different real prices for identical goods*. No existing Zimbabwean platform models this. It is the core intelligence ZiMINDEX must deliver, and it is why this product cannot be a price-comparison website — a single price column would be actively misleading.
 
 It is corroborated independently: `open.er-api.com` reported USD→ZWG 26.6691 on 18 Sep 2026, matching the official rate to within 0.02, which confirms public FX APIs track the *official* rate only and are blind to the informal and cash rates that households actually face.
 
@@ -157,7 +157,7 @@ Rent is typically the largest single household expense, and it is the hardest to
 - **property.co.zw** returns 403.
 - **classifieds.co.zw** returns 403.
 
-**Decision: Life in Zim will not scrape residential rental listings.** Respecting an explicit `Disallow` is not optional, and the 403s indicate the other operators do not want automated access either.
+**Decision: ZiMINDEX will not scrape residential rental listings.** Respecting an explicit `Disallow` is not optional, and the 403s indicate the other operators do not want automated access either.
 
 Housing is therefore modelled from three legitimate inputs, each labelled distinctly:
 1. **Community contributions** — users reporting what they actually pay. This is the primary source of rent *levels*, and is a major reason the contribution system is a first-class feature rather than an afterthought.

@@ -14,4 +14,7 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(__dirname, '.') },
   },
+  /* tsconfig says "preserve" because Next compiles JSX itself; a test
+     that renders a component needs it compiled here instead. */
+  esbuild: { jsx: 'automatic' },
 })

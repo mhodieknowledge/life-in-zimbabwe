@@ -1,284 +1,307 @@
 import type { Metadata } from 'next'
-import { latestRates, rateSpread } from '@/lib/db/queries'
-import { BASIS_LABELS, BASIS_DESCRIPTIONS, type RateBasis } from '@/lib/currency'
-import { loadPovertyLines } from '@/lib/calc/affordability'
-import { fmtMoney, relativeAge } from '@/lib/format'
-import { PageHeader, SectionHeader, Card, Chip, Disclosure, Icon, FilterChip } from '@/components/ui'
-import { KeyValue } from '@/components/data'
-import { BarList, ChartCard } from '@/components/charts'
+import Link from 'next/link'
+import { fxHistory, FX_QUOTES, COLUMN_LABEL, informalRange, type FxQuote, type FxColumn, type FxRow } from '@/lib/fx-history'
+import { PageHeader, Segmented, Icon } from '@/components/ui'
+import { TimeChart, type TimeSeries } from '@/components/charts/TimeChart'
 
-/* Cached and revalidated rather than rebuilt per request. Collectors
-   run at most daily, so serving a five-minute-old page costs nothing in
-   accuracy and turns every navigation from a round trip to the database
-   into a static serve. */
 export const revalidate = 300
 
 export const metadata: Metadata = {
   title: 'Exchange rates',
-  description: 'Every USD/ZiG rate in force — official, business, informal, cash and retailer till rates.',
+  description: 'The ZiG, the rand and the pula against the US dollar, day by day — the Reserve Bank’s rates and the street’s, as tables or as a graph.',
 }
-
-const ORDER: RateBasis[] = ['official', 'interbank_max', 'informal_low', 'informal_high', 'cash']
 
 /**
- * Which rate the platform itself converts with.
+ * Exchange rates, and nothing else.
  *
- * Every ZiG figure elsewhere on this site is expressed in US dollars at
- * the official rate, and the page that lists five rates said nothing
- * about that — so a reader comparing our figures against what they
- * actually pay in a shop had no way to know they were reading different
- * money. It is stated here, named, and the page will recompute itself
- * in any other basis so the difference is a number rather than a
- * caveat.
+ * This page had grown a salary converter, a spread widget, the poverty
+ * line, retailer till rates and a paragraph for every basis. Somebody
+ * who opens a page called "Exchange rates" wants to know what the rate
+ * is and what it has been doing, so that is what it shows: the latest
+ * figure for each rate held, then its history, as a table or a line.
+ *
+ * Each currency shows only the rates we actually collect for it. The
+ * ZiG has the Reserve Bank's middle, buying and selling rates, the most
+ * a business may charge, the street's range and the price of cash. The
+ * rand and the pula have their official rate only — there is no
+ * informal market in either that anyone publishes — so their tables
+ * have one figure a day and no empty columns pretending otherwise.
  */
-const SITE_BASIS: RateBasis = 'official'
-
-/** Where you would actually be transacting at each rate. */
-const BASIS_WHERE: Record<string, string> = {
-  official: 'A bank transfer, a formal salary, a government fee.',
-  interbank_max: 'A supermarket till, a formal invoice.',
-  informal_low: 'A vendor who takes ZiG and is not desperate for dollars.',
-  informal_high: 'A vendor who is.',
-  cash: 'Buying physical US notes on the street.',
-}
 
 type SP = Record<string, string | string[] | undefined>
+const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
 
-export default async function CurrencyPage({ searchParams }: { searchParams: Promise<SP> }) {
+const RANGES = [
+  { id: '1m', label: '1M', days: 31 },
+  { id: '3m', label: '3M', days: 92 },
+  { id: '6m', label: '6M', days: 183 },
+  { id: '1y', label: '1Y', days: 366 },
+  { id: 'all', label: 'All', days: null },
+] as const
+
+/* Colour follows the rate, not its position: the middle rate is blue on
+   every currency and every range. Fixed categorical order, validated
+   for colour-blind separation and contrast on both themes. */
+const COLOR: Record<FxColumn, string> = {
+  mid: '#1769ff',
+  interbank: '#0f9488',
+  informalHigh: '#b87d00',
+  informalLow: '#7c3aed',
+  cash: '#db2777',
+  bid: '#1769ff',
+  ask: '#1769ff',
+}
+
+const OFFICIAL: FxColumn[] = ['mid', 'bid', 'ask']
+const MARKET: FxColumn[] = ['interbank', 'informalLow', 'informalHigh', 'cash']
+
+const fmt = (v: number | undefined, d = 4) =>
+  v == null ? '—' : v.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d })
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const day = (d: string) => {
+  const [y, m, dd] = d.split('-').map(Number)
+  return `${dd} ${MON[m - 1]} ${y}`
+}
+/* A table row's date, short enough that five columns fit a phone. */
+const rowDay = (d: string) => {
+  const [y, m, dd] = d.split('-').map(Number)
+  return `${dd} ${MON[m - 1]} ${String(y).slice(2)}`
+}
+
+/** Rows shown before "show all": two working weeks. */
+const SHOWN = 14
+
+function since(days: number | null): string | null {
+  if (days == null) return null
+  const d = new Date()
+  d.setUTCDate(d.getUTCDate() - days)
+  return d.toISOString().slice(0, 10)
+}
+
+export default async function RatesPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams
-  const raw = Array.isArray(sp.basis) ? sp.basis[0] : sp.basis
+  const quote = (FX_QUOTES.find((q) => q.code.toLowerCase() === (one(sp, 'c') ?? '').toLowerCase())?.code ?? 'ZWG') as FxQuote
+  const range = RANGES.find((r) => r.id === one(sp, 'range')) ?? RANGES[1]
+  const view = one(sp, 'view') === 'graph' ? 'graph' : 'table'
+  const everyRow = one(sp, 'rows') === 'all'
 
-  const rates = await latestRates()
-  const spread = await rateSpread()
-  const poverty = await loadPovertyLines()
+  const [full, windowed] = await Promise.all([fxHistory(quote, null), fxHistory(quote, since(range.days))])
+  const meta = FX_QUOTES.find((q) => q.code === quote)!
 
-  const headline = ORDER.map((b) => rates.find((r) => r.basis === b && !r.retailerId)).filter(Boolean)
-  const retailers = rates.filter((r) => r.retailerId).sort((a, b) => b.rate - a.rate)
-  const salary = 10_000
+  const href = (patch: Record<string, string>) => {
+    const q = new URLSearchParams({ c: quote.toLowerCase(), range: range.id, view, ...(everyRow ? { rows: 'all' } : {}), ...patch })
+    return `/data/currency?${q.toString()}`
+  }
 
-  /* The reader's choice, or ours. A basis we hold no rate for is not a
-     choice, so it falls back rather than rendering an empty page. */
-  const available = headline.map((r) => r!.basis as RateBasis)
-  const chosen: RateBasis =
-    raw && available.includes(raw as RateBasis) ? (raw as RateBasis) : SITE_BASIS
-  const chosenRate = headline.find((r) => r!.basis === chosen)
-  const siteRate = headline.find((r) => r!.basis === SITE_BASIS)
+  /* The tiles read from the whole history, not the window: "latest" is
+     the latest whatever range the table is showing. */
+  const tiles = full.columns.filter((c) => c !== 'informalLow' && c !== 'informalHigh')
+  const latestInformal = full.rows.find((r) => r.informalLow != null || r.informalHigh != null)
+  const street = latestInformal ? informalRange(latestInformal) : null
 
-  /* Rates the source contradicts itself about. */
-  const flagged = headline
-    .filter((r) => (r!.flags?.length ?? 0) > 0)
-    .map((r) => r!)
+  const officialAll = windowed.rows.filter((r) => OFFICIAL.some((c) => r[c] != null))
+  /* Ninety daily rows is a scroll, not a table. The latest fortnight is
+     what a reader checks; the rest is one tap away, and the graph shows
+     the whole period at a glance. */
+  const officialRows = everyRow ? officialAll : officialAll.slice(0, SHOWN + 1)
+  const marketRows = windowed.rows.filter((r) => MARKET.some((c) => r[c] != null))
+  const officialCols = OFFICIAL.filter((c) => windowed.columns.includes(c))
+  const marketCols = MARKET.filter((c) => windowed.columns.includes(c))
 
-  /* What choosing this basis instead of ours actually does to a figure. */
-  const vsSite =
-    chosenRate && siteRate && siteRate.rate > 0
-      ? (chosenRate.rate / siteRate.rate - 1) * 100
-      : null
+  const series: TimeSeries[] = [
+    { id: 'mid', label: quote === 'ZWG' ? 'RBZ mid' : 'Official', color: COLOR.mid, points: pts(windowed.rows, 'mid') },
+    { id: 'interbank', label: 'Business max', color: COLOR.interbank, points: pts(windowed.rows, 'interbank') },
+    {
+      id: 'informalHigh', label: 'Informal high', color: COLOR.informalHigh,
+      points: windowed.rows.flatMap((r) => { const g = informalRange(r); return g ? [{ x: r.date, y: g.high }] : [] }).reverse(),
+    },
+    {
+      id: 'informalLow', label: 'Informal low', color: COLOR.informalLow,
+      points: windowed.rows.flatMap((r) => { const g = informalRange(r); return g ? [{ x: r.date, y: g.low }] : [] }).reverse(),
+    },
+    { id: 'cash', label: 'Cash', color: COLOR.cash, points: pts(windowed.rows, 'cash') },
+  ].filter((s) => s.points.length > 0)
+
+  const band = windowed.columns.includes('bid') && windowed.columns.includes('ask')
+    ? {
+        label: 'Buy – sell',
+        color: COLOR.mid,
+        points: windowed.rows
+          .filter((r) => r.bid != null && r.ask != null)
+          .map((r) => ({ x: r.date, lo: r.bid as number, hi: r.ask as number }))
+          .reverse(),
+      }
+    : undefined
+
+  const decimals = 4
 
   return (
-    <div className="page" style={{ paddingBottom: 40 }}>
-      <PageHeader
-        breadcrumb={[{ label: 'Data', href: '/data' }]}
-        eyebrow="Exchange rates"
-        title="USD / ZiG"
-        metric={spread ? `${spread.official.toFixed(2)} → ${spread.cash.toFixed(2)}` : undefined}
-        metricUnit={spread ? `official → cash · ${spread.spreadPct.toFixed(0)}% apart` : undefined}
-        chips={spread ? <Chip icon="schedule">{relativeAge(spread.observedAt)}</Chip> : undefined}
-      />
+    <div className="page liz-fx-page">
+      <PageHeader eyebrow="Exchange rates" title={`One US dollar in ${meta.label === 'ZiG' ? 'ZiG' : `${meta.label.toLowerCase()}`}`} />
 
-      {/* A rate the source itself contradicts ------------------------
-          The collector notices when the "lowest informal rate" comes
-          through above the "highest", records both as published and
-          attaches a severe flag rather than silently reordering them —
-          which is right. What was wrong was where the flag went: into a
-          disclosure at the bottom, under a heading about methodology,
-          while the two rates it concerns were rendered in the same
-          typeface as the four that are fine. A reader working out what
-          their salary is worth has to be told before they read it. */}
-      {flagged.length > 0 && (
-        <section style={{ marginTop: 20 }}>
-          <Card
-            variant="outlined"
-            padding={16}
-            style={{ borderColor: 'var(--caution)', background: 'var(--caution-bg)' }}
+      <nav className="liz-fx-tabs" aria-label="Currency">
+        {FX_QUOTES.map((q) => (
+          <Link
+            key={q.code}
+            href={`/data/currency?${new URLSearchParams({ c: q.code.toLowerCase(), range: range.id, view }).toString()}`}
+            className="liz-fx-tab"
+            aria-current={q.code === quote ? 'page' : undefined}
+            scroll={false}
           >
-            <div style={{ display: 'flex', gap: 10 }}>
-              <Icon name="warning" size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <p className="t-sm" style={{ fontWeight: 650 }}>
-                  {flagged.map((r) => BASIS_LABELS[r.basis as RateBasis] ?? r.basis).join(' and ')}{' '}
-                  {flagged.length === 1 ? 'is' : 'are'} published inconsistently at source
-                </p>
-                <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-                  {flagged[0].flags[0]?.message ??
-                    'The source labels these in a way its own figures contradict.'}{' '}
-                  We record what was published rather than quietly reordering it, so read{' '}
-                  {flagged.length === 1 ? 'this one' : 'these two'} as the informal band —
-                  roughly {Math.min(...flagged.map((r) => r.rate)).toFixed(0)} to{' '}
-                  {Math.max(...flagged.map((r) => r.rate)).toFixed(0)} — rather than as a low and a
-                  high.
-                </p>
-              </div>
+            <span className="liz-fx-tab__code">{q.code}</span>
+            <span className="liz-fx-tab__name">{q.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {/* The latest figure for every rate held, each with its own date. */}
+      <section className="liz-fx-now" aria-label="Latest rates">
+        {tiles.map((c) => {
+          const l = full.latest[c]!
+          const change = l.previous ? ((l.value - l.previous) / l.previous) * 100 : null
+          return (
+            <div key={c} className="liz-fx-now__tile">
+              <span className="liz-fx-now__label">
+                <span className="liz-fx-now__swatch" style={{ background: COLOR[c] }} aria-hidden />
+                {c === 'mid' ? (quote === 'ZWG' ? 'RBZ mid' : 'Official') : c === 'bid' ? 'RBZ buying' : c === 'ask' ? 'RBZ selling' : COLUMN_LABEL[c]}
+              </span>
+              <span className="liz-fx-now__value num">{meta.symbol} {fmt(l.value, c === 'cash' || c === 'interbank' ? 2 : decimals)}</span>
+              <span className="liz-fx-now__meta">
+                {change != null && Math.abs(change) >= 0.005 && (
+                  <span className={`liz-fx-now__chg ${change > 0 ? 'is-up' : 'is-down'}`}>
+                    <Icon name={change > 0 ? 'arrow_upward' : 'arrow_downward'} size={12} aria-hidden />
+                    {Math.abs(change).toFixed(2)}%
+                  </span>
+                )}
+                {day(l.date)}
+              </span>
             </div>
-          </Card>
-        </section>
-      )}
-
-      {/* Which rate, and what that choice costs --------------------- */}
-      <section style={{ marginTop: 22 }}>
-        <Card variant="filled" padding={18}>
-          <p className="t-sm" style={{ fontWeight: 650 }}>
-            {/* Lowercasing the label mid-sentence turned "Official (RBZ)"
-                into "official (rbz)". An acronym is not a word. */}
-            Every ZiG figure on this site is converted at the {BASIS_LABELS[SITE_BASIS]} rate.
-          </p>
-          <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-            There is no single exchange rate in Zimbabwe, so a price in US dollars is only as
-            meaningful as the rate behind it. Pick another below and this page recomputes in it —
-            the gap between them is what a household actually lives with.
-          </p>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-            {headline.map((r) => (
-              <FilterChip
-                key={r!.basis}
-                href={r!.basis === SITE_BASIS ? '/data/currency' : `/data/currency?basis=${r!.basis}`}
-                selected={r!.basis === chosen}
-              >
-                {BASIS_LABELS[r!.basis as RateBasis] ?? r!.basis}
-              </FilterChip>
-            ))}
+          )
+        })}
+        {street && latestInformal && (
+          <div className="liz-fx-now__tile">
+            <span className="liz-fx-now__label">
+              <span className="liz-fx-now__swatch" style={{ background: COLOR.informalHigh }} aria-hidden />
+              Informal
+            </span>
+            <span className="liz-fx-now__value liz-fx-now__value--range num">
+              {meta.symbol} {fmt(street.low, 2)}–{fmt(street.high, 2)}
+            </span>
+            <span className="liz-fx-now__meta">{day(latestInformal.date)}</span>
           </div>
-
-          {chosenRate && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-              <Icon name="info" size={17} style={{ color: 'var(--text-3)', flexShrink: 0, marginTop: 2 }} />
-              <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                <strong>{BASIS_LABELS[chosen]}</strong>: {BASIS_DESCRIPTIONS[chosen]}{' '}
-                {BASIS_WHERE[chosen]}
-                {vsSite != null && Math.abs(vsSite) >= 0.5 && (
-                  <>
-                    {' '}At {chosenRate.rate.toFixed(2)} it is {Math.abs(vsSite).toFixed(0)}%{' '}
-                    {vsSite > 0 ? 'weaker' : 'stronger'} than the rate we convert at, so the same
-                    ZiG wage is worth {vsSite > 0 ? 'less' : 'more'} in US dollars than the figures
-                    elsewhere on this site imply.
-                  </>
-                )}
-                {vsSite != null && Math.abs(vsSite) < 0.5 && chosen !== SITE_BASIS && (
-                  <> At {chosenRate.rate.toFixed(2)} it is within half a per cent of the rate we
-                    convert at, so it changes nothing.</>
-                )}
-              </p>
-            </div>
-          )}
-        </Card>
+        )}
       </section>
 
-      <section style={{ marginTop: 28 }}>
-        <ChartCard title="Rates in force">
-          <BarList
-            title="What one US dollar gets you"
-            items={headline.map((r) => ({ label: BASIS_LABELS[r!.basis as RateBasis] ?? r!.basis, value: r!.rate }))}
-            format={(v) => v.toFixed(2)}
-            highlight={BASIS_LABELS.cash}
-          />
-        </ChartCard>
-      </section>
-
-      {/* One salary, every rate — the concrete consequence */}
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader
-          title={`${fmtMoney(salary, 'ZWG', { decimals: 0 })} in US dollars`}
+      {/* One row of controls above what they scope. */}
+      <div className="liz-fx-controls">
+        <div className="liz-fx-ranges" role="group" aria-label="Period">
+          {RANGES.map((r) => (
+            <Link key={r.id} href={href({ range: r.id })} className="liz-fx-range" aria-current={r.id === range.id ? 'true' : undefined} scroll={false}>
+              {r.label}
+            </Link>
+          ))}
+        </div>
+        <Segmented
+          size="sm"
+          value={view}
+          options={[
+            { value: 'table', label: 'Table', icon: 'table_rows', href: href({ view: 'table' }) },
+            { value: 'graph', label: 'Graph', icon: 'show_chart', href: href({ view: 'graph' }) },
+          ]}
         />
-        <Card variant="outlined" padding={20}>
-          {headline.map((r) => (
-            <KeyValue
-              key={r!.basis}
-              label={BASIS_LABELS[r!.basis as RateBasis] ?? r!.basis}
-              sub={`at ${r!.rate.toFixed(4)}${r!.basis === chosen ? ' · selected' : ''}${r!.basis === SITE_BASIS && chosen !== SITE_BASIS ? ' · what this site converts at' : ''}`}
-              value={fmtMoney(salary / r!.rate, 'USD', { decimals: 2 })}
-              emphasis={r!.basis === chosen}
-            />
-          ))}
-        </Card>
-      </section>
+      </div>
 
-      {retailers.length > 0 && (
-        <section style={{ marginTop: 44 }}>
-          <SectionHeader title="Retailer till rates" />
-          <Card variant="outlined" padding={20}>
-            {retailers.map((r) => {
-              const official = rates.find((x) => x.basis === 'official' && !x.retailerId)
-              return (
-                <KeyValue
-                  key={r.retailerId!}
-                  label={r.retailerName ?? r.retailerId!}
-                  sub={official ? `${(((r.rate / official.rate) - 1) * 100).toFixed(1)}% over official` : undefined}
-                  value={r.rate.toFixed(2)}
-                />
-              )
-            })}
-          </Card>
-        </section>
-      )}
-
-      {poverty && headline.length > 0 && (
-        <section style={{ marginTop: 44 }}>
-          <SectionHeader
-            title="The poverty line moves too"
-            subtitle={fmtMoney(poverty.tcpl, poverty.currency, { decimals: 2 })}
+      {view === 'graph' ? (
+        <section className="liz-fx-card">
+          <TimeChart
+            title={`US dollar to ${meta.name}, ${range.label === 'All' ? 'all held' : `last ${range.label}`}`}
+            series={series}
+            band={band}
+            format={{ prefix: `${meta.symbol} `, decimals: 2 }}
+            gapDays={10}
+            height={320}
           />
-          <div className="liz-grid-metrics">
-            {headline.map((r) => (
-              <Card
-                key={`p-${r!.basis}`}
-                variant="filled"
-                padding={18}
-                style={r!.basis === chosen ? { outline: '2px solid var(--primary)' } : undefined}
-              >
-                <p className="t-label">{BASIS_LABELS[r!.basis as RateBasis]}</p>
-                <p className="t-metric num" style={{ marginTop: 8 }}>
-                  {fmtMoney(poverty.tcpl / r!.rate, 'USD', { decimals: 2 })}
-                </p>
-              </Card>
-            ))}
-          </div>
         </section>
-      )}
-
-      <section style={{ marginTop: 44 }}>
-        <SectionHeader title="What each rate is" />
-        <Card variant="outlined" padding={20}>
-          {headline.map((r) => (
-            <KeyValue
-              key={`d-${r!.basis}`}
-              label={BASIS_LABELS[r!.basis as RateBasis] ?? r!.basis}
-              sub={`${BASIS_DESCRIPTIONS[r!.basis as RateBasis]} ${BASIS_WHERE[r!.basis] ?? ''}${(r!.flags?.length ?? 0) > 0 ? ' — flagged: the source labels this inconsistently.' : ''}`}
-              value={r!.rate.toFixed(2)}
-            />
-          ))}
-        </Card>
-      </section>
-
-      <section style={{ marginTop: 40 }}>
-        <Disclosure label="How rates are handled" tone="quiet">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            
-            <KeyValue label="Basis" value={`${BASIS_LABELS[SITE_BASIS]}, everywhere on this site`} muted />
-            <KeyValue label="Rate used" value="Whatever it was on the day the price was seen" muted />
-            <KeyValue label="Missing rate" value="Fails, never substitutes another basis" muted />
-            <KeyValue label="Currency change" value="Drawn as a break" muted />
-          </div>
-          {rates.some((r) => r.flags.length > 0) && (
-            <div style={{ marginTop: 12 }}>
-
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 6 }}>
-                {rates.find((r) => r.flags.length > 0)?.flags[0].message}
-              </p>
-            </div>
+      ) : (
+        <>
+          {officialRows.length > 0 && (
+            <section className="liz-fx-card">
+              <h2 className="liz-fx-card__title">{quote === 'ZWG' ? 'Reserve Bank of Zimbabwe' : 'Official rate'}</h2>
+              <div className="liz-fx-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      {officialCols.map((c) => <th key={c} scope="col">{COLUMN_LABEL[c]}</th>)}
+                      <th scope="col">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {officialRows.slice(0, everyRow ? undefined : SHOWN).map((r, i) => {
+                      const prev = officialRows[i + 1]
+                      const chg = r.mid != null && prev?.mid != null ? ((r.mid - prev.mid) / prev.mid) * 100 : null
+                      return (
+                        <tr key={r.date}>
+                          <th scope="row">{rowDay(r.date)}</th>
+                          {officialCols.map((c) => <td key={c} className="num">{fmt(r[c], decimals)}</td>)}
+                          <td className={`num liz-fx-chg ${chg == null || Math.abs(chg) < 0.005 ? '' : chg > 0 ? 'is-up' : 'is-down'}`}>
+                            {chg == null ? '—' : Math.abs(chg) < 0.005 ? '0.00%' : `${chg > 0 ? '+' : '−'}${Math.abs(chg).toFixed(2)}%`}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {!everyRow && officialAll.length > SHOWN && (
+                <Link href={href({ rows: 'all' })} className="liz-more__link" scroll={false}>
+                  Show all {officialAll.length} days
+                  <Icon name="expand_more" size={18} aria-hidden />
+                </Link>
+              )}
+            </section>
           )}
-        </Disclosure>
-      </section>
+
+          {marketRows.length > 0 && (
+            <section className="liz-fx-card">
+              <h2 className="liz-fx-card__title">Business, street and cash</h2>
+              <div className="liz-fx-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      {marketCols.map((c) => <th key={c} scope="col">{COLUMN_LABEL[c]}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marketRows.map((r) => {
+                      const g = informalRange(r)
+                      return (
+                        <tr key={r.date}>
+                          <th scope="row">{rowDay(r.date)}</th>
+                          {marketCols.map((c) => {
+                            const v = c === 'informalLow' ? g?.low : c === 'informalHigh' ? g?.high : r[c]
+                            return <td key={c} className="num">{fmt(v, 2)}</td>
+                          })}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {officialRows.length === 0 && marketRows.length === 0 && (
+            <p className="liz-fx-empty">No {meta.label} rates held for this period.</p>
+          )}
+        </>
+      )}
     </div>
   )
+}
+
+function pts(rows: FxRow[], c: FxColumn) {
+  return rows.filter((r) => r[c] != null).map((r) => ({ x: r.date, y: r[c] as number })).reverse()
 }

@@ -14,11 +14,11 @@ A ~50% spread between the official and cash rate means the *same basket of goods
 
 So:
 
-> **Life in Zim's core insight is that "the price" of something in Zimbabwe is not a number. It is a number plus a currency plus a rate basis plus a place plus a date.**
+> **ZiMINDEX's core insight is that "the price" of something in Zimbabwe is not a number. It is a number plus a currency plus a rate basis plus a place plus a date.**
 
 Every competitor collapses that into one column. That collapse is where the intelligence is lost — and it is exactly what makes those products price lists rather than cost-of-living tools.
 
-## What Life in Zim is
+## What ZiMINDEX is
 
 A **cost-of-living intelligence platform** that answers questions about *living*, not shopping:
 
@@ -29,7 +29,7 @@ A **cost-of-living intelligence platform** that answers questions about *living*
 
 Prices are **inputs**. The outputs are household cost models, affordability verdicts, scenario simulations, trend explanations and grounded answers.
 
-## What Life in Zim is not
+## What ZiMINDEX is not
 
 - Not a grocery price comparison site. We are not ZimPriceCheck or Pricelyst renamed.
 - Not a shopping assistant. We never optimise a trolley.
@@ -55,7 +55,7 @@ Accounts exist for saved scenarios, contribution history and alerts. Nothing els
 
 ## Differentiation
 
-| | ZimPriceCheck / Pricelyst | Numbeo-style | **Life in Zim** |
+| | ZimPriceCheck / Pricelyst | Numbeo-style | **ZiMINDEX** |
 |---|---|---|---|
 | Unit of analysis | product price | city average | **household** |
 | Currency | single column | single | **multi-rate, user-chosen basis** |

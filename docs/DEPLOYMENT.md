@@ -1,4 +1,4 @@
-# Deploying Life in Zim
+# Deploying ZiMINDEX
 
 **Architecture:** the whole Next.js app on Vercel, data in Turso, collectors
 in GitHub Actions. Everything in it has a free tier, and none of the free
@@ -99,7 +99,7 @@ In the repository on GitHub: **Settings → Secrets and variables → Actions**
 
 | Variable | Value |
 |---|---|
-| `INGEST_USER_AGENT` | `LifeInZimBot/1.0 (+https://your-domain.com/about)` |
+| `INGEST_USER_AGENT` | `ZiMINDEXBot/1.0 (+https://your-domain.com/about)` |
 
 Put a real, reachable URL in that user agent. It is how a source operator
 identifies and contacts you, and the whole robots.txt posture rests on it.

@@ -1,5 +1,5 @@
 /**
- * Life in Zim — database schema.
+ * ZiMINDEX — database schema.
  *
  * Design rules enforced here (see docs/planning/02-data-model.md):
  *  1. Observations are append-only; corrections chain via `supersededBy`.

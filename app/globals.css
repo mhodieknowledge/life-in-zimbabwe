@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Life in Zim — design tokens
+   ZiMINDEX — design tokens
    Material 3 structure, custom palette. Every value used in the product is
    declared here; components never invent their own.
    ========================================================================== */
@@ -427,6 +427,23 @@ input[type="range"]::-moz-range-thumb {
 
 table { border-collapse: collapse; width: 100%; }
 
+/* No scrollbars anywhere.
+   Scrolling works exactly as it did — wheel, touch, keyboard, trackpad —
+   but the bar itself is not drawn. On a phone it is invisible anyway; on
+   a desktop it is a grey strip down the edge of every page and along
+   every rail, and it made the rails look like widgets rather than rows. */
+html, body, * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Thin, unobtrusive scrollbars for horizontal filter rails */
 .scroll-x {
   overflow-x: auto;
@@ -767,12 +784,16 @@ table { border-collapse: collapse; width: 100%; }
   color: var(--text-2);
 }
 .liz-footer__coltitle {
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  /* The title in the text colour at full strength, the links under it
+     in the secondary grey. They were the lighter grey and the darker
+     grey of the same family, and read as one list with the first line
+     in capitals. */
+  font-size: 12px;
+  font-weight: 760;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--text-3);
-  margin: 0;
+  color: var(--text);
+  margin: 0 0 2px;
 }
 .liz-footer__col a { transition: color var(--dur-fast) var(--ease); }
 .liz-footer__col a:hover { color: var(--text); }
@@ -1764,14 +1785,29 @@ table { border-collapse: collapse; width: 100%; }
 /* Ask — a conversation                                                */
 /* ------------------------------------------------------------------ */
 
-/* The thread owns the viewport below the app bar so the composer sits at
-   the bottom of the messages rather than the bottom of the document. */
+/* The frame is the viewport: bar on top, thread in the middle, composer
+   on the bottom edge. The document itself never scrolls here — only the
+   thread does — so the composer cannot scroll out of reach and there is
+   no footer to scroll into. */
+.liz-chatframe {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+.liz-chatframe__main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .liz-askpage {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - var(--appbar-h, 60px));
-  padding-top: 12px;
-  padding-bottom: 12px;
+  flex: 1;
+  min-height: 0;
+  padding-top: 8px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
 }
 
 .liz-chat {
@@ -1790,7 +1826,7 @@ table { border-collapse: collapse; width: 100%; }
   flex-direction: column;
   gap: 14px;
   padding: 8px 2px 4px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .liz-chat__empty {
@@ -1906,8 +1942,7 @@ table { border-collapse: collapse; width: 100%; }
 /* Composer ---------------------------------------------------------- */
 
 .liz-chat__composer {
-  position: sticky;
-  bottom: 0;
+  flex-shrink: 0;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -4356,7 +4391,7 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   scroll-snap-type: x proximity;
   scroll-padding-inline: 20px;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 @media (min-width: 600px) {
   .liz-appliances { margin-inline: -24px; padding-inline: 24px; scroll-padding-inline: 24px; }
@@ -4762,58 +4797,131 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
 .liz-faq__q { font-size: 13.5px; font-weight: 560; line-height: 1.35; }
 
 /* ------------------------------------------------------------------ */
-/* The closing banner                                                  */
+/* The statistics carousel                                             */
 /* ------------------------------------------------------------------ */
 
-.liz-closer {
+/* A band the width of the page in the brand's deepest blue, so it reads
+   as the close of the page rather than one more card on the board. */
+.liz-car {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  min-block-size: 340px;
-}
-.liz-closer__img { object-fit: cover; z-index: -2; }
-.liz-closer__scrim {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, rgb(10 12 16 / 0.86) 0%, rgb(10 12 16 / 0.66) 60%, rgb(10 12 16 / 0.5) 100%);
-}
-.liz-closer__inner { padding-block: 54px; width: 100%; }
-.liz-closer__title {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
   color: #fff;
-  max-width: 16ch;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(255 176 0 / 0.16), transparent 55%),
+    linear-gradient(160deg, #0b3fbf 0%, #082c86 55%, #061f5f 100%);
+}
+.liz-car__inner { padding-block: 44px 40px; }
+@media (min-width: 760px) { .liz-car__inner { padding-block: 64px 56px; } }
+
+.liz-car__viewport { overflow: hidden; touch-action: pan-y; }
+.liz-car__track {
+  display: flex;
+  transition: transform 520ms var(--ease-emphasised);
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) { .liz-car__track { transition: none; } }
+
+.liz-car__slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-right: 8px;
+  max-width: 100%;
+}
+.liz-car__eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.72);
+}
+.liz-car__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 10px; }
+.liz-car__figure {
+  font-size: clamp(46px, 13vw, 88px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+.liz-car__spark { width: 120px; height: 36px; flex-shrink: 0; color: #ffc44d; margin-bottom: 8px; }
+@media (max-width: 420px) { .liz-car__spark { width: 84px; height: 26px; margin-bottom: 4px; } }
+.liz-car__title {
+  margin-top: 14px;
+  font-size: clamp(19px, 4.6vw, 26px);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  max-width: 26ch;
   text-wrap: balance;
 }
-@media (min-width: 700px) { .liz-closer__title { font-size: 34px; } }
-.liz-closer__sub {
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: rgb(255 255 255 / 0.84);
-  margin-top: 12px;
-  max-width: 48ch;
-}
-.liz-closer__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 22px;
-  block-size: 50px;
-  padding: 0 24px;
-  border-radius: var(--radius-full);
-  background: var(--primary);
-  color: #fff;
+.liz-car__sub {
+  margin-top: 8px;
   font-size: 15px;
-  font-weight: 650;
-  text-decoration: none;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.8);
+  max-width: 52ch;
+}
+
+.liz-car__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+}
+.liz-car__dots { display: flex; gap: 4px; }
+.liz-car__dot {
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.liz-car__dot::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.4);
+  transform: translate(-50%, -50%);
+  transition: inline-size var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.liz-car__dot[aria-current='true']::after { inline-size: 22px; background: #ffc44d; }
+.liz-car__dot:focus-visible { outline: 2px solid #fff; outline-offset: 0; border-radius: 8px; }
+
+.liz-car__nav { display: flex; gap: 8px; }
+.liz-car__btn {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
 }
-.liz-closer__cta:hover { background: var(--primary-hover); }
+.liz-car__btn:hover { background: rgb(255 255 255 / 0.18); }
+.liz-car__btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.liz-car__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 22px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #fff;
+  text-decoration: none;
+  border-bottom: 1px solid rgb(255 255 255 / 0.4);
+  padding-bottom: 2px;
+}
+.liz-car__more:hover { border-bottom-color: #fff; }
 
 /* --------------------------------------------------------------------------
    Your month — the hub, its panels, and the sheets they open
@@ -5466,3 +5574,513 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   .liz-spin svg { animation-duration: 2.4s; }
 }
+
+/* --------------------------------------------------------------------------
+   The name
+   -------------------------------------------------------------------------- */
+
+.liz-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+}
+.liz-brand__mark { display: inline-flex; color: var(--primary); }
+
+.liz-wordmark {
+  font-weight: 780;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+}
+.liz-wordmark__index { color: var(--primary); }
+
+/* --------------------------------------------------------------------------
+   About — the founder
+   -------------------------------------------------------------------------- */
+
+.liz-founder {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  margin: 18px 0 8px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+@media (max-width: 560px) {
+  .liz-founder { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; padding: 16px; }
+}
+
+.liz-founder__photo {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.liz-founder__photo img { object-fit: cover; object-position: 50% 22%; }
+
+.liz-founder__role {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.liz-founder__name {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.liz-founder__line {
+  margin-top: 8px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.liz-founder__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  min-height: 40px;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--primary);
+  text-decoration: none;
+}
+.liz-founder__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* --------------------------------------------------------------------------
+   Markdown in an answer
+
+   Sized for a chat bubble rather than a document: headings are a step
+   above body text, not a page title; tables scroll sideways inside the
+   bubble instead of widening it; code is a tint, not a terminal.
+   -------------------------------------------------------------------------- */
+
+.liz-chat__emptytitle { font-size: 18px; font-weight: 720; letter-spacing: -0.015em; }
+
+.liz-md { font-size: 15px; line-height: 1.6; color: inherit; overflow-wrap: anywhere; }
+.liz-md > * + * { margin-top: 10px; }
+.liz-md p { margin: 0; }
+
+.liz-md__h {
+  margin: 14px 0 0;
+  font-size: 15.5px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.liz-md > .liz-md__h:first-child { margin-top: 0; }
+.liz-md h3.liz-md__h { font-size: 17px; }
+
+.liz-md strong { font-weight: 680; }
+.liz-md em { font-style: italic; }
+.liz-md del { opacity: 0.7; }
+
+.liz-md a {
+  color: var(--primary);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.liz-msg--user .liz-md a { color: inherit; }
+
+.liz-md ul, .liz-md ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.liz-md ul { list-style: disc; }
+.liz-md ol { list-style: decimal; }
+.liz-md li::marker { color: var(--text-3); }
+.liz-md li > ul, .liz-md li > ol { margin-top: 4px; }
+.liz-md__task { list-style: none; margin-left: -18px; }
+.liz-md__tick { display: inline-block; width: 18px; color: var(--primary); font-weight: 700; }
+
+.liz-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.liz-md__pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.liz-md__pre code { background: none; padding: 0; font-size: inherit; }
+
+.liz-md blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--primary);
+  color: var(--text-2);
+}
+
+.liz-md hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
+
+.liz-md__table {
+  overflow-x: auto;
+  margin-inline: -2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.liz-md__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.liz-md__table th, .liz-md__table td {
+  padding: 8px 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.liz-md__table th {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  background: var(--surface);
+}
+.liz-md__table tbody tr:last-child td { border-bottom: 0; }
+
+/* --------------------------------------------------------------------------
+   Time charts
+   -------------------------------------------------------------------------- */
+
+.liz-tc { position: relative; width: 100%; min-width: 0; }
+.liz-tc__plot { position: relative; }
+.liz-tc__svg { display: block; overflow: visible; }
+.liz-tc__svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+
+.liz-tc__legend {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.liz-tc__legend li { display: inline-flex; align-items: center; gap: 7px; }
+.liz-tc__key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; }
+.liz-tc__key--band { height: 10px; opacity: 0.35; border-radius: 3px; }
+
+.liz-tc__grid { stroke: var(--border); stroke-width: 1; }
+.liz-tc__zero { stroke: var(--border-strong); stroke-width: 1.2; }
+.liz-tc__tick { font-size: 11.5px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.liz-tc__end { font-size: 12px; font-weight: 600; fill: var(--text-2); }
+.liz-tc__barval { font-size: 12px; font-weight: 700; fill: var(--text); }
+.liz-tc__cross { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+
+.liz-tc__tip {
+  position: absolute;
+  z-index: 3;
+  min-width: 170px;
+  max-width: 260px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: var(--elev-2);
+  pointer-events: none;
+}
+.liz-tc__tipdate { font-size: 11.5px; font-weight: 650; color: var(--text-3); margin-bottom: 5px; }
+.liz-tc__tiprow { display: flex; align-items: center; gap: 7px; font-size: 12.5px; line-height: 1.7; white-space: nowrap; }
+.liz-tc__tipkey { flex-shrink: 0; width: 12px; height: 3px; border-radius: 2px; }
+.liz-tc__tipval { font-weight: 720; color: var(--text); }
+.liz-tc__tiplabel { color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --------------------------------------------------------------------------
+   Exchange rates
+   -------------------------------------------------------------------------- */
+
+.liz-fx-page { padding-bottom: 56px; }
+
+.liz-fx-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 18px;
+  max-width: 520px;
+}
+.liz-fx-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.liz-fx-tab:hover { border-color: var(--border-strong); }
+.liz-fx-tab[aria-current='page'] {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-fx-tab__code { font-size: 16px; font-weight: 760; letter-spacing: -0.01em; }
+.liz-fx-tab__name { font-size: 12px; color: var(--text-3); }
+.liz-fx-tab[aria-current='page'] .liz-fx-tab__name { color: inherit; opacity: 0.8; }
+
+.liz-fx-now {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+@media (max-width: 420px) { .liz-fx-now { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.liz-fx-now__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  min-width: 0;
+}
+.liz-fx-now__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.liz-fx-now__swatch { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.liz-fx-now__value { font-size: 19px; font-weight: 760; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A range is two figures; it wraps before it truncates. */
+.liz-fx-now__value--range { white-space: normal; font-size: 17px; line-height: 1.2; }
+.liz-fx-now__meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); flex-wrap: wrap; }
+.liz-fx-now__chg { display: inline-flex; align-items: center; gap: 1px; font-weight: 700; }
+.liz-fx-now__chg.is-up { color: var(--up); }
+.liz-fx-now__chg.is-down { color: var(--down); }
+
+.liz-fx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.liz-fx-ranges {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}
+.liz-fx-range {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.liz-fx-range[aria-current='true'] { background: var(--bg); color: var(--text); box-shadow: var(--elev-1); }
+
+.liz-fx-card {
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.liz-fx-card__title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 12px;
+}
+
+.liz-fx-table { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+.liz-fx-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.liz-fx-table th, .liz-fx-table td {
+  padding: 9px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.liz-fx-table thead th {
+  position: sticky;
+  top: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  background: var(--bg);
+}
+.liz-fx-table th:first-child, .liz-fx-table tbody th { text-align: left; padding-left: 0; }
+.liz-fx-table tbody th { font-weight: 560; color: var(--text-2); }
+.liz-fx-table td:last-child, .liz-fx-table th:last-child { padding-right: 0; }
+.liz-fx-table tbody tr:last-child > * { border-bottom: 0; }
+.liz-fx-table tbody tr:hover > * { background: var(--surface); }
+.liz-fx-chg.is-up { color: var(--up); }
+.liz-fx-chg.is-down { color: var(--down); }
+
+.liz-fx-empty { padding: 24px 0; color: var(--text-3); }
+.liz-fx-card .liz-more__link { margin-top: 14px; border-color: var(--border); background: var(--surface); }
+
+@media (max-width: 480px) {
+  .liz-fx-card { padding: 16px 12px; }
+  .liz-fx-table { margin: 0 -12px; padding: 0 12px; }
+  .liz-fx-table table { font-size: 12.5px; }
+  .liz-fx-table th, .liz-fx-table td { padding: 8px 5px; }
+  .liz-fx-table thead th { font-size: 10.5px; letter-spacing: 0.02em; }
+}
+
+/* --------------------------------------------------------------------------
+   Official statistics
+   -------------------------------------------------------------------------- */
+
+.liz-stats-page { padding-bottom: 56px; }
+
+.liz-st-h2 { font-size: 18px; font-weight: 720; letter-spacing: -0.015em; }
+
+.liz-st-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 10px 0 20px;
+}
+.liz-st-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+.liz-st-tile__label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; color: var(--text-2); }
+.liz-st-tile__key { width: 14px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.liz-st-tile__figure { font-size: clamp(34px, 9vw, 44px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.05; margin-top: 4px; }
+.liz-st-tile__sub { font-size: 13px; color: var(--text-3); }
+.liz-st-tile__mom { margin-top: 6px; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+
+.liz-st-means {
+  margin-bottom: 20px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-st-means .liz-st-h2 { color: inherit; margin-bottom: 12px; }
+.liz-st-means__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+@media (min-width: 820px) { .liz-st-means__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.liz-st-means__list li { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.45; }
+.liz-st-means__big { font-size: 20px; font-weight: 760; letter-spacing: -0.02em; color: var(--text); }
+
+.liz-st-card {
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.liz-st-card__sub { margin: 4px 0 14px; font-size: 13.5px; color: var(--text-3); }
+
+.liz-st-pair { display: grid; gap: 16px; margin-bottom: 16px; }
+.liz-st-pair > .liz-st-card { margin-bottom: 0; }
+@media (min-width: 900px) { .liz-st-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.liz-st-figures { margin-top: 14px; }
+.liz-st-figures summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--primary);
+  cursor: pointer;
+  list-style: none;
+}
+.liz-st-figures summary::-webkit-details-marker { display: none; }
+.liz-st-figures[open] summary .liz-icon { transform: rotate(180deg); }
+.liz-st-figures .liz-fx-table { margin-top: 8px; max-height: 420px; overflow-y: auto; }
+
+.liz-st-pov {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.liz-st-pov__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.liz-st-pov__label { font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.liz-st-pov__figure { font-size: 22px; font-weight: 760; letter-spacing: -0.02em; }
+.liz-st-pov__alt { font-size: 13px; color: var(--text-3); }
+.liz-st-note { font-size: 13px; color: var(--text-2); margin-bottom: 16px; line-height: 1.5; }
+
+.liz-st-prov td { width: 38%; }
+.liz-st-prov__cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+.liz-st-prov__bar { flex: 1; max-width: 120px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; display: flex; }
+.liz-st-prov__bar span { display: block; height: 100%; border-radius: 3px; }
+
+.liz-st-source { margin-top: 8px; }
+.liz-st-source a { color: var(--primary); font-weight: 600; }
+
+/* The narrowest phones. A 320px screen leaves 288px inside the gutters,
+   and two things did not fit in it: the banner's button, whose label
+   is long, and the founder card's link beside a photograph. */
+@media (max-width: 359px) {
+  .liz-vhero .liz-btn {
+    max-width: 100%;
+    white-space: normal;
+    height: auto !important;
+    min-height: 52px;
+    padding: 12px 20px !important;
+    text-align: center;
+  }
+  .liz-founder { grid-template-columns: 1fr; }
+  .liz-founder__photo { width: 112px; }
+}
+.liz-founder__link { overflow-wrap: anywhere; }

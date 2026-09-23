@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 
-const BASE = process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'
+const BASE = process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'
 
 export default function robots(): MetadataRoute.Robots {
   return {

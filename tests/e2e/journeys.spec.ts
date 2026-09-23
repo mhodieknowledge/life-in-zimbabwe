@@ -19,7 +19,8 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/products', '/products?aisle=staples',
-  '/trends', '/data', '/data/currency',
+  '/trends', '/data', '/data/currency', '/data/currency?c=zar&view=graph', '/data/currency?c=bwp&range=all',
+  '/statistics',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
   // The planner hub, and each panel it opens.
@@ -848,10 +849,13 @@ test.describe('appearance', () => {
     const page = await ctx.newPage()
     await open(page, '/')
 
-    /* The switch reports when its handler is live; clicking before that
-       lands on inert markup and silently does nothing. On a device set
-       to dark it starts checked, so one flip is the light choice. */
-    const sw = page.locator('.liz-switch--compact')
+    /* The switch lives in the menu; the header carries none. It reports
+       when its handler is live — clicking before that lands on inert
+       markup and silently does nothing. On a device set to dark it
+       starts checked, so one flip is the light choice. */
+    await expect(page.locator('.liz-appbar [role=switch]')).toHaveCount(0)
+    await page.locator('.liz-menu-btn').click()
+    const sw = page.locator('.liz-drawer__foot [role=switch]')
     await expect(sw).toHaveAttribute('data-ready', 'true')
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await sw.click()
@@ -866,7 +870,8 @@ test.describe('appearance', () => {
     /* There is no way back to "follow my phone" now, and that is the
        trade a switch makes: two states, no third. Flipping it again is
        an explicit dark, not a return to the device's preference. */
-    const back = page.locator('.liz-switch--compact')
+    await page.locator('.liz-menu-btn').click()
+    const back = page.locator('.liz-drawer__foot [role=switch]')
     await expect(back).toHaveAttribute('data-ready', 'true')
     await expect(back).toHaveAttribute('aria-checked', 'false')
     await back.click()
@@ -1010,6 +1015,170 @@ test.describe('each part of a month prices what was said', () => {
     await expect(page.getByText('Passport', { exact: true }).first()).toBeVisible()
     // The neighbouring-country link text the passport source carries.
     await expect(page.getByText(/opens official source in a new tab/)).toHaveCount(0)
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* ZiMINDEX                                                            */
+/* ------------------------------------------------------------------ */
+
+test.describe('the name and the frame', () => {
+  test('the site is called ZiMINDEX, with its mark, everywhere', async ({ page }) => {
+    for (const path of ['/', '/about', '/plan', '/statistics']) {
+      await open(page, path)
+      await expect(page).toHaveTitle(/ZiMINDEX/)
+      const body = await page.evaluate(() => document.body.innerText)
+      /* The old name, not the phrase: the tagline still says "everyday
+         life in Zimbabwe", which is the sentence it should say. */
+      expect(body, `${path} still says Life in Zim`).not.toMatch(/\bLife in Zim(?!babwe)/)
+      expect(body).not.toMatch(/LifeInZim|lifeinzim/)
+    }
+    const brand = page.locator('.liz-appbar .liz-brand')
+    await expect(brand).toHaveAttribute('aria-label', /ZiMINDEX/)
+    await expect(brand.locator('svg')).toBeVisible()
+    await expect(brand.locator('.liz-wordmark')).toHaveText('ZiMINDEX')
+  })
+
+  test('no scrollbar is drawn, and the page still scrolls', async ({ page }) => {
+    await open(page, '/')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth)).toBe('none')
+    await page.mouse.wheel(0, 800)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100)
+  })
+
+  test('a footer heading reads apart from the links under it', async ({ page }) => {
+    await open(page, '/about')
+    const [title, link] = await Promise.all([
+      page.locator('.liz-footer__coltitle').first().evaluate((el) => getComputedStyle(el).color),
+      page.locator('.liz-footer__col a').first().evaluate((el) => getComputedStyle(el).color),
+    ])
+    expect(title).not.toBe(link)
+  })
+
+  test('the about page names its founder and links to them', async ({ page }) => {
+    await open(page, '/about')
+    const founder = page.locator('.liz-founder')
+    await expect(founder.getByRole('heading', { name: 'Knowledge Mhodi' })).toBeVisible()
+    await expect(founder.getByText('Founder and developer')).toBeVisible()
+    await expect(founder.locator('img')).toBeVisible()
+    await expect(founder.getByRole('link', { name: /knowledgemhodi\.co\.zw/ })).toHaveAttribute('href', 'https://knowledgemhodi.co.zw')
+  })
+})
+
+test('the chat is an activity: no footer, and the composer on the bottom edge', async ({ page }) => {
+  await open(page, '/ask')
+  await expect(page.locator('footer')).toHaveCount(0)
+
+  /* The document is exactly the viewport. Only the thread scrolls, so
+     the box a reader types into can never scroll away. */
+  const [doc, vh] = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight])
+  expect(doc).toBeLessThanOrEqual(vh + 1)
+
+  const composer = await page.locator('.liz-chat__composer').boundingBox()
+  expect(composer!.y + composer!.height).toBeGreaterThan(vh - 60)
+})
+
+test('the statistics carousel moves one figure at a time', async ({ page }) => {
+  await open(page, '/')
+  const car = page.locator('.liz-car')
+  await car.scrollIntoViewIfNeeded()
+
+  /* A carousel, not a row that scrolls sideways: the viewport clips, and
+     only the chosen slide is exposed to assistive technology. */
+  expect(await page.locator('.liz-car__slide').count()).toBeGreaterThanOrEqual(3)
+  expect(await page.locator('.liz-car__viewport').evaluate((el) => getComputedStyle(el).overflowX)).toBe('hidden')
+  await expect(page.locator('.liz-car__slide[aria-hidden="false"]')).toHaveCount(1)
+  await expect(page.locator('.liz-car__slide').first()).toContainText(/ZIMSTAT/i)
+
+  await expect(page.locator('.liz-car__dot').first()).toHaveAttribute('aria-current', 'true')
+  await page.locator('.liz-car__btn[aria-label="Next figure"]').click()
+  await expect(page.locator('.liz-car__dot').nth(1)).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('.liz-car__slide').nth(1)).toHaveAttribute('aria-hidden', 'false')
+
+  await expect(car.getByRole('link', { name: /see the statistics/i })).toHaveAttribute('href', '/statistics')
+})
+
+test.describe('exchange rates', () => {
+  test('three currencies, each with only the rates held for it', async ({ page }) => {
+    await open(page, '/data/currency')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('ZiG')
+    for (const code of ['ZWG', 'ZAR', 'BWP']) await expect(page.locator('.liz-fx-tab', { hasText: code })).toBeVisible()
+
+    // The Reserve Bank's three figures for the ZiG.
+    const head = await page.locator('.liz-fx-card').first().locator('thead th').allTextContents()
+    expect(head.join(' | ')).toMatch(/Mid.*Buying.*Selling/i)
+
+    /* The rand has no informal market that anyone publishes, so its
+       table has no informal column — not a column of dashes. */
+    await open(page, '/data/currency?c=zar')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/rand/i)
+    const body = await page.evaluate(() => document.body.innerText)
+    expect(body).not.toMatch(/Informal (low|high)/i)
+  })
+
+  test('a table by default, a line graph on request, over a chosen period', async ({ page }) => {
+    await open(page, '/data/currency?c=zwg&range=1m')
+    await expect(page.locator('.liz-fx-table table').first()).toBeVisible()
+    await expect(page.locator('.liz-tc__svg')).toHaveCount(0)
+
+    await page.getByRole('tab', { name: /graph/i }).click()
+    await page.waitForURL(/view=graph/)
+    await expect(page.locator('.liz-tc__svg')).toBeVisible()
+    await expect(page.locator('.liz-fx-range[aria-current="true"]')).toHaveText('1M')
+
+    /* The crosshair reads every series at the date under the pointer.
+       `hover` scrolls the plot into view first — on a phone the chart
+       sits below the fold, and a pointer aimed at it from the top of
+       the page lands on nothing. */
+    const plot = page.locator('.liz-tc__svg rect[fill="transparent"]').last()
+    const box = (await plot.boundingBox())!
+    await plot.hover({ position: { x: box.width * 0.6, y: box.height * 0.5 } })
+    await expect(page.locator('.liz-tc__tip')).toBeVisible()
+    await expect(page.locator('.liz-tc__tiprow').first()).toContainText(/ZiG \d/)
+  })
+
+  test('a long table shows a fortnight and offers the rest', async ({ page }) => {
+    await open(page, '/data/currency?c=zwg&range=3m')
+    const rows = page.locator('.liz-fx-card').first().locator('tbody tr')
+    expect(await rows.count()).toBeLessThanOrEqual(14)
+    const more = page.getByRole('link', { name: /show all \d+ days/i })
+    if (await more.count()) {
+      await more.click()
+      await page.waitForURL(/rows=all/)
+      expect(await page.locator('.liz-fx-card').first().locator('tbody tr').count()).toBeGreaterThan(14)
+    }
+  })
+})
+
+test.describe('official statistics', () => {
+  test('inflation, the poverty lines and the provinces, as published', async ({ page }) => {
+    await open(page, '/statistics')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/how prices are moving/i)
+
+    const tiles = page.locator('.liz-st-tile')
+    expect(await tiles.count()).toBeGreaterThanOrEqual(2)
+    await expect(tiles.first()).toContainText(/\d+\.\d%/)
+
+    // Charts, each with its figures reachable as a table.
+    expect(await page.locator('.liz-tc__svg').count()).toBeGreaterThanOrEqual(3)
+    await page.locator('.liz-st-figures summary').click()
+    expect(await page.locator('.liz-st-figures tbody tr').count()).toBeGreaterThan(6)
+
+    await expect(page.getByRole('heading', { name: /poverty lines/i })).toBeVisible()
+    expect(await page.locator('.liz-st-pov__tile').count()).toBe(3)
+    await expect(page.locator('.liz-st-pov__figure').first()).toContainText(/ZiG [\d,]+\.\d\d/)
+
+    expect(await page.locator('.liz-st-prov tbody tr').count()).toBe(10)
+  })
+
+  test('the headline tile and the table agree on the latest month', async ({ page }) => {
+    /* A derived page must not drift from its own source: the figure on
+       the tile is the figure in the table under the chart. */
+    await open(page, '/statistics')
+    const tile = (await page.locator('.liz-st-tile__figure').first().innerText()).trim()
+    await page.locator('.liz-st-figures summary').click()
+    const firstRow = await page.locator('.liz-st-figures tbody tr').first().locator('td').first().innerText()
+    expect(firstRow.trim()).toBe(tile)
   })
 })
 

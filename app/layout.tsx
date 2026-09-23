@@ -2,17 +2,17 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'),
+  metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'),
   title: {
-    default: 'Life in Zim — the intelligence layer for everyday life in Zimbabwe',
-    template: '%s · Life in Zim',
+    default: 'ZiMINDEX — the intelligence layer for everyday life in Zimbabwe',
+    template: '%s · ZiMINDEX',
   },
-  description: 'Life in Zim brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
+  description: 'ZiMINDEX brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
   openGraph: {
     type: 'website',
-    siteName: 'Life in Zim',
+    siteName: 'ZiMINDEX',
     title: 'The intelligence layer for everyday life in Zimbabwe',
-    description: 'Life in Zim brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
+    description: 'ZiMINDEX brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
   },
   robots: { index: true, follow: true },
   icons: { icon: '/icon.svg' },

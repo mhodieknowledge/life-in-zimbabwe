@@ -8,7 +8,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { ThemeToggle } from './ThemeToggle'
-import { Logo } from './Logo'
+import { Logo, Wordmark as Name } from './Logo'
 import { Suspense } from 'react'
 import { RouteFeedback } from './RouteFeedback'
 
@@ -35,7 +35,7 @@ const PRIMARY_NAV = [
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
 
-/* Short labels. A menu tile is half a phone wide, so "Life in Zimbabwe
+/* Short labels. A menu tile is half a phone wide, so "ZiMINDEXbabwe
    Simulator" wraps to three lines and makes its row twice the height of
    its neighbours. The pages keep their full names in their own headings,
    where there is room for them. */
@@ -59,15 +59,16 @@ const FOOTER_COLUMNS = [
     links: [
       { href: '/plan', label: 'My month' },
       { href: '/calculators', label: 'Calculators' },
-      { href: '/ask', label: 'Ask Life in Zim' },
+      { href: '/ask', label: 'Ask ZiMINDEX' },
     ],
   },
   {
     title: 'Prices',
     links: [
       { href: '/products', label: 'Prices & basket' },
+      { href: '/data/currency', label: 'Exchange rates' },
+      { href: '/statistics', label: 'Official statistics' },
       { href: '/cost-of-living', label: 'Explore by category' },
-      { href: '/data', label: 'Market data' },
       { href: '/trends', label: 'Trends' },
     ],
   },
@@ -82,7 +83,9 @@ const FOOTER_COLUMNS = [
 
 /** The evidence layer. Deliberately below the four that matter. */
 const DRAWER_MORE = [
-  { href: '/ask', label: 'Ask Life in Zim', icon: 'auto_awesome' },
+  { href: '/ask', label: 'Ask ZiMINDEX', icon: 'auto_awesome' },
+  { href: '/data/currency', label: 'Exchange rates', icon: 'currency_exchange' },
+  { href: '/statistics', label: 'Official statistics', icon: 'query_stats' },
   { href: '/cost-of-living', label: 'Explore by category', icon: 'grid_view' },
   { href: '/data', label: 'Market data', icon: 'analytics' },
   { href: '/trends', label: "What's changing", icon: 'trending_up' },
@@ -93,15 +96,11 @@ const DRAWER_MORE = [
 
 function Wordmark() {
   return (
-    <Link
-      href="/"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 9, flexShrink: 0, minHeight: 44 }}
-      aria-label="Life in Zim, home"
-    >
-      <span style={{ color: 'var(--primary)', display: 'inline-flex' }}>
-        <Logo size={26} />
+    <Link href="/" className="liz-brand" aria-label="ZiMINDEX, home">
+      <span className="liz-brand__mark">
+        <Logo size={28} />
       </span>
-      <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.028em' }}>Life in Zim</span>
+      <Name />
     </Link>
   )
 }
@@ -127,8 +126,11 @@ export async function TopAppBar() {
             ))}
           </nav>
 
+          {/* The theme switch lives in the menu, not up here. The bar has
+              room for the name, four destinations and one button, and a
+              control most people set once did not earn a place beside
+              them. */}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ThemeToggle compact />
             <label
               htmlFor="liz-drawer"
               className="liz-menu-btn"
@@ -217,7 +219,7 @@ export function Footer() {
 
       <div className="page liz-footer__base">
         <p className="t-xs" style={{ color: 'var(--text-3)' }}>
-          © {new Date().getFullYear()} Life in Zim
+          © {new Date().getFullYear()} ZiMINDEX
         </p>
       </div>
     </footer>

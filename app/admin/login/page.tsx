@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { rateLimit, clientKey } from '@/lib/ratelimit'
 import { Card, Button, Icon } from '@/components/ui'
 import { Field, TextInput } from '@/components/form'
+import { Logo, Wordmark } from '@/components/shell/Logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,8 +47,8 @@ export default async function LoginPage({
   return (
     <div className="page page-narrow" style={{ paddingTop: 64, paddingBottom: 64, maxWidth: 440 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 20 }}>
-        <span className="liz-logo" aria-hidden="true">Z</span>
-        <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.028em' }}>Life in Zim</span>
+        <span className="liz-brand__mark"><Logo size={26} /></span>
+        <Wordmark size={16} />
         <span className="t-label" style={{ color: 'var(--text-3)' }}>admin</span>
       </div>
 

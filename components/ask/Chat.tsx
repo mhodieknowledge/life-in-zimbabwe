@@ -232,10 +232,9 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
             <span className="liz-chat__emptyicon" aria-hidden="true">
               <Icon name="auto_awesome" size={26} />
             </span>
-            <p className="t-body" style={{ fontWeight: 650 }}>Ask about the cost of living</p>
+            <p className="liz-chat__emptytitle">Ask ZiMINDEX</p>
             <p className="t-sm liz-chat__emptytext">
-              Rent, groceries, electricity, transport. Answers come from prices we hold — if we
-              do not have something, it will say so rather than guess.
+              Groceries, electricity, fuel and the exchange rate.
             </p>
             <div className="liz-chat__suggestions">
               {SUGGESTIONS.map((s) => (

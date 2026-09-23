@@ -1,4 +1,4 @@
-# Life in Zim — every feature, and how it works
+# ZiMINDEX — every feature, and how it works
 
 A reference. One entry per feature: what it does, what it takes in, what it
 does with it, what comes out. Written so someone can look up a single thing
@@ -27,9 +27,10 @@ the feature says so rather than estimating.
 | `/cities` · `/cities/[slug]` | Cities and provinces |
 | `/compare` | Which city is cheaper |
 | `/trends` | Price history |
-| `/data` | Official statistics |
-| `/data/currency` | Exchange rates |
-| `/ask` | Grounded assistant (chat) |
+| `/data` | Market data |
+| `/data/currency` | Exchange rates — ZiG, rand and pula; table or line graph; every basis held |
+| `/statistics` | ZIMSTAT's CPI and poverty lines since the ZiG, read for everyday life |
+| `/ask` | Grounded assistant (a full-screen chat, answers rendered as markdown) |
 | `/contribute` | Report a price you paid |
 | `/about` · `/credits` | What this is · photo credits |
 | `/stores` | Permanent redirect to `/products` |
@@ -394,7 +395,7 @@ serving a bot challenge to everything.
 
 Results are returned **outside** the wrapper used for our own measured
 figures, each carrying its URL, with an explicit instruction that any figure
-must be attributed to the page and date and never folded into a Life in Zim
+must be attributed to the page and date and never folded into a ZiMINDEX
 total. Direct scraping of Brave's web UI was tested and returns HTTP 429 on
 the first request.
 
@@ -501,7 +502,9 @@ process, so a slow government PDF cannot hold up a page render.
 | `fuel-history` | ZERA | Pump prices |
 | `gov-bills` | ZINARA | Toll schedule, both currencies |
 | `fares` | ZimPriceCheck | Intercity bus fares, ZUPCO distance bands |
-| `zimstat` | ZIMSTAT | Inflation, poverty lines, provincial indices |
+| `zimstat` | ZIMSTAT | Inflation, poverty lines, provincial indices (latest release) |
+| `zimstat-history` | ZIMSTAT | Every monthly CPI (ZWG, USD, weighted) and PDL release since May 2024; skips months held |
+| `fx-archive` | ZimPriceCheck, via the Internet Archive | Informal, business-max and cash ZiG rates from archived copies of the rates page, filed under the page's own date |
 | `zpc-prices` · `zpc-tables` | ZimPriceCheck | Statutory fees, historical tables |
 
 **Schedule.** Rates and tariff every 6 hours; shops daily in their own slot;

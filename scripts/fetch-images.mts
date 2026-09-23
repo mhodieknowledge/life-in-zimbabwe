@@ -19,7 +19,7 @@ import { mkdir, writeFile, readFile, access } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
-const UA = 'LifeInZimBot/1.0 (https://lifeinzim.co.zw; info@afcl.africa) image-fetch'
+const UA = 'ZiMINDEXBot/1.0 (https://zimindex.co.zw; info@afcl.africa) image-fetch'
 const API = 'https://commons.wikimedia.org/w/api.php'
 const OUT = 'public/images/home'
 const MANIFEST = 'public/images/home/credits.json'

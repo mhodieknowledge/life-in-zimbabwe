@@ -1,4 +1,4 @@
-# Life in Zim — how someone actually uses it
+# ZiMINDEX — how someone actually uses it
 
 Written for a reader, not a developer. It follows a person from the moment
 they arrive, through each thing they can do, to what happens when they ask
@@ -198,7 +198,7 @@ out.
 > redirects here, carrying its answers across, and the few things it could
 > do that this could not were built in first. `/simulate` went the same
 > way; the question it answered is answered by the levers on your result,
-> and by asking Life in Zim.
+> and by asking ZiMINDEX.
 
 ### Change one thing
 
@@ -208,7 +208,7 @@ car, a cheaper bundle. Not advice — arithmetic, on the same prices as the
 figure above it.
 
 For anything a lever does not cover — "what if fuel goes up twenty per
-cent", "what if I lose ten per cent of my income" — ask Life in Zim. The
+cent", "what if I lose ten per cent of my income" — ask ZiMINDEX. The
 same scenario engine answers it there, in the words you would use.
 
 ---
@@ -397,7 +397,7 @@ and you still had to work out whether that was a yes.
 **When it needs something we do not hold** — a kombi fare, something
 announced this week — it can search the web. Anything it finds is treated as
 somebody else's webpage, not our data: it is attributed to the page and the
-date, and never folded into a Life in Zim total. If no search is available it
+date, and never folded into a ZiMINDEX total. If no search is available it
 says it cannot look that up, rather than answering from memory.
 
 **It works with no AI configured at all.** The rules-based engine covers the

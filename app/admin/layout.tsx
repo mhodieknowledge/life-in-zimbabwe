@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { currentUser } from '@/lib/auth'
 import { Icon } from '@/components/ui/Icon'
 import '../globals.css'
+import { Logo, Wordmark } from '@/components/shell/Logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,8 +37,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <header className="liz-appbar">
             <div className="page liz-adminbar">
               <Link href="/admin" className="liz-adminbar__brand">
-                <span className="liz-logo" aria-hidden="true">Z</span>
-                <span>Life in Zim</span>
+                <span className="liz-brand__mark"><Logo size={26} /></span>
+                <Wordmark size={16} />
                 <span className="t-label" style={{ color: 'var(--text-3)' }}>admin</span>
               </Link>
 

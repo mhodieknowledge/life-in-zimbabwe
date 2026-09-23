@@ -368,7 +368,7 @@ const INTENTS: Intent[] = [
       return {
         text,
         toolCalls: [{ name: 'compute_household_cost', args, result: r }],
-        sources: [{ name: 'Life in Zim calculation engine' }],
+        sources: [{ name: 'ZiMINDEX calculation engine' }],
         assumptions: ['Uses our standard consumption assumptions for this household type; adjust them in the household builder.'],
         provider: 'deterministic', grounded: true,
       }

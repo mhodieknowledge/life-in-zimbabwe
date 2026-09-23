@@ -22,7 +22,7 @@ export const COLLECTOR_VERSION = '0.1.0'
  */
 const USER_AGENT =
   process.env.INGEST_USER_AGENT?.trim() ||
-  'LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)'
+  'ZiMINDEXBot/0.1 (+https://zimindex.co.zw/about/data)'
 
 const CACHE_DIR = process.env.INGEST_CACHE_DIR?.trim() || './.cache/ingest'
 const MIN_INTERVAL_MS = 1000 // at most 1 request/second/host
@@ -167,4 +167,95 @@ export async function fetchJson<T>(sourceId: string, url: string, opts?: FetchOp
   } catch (e) {
     return { data: null, fetchId: res.fetchId, error: `JSON parse failed: ${e instanceof Error ? e.message : e}` }
   }
+}
+
+/**
+ * The same polite fetch, for a document rather than a page.
+ *
+ * A PDF has to arrive as bytes: decoding it as text first, the way
+ * `politeFetch` does, corrupts every byte above 0x7F and leaves the
+ * parser a file it cannot open. The ZIMSTAT collector used to work
+ * around this by fetching each release twice — once politely for the
+ * audit row, and once raw for the bytes — which doubled the load on
+ * their server and let the second request skip the robots check.
+ *
+ * Robots, throttling, retries, the audit row and the disk cache all
+ * behave exactly as they do for text.
+ */
+export async function politeFetchBytes(
+  sourceId: string,
+  url: string,
+  opts: FetchOptions = {},
+): Promise<{ ok: boolean; status: number | null; bytes: Uint8Array | null; fetchId: number | null; fromCache: boolean; error?: string }> {
+  const { maxAgeMs = 7 * 24 * 60 * 60 * 1000, skipRobots = false, timeoutMs = 90_000, retries = 2 } = opts
+  const u = new URL(url)
+  mkdirSync(CACHE_DIR, { recursive: true })
+
+  const cp = cachePath(url).replace(/\.json$/, '.bin')
+  const meta = cp + '.meta'
+  if (maxAgeMs > 0 && existsSync(cp) && existsSync(meta)) {
+    try {
+      const m = JSON.parse(readFileSync(meta, 'utf8')) as { at: number; status: number }
+      if (Date.now() - m.at < maxAgeMs) {
+        return { ok: true, status: m.status, bytes: new Uint8Array(readFileSync(cp)), fetchId: null, fromCache: true }
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+
+  if (!skipRobots) {
+    const policy = await getRobots(u.origin, USER_AGENT)
+    if (!isAllowed(policy, u.pathname)) {
+      const row = await db.insert(schema.fetches).values({
+        sourceId, url, httpStatus: null, robotsAllowed: false,
+        collectorVersion: COLLECTOR_VERSION,
+        error: `Blocked by robots.txt — ${describe(policy)}`,
+      }).returning({ id: schema.fetches.id }).get()
+      return { ok: false, status: null, bytes: null, fetchId: row.id, fromCache: false, error: 'robots.txt disallows this path' }
+    }
+  }
+
+  let lastError = ''
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (attempt > 0) await sleep(2 ** attempt * 1000)
+    await throttle(u.host, opts.minIntervalMs)
+    const started = Date.now()
+    try {
+      const res = await fetch(url, {
+        headers: { 'user-agent': USER_AGENT, accept: '*/*' },
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'follow',
+      })
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      const hash = createHash('sha256').update(bytes).digest('hex')
+      const row = await db.insert(schema.fetches).values({
+        sourceId, url, httpStatus: res.status, durationMs: Date.now() - started,
+        contentHash: hash, bytes: bytes.length, robotsAllowed: true,
+        collectorVersion: COLLECTOR_VERSION,
+        error: res.ok ? null : `HTTP ${res.status}`,
+      }).returning({ id: schema.fetches.id }).get()
+
+      if (!res.ok) {
+        lastError = `HTTP ${res.status}`
+        if (res.status < 500 && res.status !== 429) {
+          return { ok: false, status: res.status, bytes: null, fetchId: row.id, fromCache: false, error: lastError }
+        }
+        continue
+      }
+      if (maxAgeMs > 0) {
+        writeFileSync(cp, bytes)
+        writeFileSync(meta, JSON.stringify({ at: Date.now(), status: res.status }))
+      }
+      return { ok: true, status: res.status, bytes, fetchId: row.id, fromCache: false }
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  const row = await db.insert(schema.fetches).values({
+    sourceId, url, httpStatus: null, robotsAllowed: true,
+    collectorVersion: COLLECTOR_VERSION, error: lastError,
+  }).returning({ id: schema.fetches.id }).get()
+  return { ok: false, status: null, bytes: null, fetchId: row.id, fromCache: false, error: lastError }
 }

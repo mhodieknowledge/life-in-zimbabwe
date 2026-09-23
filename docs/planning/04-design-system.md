@@ -1,4 +1,4 @@
-# Life in Zim — Visual Design Language
+# ZiMINDEX — Visual Design Language
 
 Brief §11 makes visual quality a hard requirement and bans the generic AI-website aesthetic. This document defines a deliberate design language and the rules that keep it coherent.
 

@@ -33,7 +33,7 @@ export type SearchResult = {
 }
 
 const TIMEOUT_MS = 12_000
-const UA = 'Mozilla/5.0 (compatible; LifeInZim/1.0; +https://lifeinzim.co.zw)'
+const UA = 'Mozilla/5.0 (compatible; ZiMINDEX/1.0; +https://zimindex.co.zw)'
 
 /**
  * Brave's LLM Context endpoint — the one built for this job.

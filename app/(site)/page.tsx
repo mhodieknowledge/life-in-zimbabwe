@@ -10,7 +10,8 @@ import { BasketCard, BasketSkeleton } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
 import { MarketCard } from '@/components/home/MarketCard'
 import { AskCards } from '@/components/home/AskCards'
-import { ClosingHero } from '@/components/home/ClosingHero'
+import { StatCarousel } from '@/components/home/StatCarousel'
+import { homeStatSlides } from '@/lib/stats'
 import type { Money } from '@/components/home/CurrencyToggle'
 
 /**
@@ -73,7 +74,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams
   const remembered = parseSituation((await cookies()).get(SITUATION_COOKIE)?.value)
 
-  const [power, today, fx] = await Promise.all([homePower(), todaySnapshot(), conversionRates()])
+  const [power, today, fx, slides] = await Promise.all([
+    homePower(), todaySnapshot(), conversionRates(), homeStatSlides(),
+  ])
 
   /* Each card holds its own choice, because each converts at its own
      rate — a till rate for the trolley, the government's for a ZESA
@@ -134,15 +137,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
 
         <AskCards />
 
-        <p className="liz-zimstat">
-          Official statistics from ZIMSTAT, the Zimbabwe National Statistics Agency.
-        </p>
       </div>
 
-      <ClosingHero
-        href={planLink}
-        label={remembered ? 'See your month' : 'Build your monthly picture'}
-      />
+      {/* ZIMSTAT's figures, one at a time, where the second banner was.
+          The month planner it advertised is already two cards up. */}
+      <StatCarousel slides={slides} />
     </div>
   )
 }

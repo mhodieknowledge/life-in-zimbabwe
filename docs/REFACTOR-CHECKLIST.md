@@ -1,4 +1,4 @@
-# Life in Zim — refactor checklist
+# ZiMINDEX — refactor checklist
 
 Audited against the running code, not the route names. Each row is
 existing behaviour → the actual problem → the change → the acceptance
@@ -69,7 +69,7 @@ menu. Each row is a change of shape, not of data.
 | ✅ B | "What things cost" — a catalogue of categories with counts | "This month's essentials basket": real products at real prices, groceries and bathroom together, with a total | `lib/calc/staples.ts`, `components/home/EssentialsBasket.tsx` | Every line has a price from an observation; the total is their sum |
 | ✅ C | Movers as a grid of cards | Vertical rows, picture left, words right | `components/home/PriceChange.tsx` | One row per mover at every width; fuel shows fuel, not a shopping basket |
 | ✅ D | Electricity as one line in a list | A mid-page section: the month's bill, appliance by appliance, with hours and the share of the bill each one takes | `components/home/PowerBill.tsx` | Rows sum to the stated kWh; the tariff is stepped and the page says so |
-| ✅ E | "Your month in Harare", a full phone screen and a half, with a city switcher | Two columns, one city, and a "Simulate a Life In Zim" button where "see full picture" was | `components/home/MonthlyPicture.tsx` | No city switcher on the front page; total and breakdown read side by side above 860px |
+| ✅ E | "Your month in Harare", a full phone screen and a half, with a city switcher | Two columns, one city, and a "Simulate a ZiMINDEX" button where "see full picture" was | `components/home/MonthlyPicture.tsx` | No city switcher on the front page; total and breakdown read side by side above 860px |
 | ✅ F | `/compare`: the form at the top, the answer underneath | `/compare` asks, `/compare/[from]/[to]` answers, with a verdict, a grounded summary and a table | `app/(site)/compare/[from]/[to]/page.tsx` | Old query-string links redirect to the answer; the table has a row per category with its own chip |
 | ✅ G | A wide drawer panel | A thin menu, icons aligned vertically in sections | `components/shell/AppShell.tsx` | The menu scrolls its body and pins its foot at 640px tall |
 

@@ -1,19 +1,19 @@
 /**
- * The Life in Zim mark.
+ * The ZiMINDEX mark.
  *
- * Balancing rocks — a Zimbabwean landmark, and the right idea for a site
- * about making a budget balance.
+ * A Z drawn as a line, with one point marked on it.
  *
- * Two earlier attempts stacked soft ellipses and both read, unmistakably,
- * as a head on a pair of shoulders. A generic avatar is worse than no
- * mark at all. The reading comes from the round shapes, so the stones are
- * angular slabs with flat facets, each tilted against the one below it.
- * Rocks are faceted; people are not.
+ * An index is a line that moves, and the thing a reader comes here for
+ * is where that line is now — so the mark is the letter traced as a
+ * single stroke, and the amber dot sits on its highest corner as the
+ * latest reading would sit on a chart. It is also the dot of the "i" in
+ * ZiM, which is why it is the one warm colour in a blue mark.
  *
- * Solid shapes and no thin strokes, because this is drawn at 26px far
- * more often than large; `currentColor` so the header, drawer and footer
- * each colour it from their own text and neither theme needs its own
- * artwork.
+ * Bold strokes and nothing thin, because this is drawn at 26px far more
+ * often than large. The tile takes `currentColor`, so the header, drawer
+ * and footer each set it from their own palette; the Z stays white on it
+ * in either theme, and the ring around the dot is the tile colour again,
+ * which is what separates the point from the line at small sizes.
  */
 export function Logo({ size = 26, title }: { size?: number; title?: string }) {
   return (
@@ -28,13 +28,30 @@ export function Logo({ size = 26, title }: { size?: number; title?: string }) {
       style={{ display: 'block', flexShrink: 0 }}
     >
       {title && <title>{title}</title>}
-      {/* Base slab: wide and flat, the ground of the stack. */}
-      <path d="M3.4 29H28.6L25.4 22.2H6.6L3.4 29Z" fill="currentColor" />
-      {/* Middle slab: narrower, tilted left, meeting the base off-centre. */}
-      <path d="M8.2 21.4L23.4 20.6L20.4 13.2L11.4 13.9L8.2 21.4Z" fill="currentColor" opacity="0.74" />
-      {/* Cap: the smallest, thrown out to the left and tilted hard — the
-          piece that makes it look balanced rather than built. */}
-      <path d="M9.6 12.4L21.2 11.2L19.2 5.4L12.2 6.2L9.6 12.4Z" fill="currentColor" opacity="0.5" />
+      <rect x="1" y="1" width="30" height="30" rx="8.5" fill="currentColor" />
+      <path
+        d="M8.8 11H20.6L9.6 22H23.2"
+        stroke="#fff"
+        strokeWidth="3.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="22.4" cy="10" r="4.1" fill="currentColor" />
+      <circle cx="22.4" cy="10" r="2.9" style={{ fill: 'var(--accent, #ffb000)' }} />
     </svg>
+  )
+}
+
+/**
+ * The name, set as two weights of one word.
+ *
+ * "ZiM" in the text colour and "INDEX" in the brand's, so the place and
+ * the thing it measures read apart without a space between them.
+ */
+export function Wordmark({ size = 17 }: { size?: number }) {
+  return (
+    <span className="liz-wordmark" style={{ fontSize: size }}>
+      ZiM<span className="liz-wordmark__index">INDEX</span>
+    </span>
   )
 }

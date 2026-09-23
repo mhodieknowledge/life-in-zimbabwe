@@ -1,14 +1,14 @@
-# LIFE IN ZIM — AUTONOMOUS PLATFORM BUILD BRIEF
+# ZiMINDEX — AUTONOMOUS PLATFORM BUILD BRIEF
 
 ## Mission
 
-Build **Life in Zim**, a complete Zimbabwe Cost-of-Living Intelligence Platform.
+Build **ZiMINDEX**, a complete Zimbabwe Cost-of-Living Intelligence Platform.
 
 The central question is:
 
 > **What does it actually cost to live in Zimbabwe, how affordable is that life, what drives the cost, and how is it changing?**
 
-Life in Zim is **not another grocery price comparison website**. It must not become ZimPriceCheck or Pricelyst with a different name.
+ZiMINDEX is **not another grocery price comparison website**. It must not become ZimPriceCheck or Pricelyst with a different name.
 
 Prices are inputs. The product is the intelligence created by connecting:
 
@@ -56,7 +56,7 @@ First research:
 - AI systems grounded in structured data
 - useful visualization patterns
 
-Identify what existing platforms do well, what they do poorly, and what Life in Zim should do differently.
+Identify what existing platforms do well, what they do poorly, and what ZiMINDEX should do differently.
 
 The research should directly influence the product architecture.
 
@@ -89,7 +89,7 @@ Research and identify additional useful sources.
 
 # 4. DATA ACQUISITION
 
-Investigate every technically viable way of collecting the data Life in Zim needs.
+Investigate every technically viable way of collecting the data ZiMINDEX needs.
 
 Consider:
 
@@ -147,7 +147,7 @@ Design a complete experience around:
 
 ## Discover
 
-A user opens Life in Zim and immediately understands:
+A user opens ZiMINDEX and immediately understands:
 
 - what the platform does
 - the current cost-of-living picture
@@ -247,7 +247,7 @@ The platform should remain useful over time through:
 
 # 7. DATA DOMAINS
 
-Do not restrict Life in Zim to groceries.
+Do not restrict ZiMINDEX to groceries.
 
 Investigate and design for the complete cost-of-living ecosystem, including where reliable data is available:
 
@@ -325,7 +325,7 @@ Calculations must be deterministic and transparent. Do not ask an LLM to invent 
 
 # 9. OFFICIAL STATISTICS AND MACROECONOMIC CONTEXT
 
-Life in Zim should connect everyday costs with the wider economic picture.
+ZiMINDEX should connect everyday costs with the wider economic picture.
 
 Research and integrate relevant information such as:
 
@@ -356,11 +356,11 @@ Do not present estimates as official facts.
 
 # 10. AI — A CORE PLATFORM COMPONENT
 
-AI is a major part of Life in Zim.
+AI is a major part of ZiMINDEX.
 
 Do not simply add a generic chatbot.
 
-Build a **data-grounded Life in Zim AI assistant**.
+Build a **data-grounded ZiMINDEX AI assistant**.
 
 Users should be able to ask questions such as:
 
@@ -384,7 +384,7 @@ The AI should be able to:
 - answer questions about the platform
 - guide users through relevant information
 
-The AI must be grounded in Life in Zim data.
+The AI must be grounded in ZiMINDEX data.
 
 The AI must not invent prices, calculations or statistics.
 
@@ -428,7 +428,7 @@ Avoid:
 - meaningless animations
 - stock imagery used only to fill space
 
-Life in Zim should feel like a **deliberately designed, credible, modern, data-rich Zimbabwean product**.
+ZiMINDEX should feel like a **deliberately designed, credible, modern, data-rich Zimbabwean product**.
 
 Before coding the UI, establish a complete visual design direction.
 
@@ -445,7 +445,7 @@ Research strong contemporary products in:
 
 Use research as inspiration, not as something to copy.
 
-Create a distinct Life in Zim design language.
+Create a distinct ZiMINDEX design language.
 
 ---
 
@@ -457,7 +457,7 @@ Design meaningful hero sections for major pages.
 
 The homepage should immediately communicate:
 
-- what Life in Zim is
+- what ZiMINDEX is
 - why it matters
 - what users can do
 - the current state of living costs
@@ -748,7 +748,7 @@ Do not collect personal information that the product does not actually need.
 
 # 23. SEO AND DISCOVERABILITY
 
-Life in Zim should be discoverable through search engines.
+ZiMINDEX should be discoverable through search engines.
 
 Plan:
 
@@ -986,7 +986,7 @@ Fix everything you can before completion.
 
 Keep these principles throughout the entire project:
 
-1. **Life in Zim is about the cost of living, not merely prices.**
+1. **ZiMINDEX is about the cost of living, not merely prices.**
 2. **Data is the foundation; intelligence is the product.**
 3. **AI is a core interface to the intelligence, not a decorative chatbot.**
 4. **Calculations must be deterministic and transparent.**
@@ -1014,7 +1014,7 @@ Create the planning documents.
 
 Review your own plan for contradictions and missing capabilities.
 
-Then build the complete Life in Zim platform.
+Then build the complete ZiMINDEX platform.
 
 When implementation encounters problems, investigate and resolve them autonomously.
 
@@ -1022,6 +1022,6 @@ Continuously test both **functionality and visual quality**.
 
 Do not stop at a prototype.
 
-Do not turn Life in Zim into a price comparison website.
+Do not turn ZiMINDEX into a price comparison website.
 
 Build the complete **Zimbabwe Cost-of-Living Intelligence Platform** described by this mission.

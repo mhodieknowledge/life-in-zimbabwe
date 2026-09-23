@@ -1,4 +1,4 @@
-# Life in Zim
+# ZiMINDEX
 
 A cost-of-living intelligence platform for Zimbabwe.
 
@@ -50,7 +50,7 @@ npx tsx scripts/create-admin.mts you@example.com 'a-long-password' admin
 | `npm run evals` | AI grounding, refusal and injection evaluations |
 | `npm run typecheck` / `lint` | Static checks |
 
-Collectors: `exchange-rates`, `zesa-tariff`, `zpc-prices`, `fuel-history`, `zimstat`, `zpc-tables`.
+Collectors: `exchange-rates`, `zesa-tariff`, `zpc-prices`, `fuel-history`, `zimstat`, `zimstat-history`, `fx-archive`, `zpc-tables`.
 
 ## How it is built
 

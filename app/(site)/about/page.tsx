@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
-import { PageHeader, Button } from '@/components/ui'
+import Image from 'next/image'
+import { PageHeader, Button, Icon } from '@/components/ui'
 
 export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'About',
-  description: 'What Life in Zim is, who it is for, and the position it takes on data.',
+  description: 'What ZiMINDEX is, who it is for, and the position it takes on data.',
 }
 
 /**
@@ -25,7 +26,7 @@ export default function About() {
 
       <div className="liz-prose">
         <p>
-          Life in Zim is an intelligence layer for everyday life in Zimbabwe. It brings together
+          ZiMINDEX is an intelligence layer for everyday life in Zimbabwe. It brings together
           the signals that shape how people live, spend and plan — shop prices, the exchange rate,
           the electricity tariff, official statistics — and turns fragmented information into a
           clearer picture of the country and the realities of its households.
@@ -77,6 +78,41 @@ export default function About() {
           date against it.
         </p>
 
+        <h2>Who built it</h2>
+      </div>
+
+      {/* A person, not a paragraph about a team. A reader deciding
+          whether to trust a figure is helped by knowing somebody stands
+          behind it, and by a way to reach them. */}
+      <section className="liz-founder" aria-labelledby="founder-name">
+        <div className="liz-founder__photo">
+          <Image
+            src="/images/founder/knowledge-mhodi.webp"
+            alt="Knowledge Mhodi"
+            fill
+            sizes="(max-width: 560px) 96px, 132px"
+            priority={false}
+          />
+        </div>
+        <div className="liz-founder__text">
+          <p className="liz-founder__role">Founder and developer</p>
+          <h3 className="liz-founder__name" id="founder-name">Knowledge Mhodi</h3>
+          <p className="liz-founder__line">
+            ZiMINDEX is designed, built and run by Knowledge Mhodi.
+          </p>
+          <a
+            className="liz-founder__link"
+            href="https://knowledgemhodi.co.zw"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            knowledgemhodi.co.zw
+            <Icon name="arrow_outward" size={16} aria-hidden />
+          </a>
+        </div>
+      </section>
+
+      <div className="liz-prose">
         <h2>Where the numbers come from</h2>
 
         <p>

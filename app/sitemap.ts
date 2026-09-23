@@ -3,7 +3,7 @@ import { categorySummaries } from '@/lib/db/queries'
 
 export const dynamic = 'force-dynamic'
 
-const BASE = process.env.SITE_URL?.trim() || 'https://lifeinzim.co.zw'
+const BASE = process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()
@@ -18,6 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/trends', 0.8, 'daily'],
     ['/data', 0.8, 'daily'],
     ['/data/currency', 0.9, 'hourly'],
+    ['/statistics', 0.8, 'monthly'],
     ['/calculators', 0.7, 'monthly'],
     ['/calculators/electricity', 0.7, 'monthly'],
     ['/calculators/fuel', 0.7, 'monthly'],

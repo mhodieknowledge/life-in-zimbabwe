@@ -33,7 +33,7 @@ function parse(txt: string): { allow: string[]; disallow: string[] } {
     if (field === 'user-agent') {
       // A new group begins. We only honour the wildcard group plus any
       // group naming us explicitly.
-      applies = value === '*' || /lifeinzim/i.test(value)
+      applies = value === '*' || /zimindex|lifeinzim/i.test(value)
     } else if (applies && field === 'disallow') {
       if (value) disallow.push(value)
     } else if (applies && field === 'allow') {

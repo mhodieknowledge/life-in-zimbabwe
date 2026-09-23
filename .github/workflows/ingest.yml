@@ -75,7 +75,7 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "10 3 * * *" ]; then
             npx tsx scripts/ingest.ts tm-picknpay greens spar
           elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
-            npx tsx scripts/ingest.ts zimstat fuel-history zpc-prices zpc-tables gov-bills fares
+            npx tsx scripts/ingest.ts zimstat zimstat-history fx-archive fuel-history zpc-prices zpc-tables gov-bills fares
           else
             npx tsx scripts/ingest.ts exchange-rates zesa-tariff
           fi

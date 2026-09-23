@@ -525,7 +525,7 @@ export const TOOLS: ToolDef[] = [
           searched_via: r.provider,
           searched_at: new Date().toISOString().slice(0, 10),
           warning:
-            'These are third-party web pages, NOT Life in Zim data. Any figure you take from them must be attributed to the page it came from, with its date, and described as something reported elsewhere rather than something we hold. If the pages disagree or look out of date, say so.',
+            'These are third-party web pages, NOT ZiMINDEX data. Any figure you take from them must be attributed to the page it came from, with its date, and described as something reported elsewhere rather than something we hold. If the pages disagree or look out of date, say so.',
           results: r.results.map((x) => ({
             title: x.title,
             url: x.url,

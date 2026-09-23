@@ -1,5 +1,5 @@
 /**
- * Life in Zim — Material 3 component primitives.
+ * ZiMINDEX — Material 3 component primitives.
  *
  * Built on the token layer in globals.css. Nothing here hard-codes a colour,
  * radius, duration or shadow; everything resolves to a token so light and
