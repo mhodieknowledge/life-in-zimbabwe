@@ -302,10 +302,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
           the beginning; the three links under it are the journeys that
           are not a budget. */}
       <section className="page liz-sec" id="start">
-        <SectionHeader
-          title="Start with your situation"
-          subtitle="Four answers and we work out a month from the prices we actually hold."
-        />
+        {/* No heading above the button. "Start with your situation"
+            announced a form that was not there yet — the button says
+            what it does, and a title telling the reader to start is a
+            second instruction for the same click. */}
         <BudgetStarter
           cities={cities.map((c) => ({ id: c.id, name: c.name }))}
           defaults={
