@@ -30,7 +30,7 @@ export function AskBar() {
             name="q"
             maxLength={500}
             autoComplete="off"
-            placeholder="What is bread costing now?"
+            placeholder="What does bread cost?"
           />
           <button type="submit" className="liz-ask__go">
             <Icon name="auto_awesome" size={17} aria-hidden />

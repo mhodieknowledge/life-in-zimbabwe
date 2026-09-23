@@ -4275,6 +4275,13 @@ table { border-collapse: collapse; width: 100%; }
    which is the arrangement every bank and dashboard uses and the reason
    a card reads as a container rather than as a tinted paragraph. Scoped
    to this page so nothing else has to change. */
+/* The canvas runs to the footer.
+   The footer carries a 64px top margin, which is right on a white page
+   and wrong on a tinted one: it cut a band of white between the last
+   card and the footer's own edge. Here the board provides that space
+   itself, inside the canvas. */
+main:has(> .liz-home) + .liz-footer { margin-top: 0; }
+
 .liz-home {
   --canvas: #f7f9fc;
   --card: #ffffff;
@@ -4298,7 +4305,7 @@ table { border-collapse: collapse; width: 100%; }
   display: grid;
   gap: 14px;
   padding-top: 26px;
-  padding-bottom: 56px;
+  padding-bottom: 64px;
 }
 /* Bento.
    The basket is the tall card — thirteen products is thirteen rows —
