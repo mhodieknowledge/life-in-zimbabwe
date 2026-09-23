@@ -87,9 +87,10 @@ export function toggled(basket: BasketState | null, itemId: string): BasketState
 /**
  * Where this basket continues, as a budget.
  *
- * It lands on the planner's result rather than its first question: the
- * reader has already done the work of choosing, and asking them to walk
- * nine steps to see what it costs is how a handoff becomes a dead end.
+ * It lands on the planner's total, which is now the planner's first
+ * screen: the reader has already done the work of choosing, and asking
+ * them to walk nine steps to see what it costs is how a handoff becomes
+ * a dead end.
  */
 export function basketToPlanHref(
   basket: BasketState,
@@ -97,7 +98,6 @@ export function basketToPlanHref(
 ): string {
   const q = basketParams(basket)
   for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v)
-  q.set('step', 'result')
   return `/plan?${q.toString()}`
 }
 

@@ -94,16 +94,19 @@ export function budgetProfileFor(s: Situation): BudgetProfile {
   }
 }
 
-/** Where "see your full picture" should land, with the plan pre-filled. */
-export function planHref(s: Situation, step = 'result'): string {
-  const q = new URLSearchParams({
+/**
+ * Where "see your full picture" should land, with the plan pre-filled.
+ *
+ * Only the household, because that is all the planner now holds of a
+ * remembered situation: it is a board of cards a reader fills in, with
+ * no housing question and no lifestyle tier, and a parameter it cannot
+ * answer is a parameter that lies about what it carried over.
+ */
+export function planHref(s: Situation): string {
+  return `/plan?${new URLSearchParams({
     adults: String(s.adults),
     children: String(s.children),
-    lifestyle: s.lifestyle,
-    step,
-  })
-  if (s.housingMonthly != null) q.set('housingMonthly', String(s.housingMonthly))
-  return `/plan?${q.toString()}`
+  }).toString()}`
 }
 
 /** "2 adults · 2 children". */

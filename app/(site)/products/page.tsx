@@ -161,7 +161,8 @@ export default async function ProductsPage({
           adults={people}
           children={kids}
           planHref={basketToPlanHref(basket, {
-            household: `${people}:${kids}`,
+            adults: String(people),
+            children: String(kids),
           })}
           clearHref={(() => {
             const q = new URLSearchParams()

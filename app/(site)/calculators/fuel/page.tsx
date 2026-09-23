@@ -187,7 +187,7 @@ export default async function FuelCalc({
             being recomputed from a band that does not match. */}
         {priced && result.value > 0 && (
           <Button
-            href={`/plan?transportMonthly=${result.value.toFixed(2)}&transportMode=car&vehicleType=${type}&step=result`}
+            href={`/plan?transportMode=given&transportMonthly=${result.value.toFixed(2)}`}
             variant="filled"
             trailingIcon="arrow_forward"
           >

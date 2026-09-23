@@ -127,6 +127,15 @@ export type BudgetProfile = {
   vehicleType?: 'saver' | 'hybrid' | 'suv'
   farePerTrip?: number
   phones?: { network: Network; bundleItemId: string }[]
+  /**
+   * What the household spends on phone data a month, in their words.
+   *
+   * Econet is the only network whose bundles are collected. Offering a
+   * NetOne or Telecel subscriber a ladder of Econet prices would be
+   * presenting one network's tariff as another's, so they are asked
+   * instead — and their figure is theirs, graded as such.
+   */
+  mobileMonthly?: number
   internetMonthly?: number
   /**
    * Household expenses nobody collects prices for, and which the
@@ -160,6 +169,14 @@ export type BudgetProfile = {
    * statement and is honoured.
    */
   foodItems?: string[]
+  /**
+   * Quantities the reader set themselves, by item id.
+   *
+   * The derived quantity is a fair guess at what a household gets
+   * through and a poor one for anybody who buys differently. Where the
+   * reader has said, their number wins.
+   */
+  foodQuantities?: Record<string, number>
   incomeMonthly?: number
   incomeCurrency?: string
 }
@@ -334,7 +351,7 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
     const unpricedKnown = unresolvedIds.filter((id) => known.has(id)).map((id) => known.get(id)!)
     const unknown = unresolvedIds.filter((id) => !known.has(id))
 
-    const picked = await pickedBasketCost(chosen, p.adults, p.children, currency)
+    const picked = await pickedBasketCost(chosen, p.adults, p.children, currency, p.foodQuantities ?? {})
 
     /* Every chosen item unpriceable is still a basket, and the reader
        still needs to know which items and why. Collapsing it to "none of
@@ -515,6 +532,13 @@ async function transportCategory(p: BudgetProfile, currency: string): Promise<Bu
 }
 
 async function mobileCategory(p: BudgetProfile, currency: string): Promise<BudgetCategory> {
+  /* Their figure beats our ladder, for the same reason it does in
+     transport: somebody who buys the bundle every month knows what it
+     costs them better than a median of the offers does. */
+  if (p.mobileMonthly != null && p.mobileMonthly > 0) {
+    return userLine('mobile', p.mobileMonthly, 'Phone data is the figure you entered.')
+  }
+
   const gb = PRESETS[p.lifestyle].dataGb
   let phones = p.phones
   if (!phones?.length) {

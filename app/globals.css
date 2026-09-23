@@ -4814,3 +4814,655 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   transition: background var(--dur-fast) var(--ease);
 }
 .liz-closer__cta:hover { background: var(--primary-hover); }
+
+/* --------------------------------------------------------------------------
+   Your month — the hub, its panels, and the sheets they open
+
+   The planner was a wizard and is now a board: a total at the top and a
+   card per part of a month underneath it. Everything here serves that
+   shape — one figure that dominates, five rows that are obviously
+   tappable, and configuration that arrives over the page rather than
+   instead of it.
+   -------------------------------------------------------------------------- */
+
+.liz-hub, .liz-cfg { padding-bottom: 56px; }
+
+/* --- The figure ---------------------------------------------------- */
+
+.liz-tot {
+  margin-top: 4px;
+  margin-bottom: 26px;
+}
+.liz-tot__usd {
+  font-size: clamp(44px, 14vw, 64px);
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--text);
+}
+.liz-tot__zig {
+  margin-top: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+/* --- One card per part of a month ---------------------------------- */
+
+.liz-hcards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.liz-hcard {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  min-height: 72px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.liz-hcard:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--elev-1);
+}
+.liz-hcard > .liz-icon { color: var(--text-3); }
+
+.liz-hcard__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+/* A section that has been answered wears the accent; one that has not
+   stays quiet, so the board reads at a glance as what is done and what
+   is left. */
+.liz-hcard[data-set] .liz-hcard__icon {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.liz-hcard__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.liz-hcard__label {
+  font-size: 15.5px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.liz-hcard__value { font-size: 13.5px; color: var(--text-3); }
+.liz-hcard[data-set] .liz-hcard__value { color: var(--text-2); font-weight: 600; }
+
+/* --- Visualise ----------------------------------------------------- */
+
+.liz-viz { margin-top: 22px; }
+.liz-viz summary::-webkit-details-marker { display: none; }
+.liz-viz__open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  block-size: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 640;
+  cursor: pointer;
+}
+.liz-viz__open:hover { background: var(--surface); }
+.liz-viz[open] .liz-viz__open > .liz-icon:last-child { transform: rotate(180deg); }
+.liz-viz__open > .liz-icon:last-child { transition: transform var(--dur-fast) var(--ease); }
+
+.liz-bars {
+  margin-top: 16px;
+  padding: 18px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.liz-bar__label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: 7px;
+}
+.liz-bar__row { display: flex; align-items: center; gap: 12px; }
+.liz-bar__track {
+  flex: 1;
+  min-width: 0;
+  block-size: 12px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.liz-bar__fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+}
+.liz-bar:first-child .liz-bar__fill { background: var(--accent); }
+.liz-bar__value {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  min-inline-size: 72px;
+  text-align: right;
+}
+
+/* --- A configurator ------------------------------------------------ */
+
+.liz-cfg__figure {
+  font-size: clamp(34px, 10vw, 46px);
+  font-weight: 740;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  margin: 6px 0 22px;
+}
+.liz-cfg__form { display: flex; flex-direction: column; gap: 22px; margin-top: 18px; }
+.liz-cfg__note { font-size: 13px; color: var(--text-3); margin-top: 14px; }
+
+.liz-cfg__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* The way out sits where a thumb is, and says the same word on every
+   panel: answer one thing, come back to the total. */
+.liz-cfg__done {
+  position: sticky;
+  bottom: 16px;
+  margin-top: 28px;
+  padding-top: 8px;
+}
+
+.liz-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  padding: 18px 16px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.liz-block__title {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 660;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* --- A number you drag --------------------------------------------- */
+
+.liz-slider {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  padding: 18px 18px 14px;
+}
+.liz-slider__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.liz-slider__label { font-size: 15px; font-weight: 640; }
+.liz-slider__value { font-size: 26px; font-weight: 740; letter-spacing: -0.02em; }
+.liz-slider__value span { font-size: 14px; font-weight: 600; color: var(--text-3); }
+
+.liz-slider__range {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: 100%;
+  block-size: 30px;
+  background: transparent;
+  cursor: pointer;
+}
+.liz-slider__range::-webkit-slider-runnable-track {
+  block-size: 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+}
+.liz-slider__range::-moz-range-track {
+  block-size: 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+}
+.liz-slider__range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: 26px;
+  block-size: 26px;
+  margin-top: -9px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  border: 3px solid var(--bg);
+  box-shadow: var(--elev-1);
+}
+.liz-slider__range::-moz-range-thumb {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  border: 3px solid var(--bg);
+}
+.liz-slider__scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+/* --- Two ways into a section --------------------------------------- */
+
+.liz-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.liz-way {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 18px;
+  min-height: 132px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.liz-way:hover { border-color: var(--border-strong); box-shadow: var(--elev-1); }
+.liz-way > .liz-icon { color: var(--primary); }
+.liz-way__label {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-top: auto;
+}
+
+/* --- Ready-made baskets -------------------------------------------- */
+
+.liz-presets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.liz-preset {
+  display: block;
+  padding: 15px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+.liz-preset:hover { border-color: var(--primary); }
+.liz-preset__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.liz-preset__label { font-size: 15px; font-weight: 650; }
+.liz-preset__price { font-size: 16px; font-weight: 740; }
+.liz-preset__items {
+  display: block;
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+/* --- An editable basket line --------------------------------------- */
+
+.liz-goods--edit { margin-top: 4px; }
+.liz-goods--edit .liz-good {
+  grid-template-columns: 40px minmax(0, 1fr) auto 32px;
+  border-bottom: 1px solid var(--border);
+}
+.liz-goods--edit li:last-child .liz-good { border-bottom: 0; }
+.liz-good__drop {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--radius-full);
+  color: var(--text-3);
+}
+.liz-good__drop:hover { background: var(--critical-bg); color: var(--critical); }
+
+/* --- The shelf ------------------------------------------------------ */
+
+.liz-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+@media (max-width: 420px) {
+  .liz-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+/* --- Either/or, as two tiles --------------------------------------- */
+
+.liz-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.liz-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 15px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 14.5px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.liz-mode input {
+  position: absolute;
+  opacity: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+}
+.liz-mode:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-mode:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-mode > .liz-icon { color: var(--text-3); }
+.liz-mode:has(input:checked) > .liz-icon { color: var(--primary); }
+.liz-mode__at { font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.liz-mode:has(input:checked) .liz-mode__at { color: inherit; }
+.liz-modes--sm .liz-mode { flex-direction: row; align-items: baseline; justify-content: space-between; }
+
+/* --- Networks, as chips -------------------------------------------- */
+
+.liz-nets { display: flex; flex-wrap: wrap; gap: 8px; }
+.liz-net {
+  display: inline-flex;
+  align-items: center;
+  block-size: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: 13.5px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.liz-net input {
+  position: absolute;
+  opacity: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+}
+.liz-net:has(input:checked) {
+  background: var(--primary-container);
+  border-color: var(--primary);
+  color: var(--on-primary-container);
+}
+.liz-net:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* A row that opens a sheet: a value on the right, a chevron after it. */
+.liz-pickrow {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.liz-pickrow:hover { border-color: var(--border-strong); }
+.liz-pickrow__label { font-size: 14px; font-weight: 600; }
+.liz-pickrow__value {
+  font-size: 13.5px;
+  color: var(--text-2);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-pickrow > .liz-icon { color: var(--text-3); }
+
+/* --- A bottom sheet, with no JavaScript in it ----------------------- */
+
+.liz-sheet__switch {
+  position: fixed;
+  opacity: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+}
+.liz-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+.liz-sheet__switch:checked ~ .liz-sheet {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.liz-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(17 19 24 / 0.44);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+  cursor: pointer;
+}
+.liz-sheet__switch:checked ~ .liz-sheet .liz-sheet__scrim { opacity: 1; }
+
+.liz-sheet__panel {
+  position: relative;
+  inline-size: min(560px, 100%);
+  max-block-size: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--elev-3);
+  transform: translateY(100%);
+  transition: transform var(--dur) var(--ease-emphasised);
+}
+.liz-sheet__switch:checked ~ .liz-sheet .liz-sheet__panel { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .liz-sheet__panel, .liz-sheet__scrim { transition: none; }
+}
+@media (min-width: 640px) {
+  .liz-sheet { align-items: center; }
+  .liz-sheet__panel { border-radius: var(--radius-xl); max-block-size: 76vh; }
+  .liz-sheet__grip { display: none; }
+}
+
+.liz-sheet__grip {
+  display: block;
+  inline-size: 40px;
+  block-size: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  margin: 10px auto 0;
+}
+.liz-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+}
+.liz-sheet__title { font-size: 17px; font-weight: 680; letter-spacing: -0.015em; }
+.liz-sheet__x {
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: var(--radius-full);
+  color: var(--text-2);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.liz-sheet__x:hover { background: var(--surface-2); }
+.liz-sheet__body {
+  overflow-y: auto;
+  padding: 0 18px calc(18px + env(safe-area-inset-bottom));
+  -webkit-overflow-scrolling: touch;
+}
+.liz-sheet__done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 50px;
+  margin-top: 14px;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.liz-sheet__done:hover { background: var(--primary-hover); }
+
+/* A label that has to look like a button, because it opens a sheet
+   rather than submitting anything. The Button component carries its
+   colours inline, so a label wearing its class needs them here. */
+.liz-btn--label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  block-size: 44px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 14.5px;
+  font-weight: 640;
+  cursor: pointer;
+}
+
+/* The quantity a reader may correct.
+
+   It sits on the row's second line rather than in a column of its own:
+   a product name is the widest thing in this list and a phone is 390
+   pixels across, so a fifth column buys the input its width out of the
+   name's, and every name comes back truncated to three words. */
+.liz-good__qtyin {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+.liz-good__qtyin input {
+  inline-size: 62px;
+  block-size: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.liz-good__qtyin input::-webkit-outer-spin-button,
+.liz-good__qtyin input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.liz-good__qtyin input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.liz-goods--edit .liz-good {
+  grid-template-columns: 40px minmax(0, 1fr) auto 32px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+/* Route feedback.
+
+   Pages that query the database on every request can take a second to
+   arrive, and a tap that changes nothing on screen reads as a dead link.
+   A floating pill, not a hairline at the very top: the point is to be
+   noticed by somebody who is not looking for it. */
+.liz-spin {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px 8px 12px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--elev-3, 0 8px 28px rgba(0, 0, 0, 0.22));
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -14px);
+  transition: opacity 160ms var(--ease), transform 200ms var(--ease-emphasised, ease);
+}
+.liz-spin.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+.liz-spin svg { animation: liz-spin-rotate 720ms linear infinite; transform-origin: 50% 50%; }
+.liz-spin__track { stroke: color-mix(in srgb, var(--text) 14%, transparent); }
+.liz-spin__arc {
+  stroke: var(--primary);
+  stroke-dasharray: 44;
+  stroke-dashoffset: 33;
+}
+
+@keyframes liz-spin-rotate { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .liz-spin svg { animation-duration: 2.4s; }
+}

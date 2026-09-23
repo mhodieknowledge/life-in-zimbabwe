@@ -70,8 +70,10 @@ describe('the remembered situation', () => {
     const href = planHref(SAMPLE)
     expect(href).toContain('adults=2')
     expect(href).toContain('children=2')
-    expect(href).toContain('housingMonthly=450')
-    expect(href).toContain('step=result')
+    /* Only the household. The planner is a board of cards now, with no
+       housing question and no lifestyle tier, so carrying either would
+       be claiming to hand over something it cannot receive. */
+    expect(href).not.toMatch(/housingMonthly|lifestyle|step=/)
   })
 
   it('carries no place, because there is no place to carry', () => {
