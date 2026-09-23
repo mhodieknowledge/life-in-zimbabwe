@@ -76,7 +76,12 @@ export default async function Home() {
 
         {power && <PowerCard power={power} />}
 
-        <MarketCard rates={today.rates} fuel={today.fuel} />
+        <MarketCard
+          quotes={today.quotes}
+          cash={today.cash}
+          gapPct={today.gapPct}
+          fuel={today.fuel}
+        />
 
         {/* The one thing on the board that is about the reader rather
             than about the country. */}

@@ -158,6 +158,7 @@ unrelated things that happened to be near each other.
 | ✅ D4 | A shelf that scrolled sideways | A receipt: every product visible, adding to the total above it |
 | ✅ D5 | Thick accent bars under each appliance | A hairline meter in its own column beside the figure |
 | ✅ D6 | Two link-cards with figures running off the phone | One Market overview widget, stats stacked as rows on a phone |
+| ✅ D9 | One currency on the board | ZiG, ZAR and BWP — all three the rates feed already collected |
 | ✅ D7 | A button on every card | One button, in the banner; cards carry text links |
 | ✅ D8 | The search box at the foot of the page | Lifted onto the banner's lower edge, above the board |
 
@@ -173,6 +174,22 @@ That distinction is visible on the page. We hold 265 dated observations
 of the official rate and exactly one of the cash rate, so the official
 rate carries a direction and the cash rate beside it does not. An e2e
 test pins that asymmetry.
+
+### Three currencies, from a feed we were already collecting
+
+The Reserve Bank's own site sits behind bot protection, so the official
+rates come from a Cloudflare Worker that republishes them, carrying the
+date the bank actually set each figure on. That feed has always carried
+the rand and the pula alongside the ZiG — 263 daily observations each —
+and the collector has always written all three. Only the ZiG was ever
+shown, so two thirds of it sat in the database unread. All three are on
+the board now, quoted per US dollar so they can be read against each
+other, each with its own trend.
+
+The cash rate stays in a group of its own. It is the same currency at a
+different rate rather than a fourth currency, and the gap between it and
+the official figure is the reason a wage quoted in ZiG and a wage quoted
+in dollars are not the same wage.
 
 ### A figure that had been wrong
 
@@ -196,7 +213,7 @@ and the arrow beside it come from the same two numbers.
 ## Verified after the work
 
 - 225 unit tests, 17 files, all passing
-- 172 end-to-end checks, desktop and mobile projects, all passing
+- 174 end-to-end checks, desktop and mobile projects, all passing
 - 216 distinct internal links across every public route: none broken
 - No horizontal overflow and no clipped figure, 12 routes × 6 widths
   (320 / 390 / 768 / 1024 / 1280 / 1440), light and dark

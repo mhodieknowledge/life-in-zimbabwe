@@ -26,7 +26,7 @@
  * nothing needs to.
  */
 import { unstable_cache } from 'next/cache'
-import { dataCoverage, rateSpread, itemNames, officialRateTrend, priceTrend } from './db/queries'
+import { dataCoverage, latestRates, itemNames, officialRateTrend, priceTrend } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
@@ -203,26 +203,39 @@ export const homeEssentials = unstable_cache(
  * local. Nothing here is derived; each figure is the latest observation
  * we hold.
  */
+/** The currencies the mirror publishes, in the order they are read. */
+const QUOTES = [
+  { code: 'ZWG', label: 'ZiG' },
+  { code: 'ZAR', label: 'ZAR' },
+  { code: 'BWP', label: 'BWP' },
+] as const
+
 export const todaySnapshot = cached('home:today', async () => {
   const FUEL = ['diesel', 'petrol']
 
-  const [spread, names, official, fuelTrend] = await Promise.all([
-    rateSpread(),
+  const [rates, names, fuelTrend, ...official] = await Promise.all([
+    latestRates(),
     itemNames(FUEL),
-    officialRateTrend(),
     priceTrend(FUEL),
+    ...QUOTES.map((q) => officialRateTrend(q.code)),
   ])
 
+  const quotes = QUOTES.map((q, i) => {
+    const t = official[i]
+    return t ? { code: q.code, label: q.label, ...t } : null
+  }).filter((q): q is NonNullable<typeof q> => q != null)
+
+  /* The cash rate is quoted in ZiG and only in ZiG, and the gap is
+     computed against the ZiG figure this card is showing rather than
+     against a second lookup that could return a different hundredth. */
+  const zig = quotes.find((q) => q.code === 'ZWG') ?? null
+  const cash = rates.find((r) => r.basis === 'cash') ?? null
+  const gapPct = zig && cash && zig.value > 0 ? (cash.rate / zig.value - 1) * 100 : null
+
   return {
-    rates: spread
-      ? {
-          ...spread,
-          /* Only the official rate has a history worth a direction. The
-             cash rate is a single observation, so it carries no arrow
-             rather than a fabricated flat one. */
-          officialPrevious: official?.previous ?? null,
-        }
-      : null,
+    quotes,
+    cash: cash ? { rate: cash.rate, observedAt: cash.observedAt } : null,
+    gapPct,
 
     /* The latest observation, not a median.
      *

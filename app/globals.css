@@ -4498,24 +4498,14 @@ table { border-collapse: collapse; width: 100%; }
 
 /* --- Market overview ----------------------------------------------- */
 
-.liz-market__body { display: grid; gap: 20px; }
-/* Side by side only where both groups fit without their figures
-   shrinking. Stacked, the divider is a rule above the second group. */
+.liz-market__body { display: grid; gap: 18px; }
+/* Groups stack, always. Three of them — the official rates, the cash
+   rate, the pump — do not divide into columns at any width without one
+   of them ending up with a single figure rattling around in a half. A
+   rule between them is enough to say they are different questions. */
 .liz-market__group + .liz-market__group {
   padding-top: 18px;
   border-top: 1px solid var(--card-border);
-}
-@media (min-width: 620px) and (max-width: 999px), (min-width: 1360px) {
-  .liz-market__body {
-    grid-template-columns: 1.55fr 1fr;
-    gap: 28px;
-  }
-  .liz-market__group + .liz-market__group {
-    padding-top: 0;
-    padding-left: 28px;
-    border-top: 0;
-    border-left: 1px solid var(--card-border);
-  }
 }
 
 .liz-market__group-label {

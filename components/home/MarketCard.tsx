@@ -5,25 +5,29 @@ import { Trend } from './Trend'
 /**
  * Market overview.
  *
- * The rate and the pump price, in the shape a financial dashboard uses:
- * the figure large, its label small and quiet above it, the direction
- * beside it where we hold enough history to know one.
+ * What a US dollar buys, and what a litre costs — in the shape a
+ * financial dashboard uses: the figure large, its label small and quiet
+ * above it, the direction beside it where we hold enough history to
+ * know one.
  *
- * These were two separate link-cards with the figures crammed into a
- * row that ran off the side of a phone. They belong together — they are
- * the two numbers that move everything else on this page — so they are
- * one widget with a divider down the middle.
+ * Three currencies rather than one. The mirror that republishes the
+ * Reserve Bank's rates carries the rand and the pula on the same daily
+ * series as the ZiG, and those are the two currencies Zimbabweans
+ * actually price imports and cross-border trips in — so showing only
+ * the ZiG was leaving two thirds of a feed we already collect sitting
+ * in the database.
  *
- * The gap between official and cash is a figure in its own right and
- * the most important one here, because it is the reason a wage quoted
- * in ZiG and a wage quoted in dollars are not the same wage.
+ * The cash rate stays separate from them, deliberately. It is the same
+ * currency at a different rate, not a fourth currency, and the gap
+ * between it and the official figure is the reason a wage quoted in ZiG
+ * and a wage quoted in dollars are not the same wage.
  */
-type Rates = {
-  official: number
-  cash: number
-  spreadPct: number
+type Quote = {
+  code: string
+  label: string
+  value: number
   observedAt: string
-  officialPrevious: { value: number; observedAt: string } | null
+  previous: { value: number; observedAt: string } | null
 }
 
 type Fuel = {
@@ -34,8 +38,18 @@ type Fuel = {
   previous: { value: number; observedAt: string } | null
 }
 
-export function MarketCard({ rates, fuel }: { rates: Rates | null; fuel: Fuel[] }) {
-  if (!rates && !fuel.length) return null
+export function MarketCard({
+  quotes,
+  cash,
+  gapPct,
+  fuel,
+}: {
+  quotes: Quote[]
+  cash: { rate: number; observedAt: string } | null
+  gapPct: number | null
+  fuel: Fuel[]
+}) {
+  if (!quotes.length && !fuel.length) return null
 
   return (
     <section className="liz-card liz-market">
@@ -48,29 +62,41 @@ export function MarketCard({ rates, fuel }: { rates: Rates | null; fuel: Fuel[] 
       </header>
 
       <div className="liz-market__body">
-        {rates && (
+        {quotes.length > 0 && (
           <div className="liz-market__group">
-            <p className="liz-market__group-label">US dollar to ZiG</p>
+            <p className="liz-market__group-label">One US dollar, official rate</p>
+            <dl className="liz-stats">
+              {quotes.map((q) => (
+                <div key={q.code} className="liz-stat">
+                  <dt>{q.label}</dt>
+                  <dd>
+                    <span className="liz-stat__figure num">{q.value.toFixed(2)}</span>
+                    <Trend now={q.value} previous={q.previous} tone="neutral" />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+
+        {cash && (
+          <div className="liz-market__group">
+            <p className="liz-market__group-label">ZiG, cash</p>
             <dl className="liz-stats">
               <div className="liz-stat">
-                <dt>Official</dt>
+                <dt>Cash rate</dt>
                 <dd>
-                  <span className="liz-stat__figure num">{rates.official.toFixed(2)}</span>
-                  <Trend now={rates.official} previous={rates.officialPrevious} tone="neutral" />
+                  <span className="liz-stat__figure num">{cash.rate.toFixed(2)}</span>
                 </dd>
               </div>
-              <div className="liz-stat">
-                <dt>Cash</dt>
-                <dd>
-                  <span className="liz-stat__figure num">{rates.cash.toFixed(2)}</span>
-                </dd>
-              </div>
-              <div className="liz-stat liz-stat--accent">
-                <dt>Gap</dt>
-                <dd>
-                  <span className="liz-stat__figure num">{Math.round(rates.spreadPct)}%</span>
-                </dd>
-              </div>
+              {gapPct != null && (
+                <div className="liz-stat liz-stat--accent">
+                  <dt>Gap on official</dt>
+                  <dd>
+                    <span className="liz-stat__figure num">{Math.round(gapPct)}%</span>
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
         )}

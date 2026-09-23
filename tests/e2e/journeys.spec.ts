@@ -167,17 +167,36 @@ test('the electricity card names every appliance in its figure', async ({ page }
   await expect(first.locator('.liz-row__meter')).toHaveAttribute('aria-label', /% of the units/)
 })
 
-test('market overview shows both rates, and the gap between them', async ({ page }) => {
+test('market overview carries all three currencies the feed publishes', async ({ page }) => {
   await open(page, '/')
 
   const market = page.locator('.liz-market')
   await expect(market).toBeVisible()
 
-  /* Official and cash are different rates and are never averaged into
-     one. Showing both, with the gap, is the point. */
-  for (const label of ['Official', 'Cash', 'Gap']) {
+  /* The mirror that republishes the Reserve Bank's rates carries the
+     rand and the pula on the same daily series as the ZiG, and those
+     are what imports and cross-border trips are priced in. Showing only
+     the ZiG left two thirds of a collected feed in the database. */
+  for (const label of ['ZiG', 'ZAR', 'BWP']) {
     await expect(market.getByText(label, { exact: true })).toBeVisible()
   }
+
+  /* The cash rate is the same currency at a different rate, not a
+     fourth currency, so it is grouped apart from them — with the gap,
+     which is the reason the basis has to be named at all. */
+  await expect(market.getByText('Cash rate', { exact: true })).toBeVisible()
+  await expect(market.getByText('Gap on official', { exact: true })).toBeVisible()
+})
+
+test('every rate on the board is an official one, quoted per US dollar', async ({ page }) => {
+  await open(page, '/')
+
+  /* Three currencies against one base. Mixing a USD/ZWG rate with a
+     ZAR/ZWG cross would put three numbers under one heading that cannot
+     be read against each other. */
+  const group = page.locator('.liz-market__group').first()
+  await expect(group.locator('.liz-market__group-label')).toContainText(/one us dollar/i)
+  expect(await group.locator('.liz-stat').count()).toBe(3)
 })
 
 test('a trend arrow is only drawn where there is an earlier reading', async ({ page }) => {

@@ -1242,8 +1242,17 @@ export type WithPrevious = {
 
 const changed = (a: number, b: number) => Math.abs(a - b) > 1e-9
 
-/** The official USD/ZWG rate, and the last reading that differed from it. */
-export async function officialRateTrend(): Promise<WithPrevious | null> {
+/**
+ * What a US dollar officially buys, and the last reading that differed.
+ *
+ * The Reserve Bank's own site sits behind bot protection, so these come
+ * from the mirror that republishes them, carrying the date the bank
+ * actually set each figure on. It publishes the rand and the pula
+ * alongside the ZiG — the two currencies Zimbabweans price imports and
+ * cross-border trips in — so all three are held on the same daily
+ * series and can be shown together without mixing sources.
+ */
+export async function officialRateTrend(quote: string): Promise<WithPrevious | null> {
   const rows = await db
     .select({ rate: schema.exchangeRates.rate, observedAt: schema.exchangeRates.observedAt })
     .from(schema.exchangeRates)
@@ -1251,24 +1260,31 @@ export async function officialRateTrend(): Promise<WithPrevious | null> {
       and(
         eq(schema.exchangeRates.basis, 'official'),
         eq(schema.exchangeRates.base, 'USD'),
-        eq(schema.exchangeRates.quote, 'ZWG'),
+        eq(schema.exchangeRates.quote, quote),
       ),
     )
     .orderBy(desc(schema.exchangeRates.observedAt))
-    .limit(60)
+    .limit(90)
     .all()
 
   if (!rows.length) return null
-  const latest = rows[0]
+
+  /* Two sources can republish the same day's rate a hundredth apart, so
+     the reading shown is the highest of that day rather than whichever
+     row the index happened to return first — otherwise the figure could
+     change between one render and the next without the rate moving. */
+  const latestDay = rows[0].observedAt
+  const sameDay = rows.filter((r) => r.observedAt === latestDay)
+  const value = Math.max(...sameDay.map((r) => r.rate))
 
   /* The most recent reading that is actually a different number. A rate
-     held flat for a week should not read as "unchanged since yesterday"
-     when the truth is "unchanged for a week". */
-  const prior = rows.find((r) => r.observedAt < latest.observedAt && changed(r.rate, latest.rate))
+     held flat for a week should not read as "down since yesterday"
+     because a mirror restated it by a hundredth. */
+  const prior = rows.find((r) => r.observedAt < latestDay && changed(r.rate, value))
 
   return {
-    value: latest.rate,
-    observedAt: latest.observedAt,
+    value,
+    observedAt: latestDay,
     previous: prior ? { value: prior.rate, observedAt: prior.observedAt } : null,
   }
 }
