@@ -5,22 +5,20 @@ import { Trend } from './Trend'
 /**
  * Market overview.
  *
- * What a US dollar buys, and what a litre costs — in the shape a
- * financial dashboard uses: the figure large, its label small and quiet
- * above it, the direction beside it where we hold enough history to
- * know one.
+ * What a US dollar buys, and what a litre costs — the figure large, its
+ * label small and quiet above it, the direction beside it where we hold
+ * enough history to know one.
  *
  * Three currencies rather than one. The mirror that republishes the
  * Reserve Bank's rates carries the rand and the pula on the same daily
- * series as the ZiG, and those are the two currencies Zimbabweans
- * actually price imports and cross-border trips in — so showing only
- * the ZiG was leaving two thirds of a feed we already collect sitting
- * in the database.
+ * series as the ZiG, and those are the two currencies Zimbabweans price
+ * imports and cross-border trips in.
  *
- * The cash rate stays separate from them, deliberately. It is the same
- * currency at a different rate, not a fourth currency, and the gap
- * between it and the official figure is the reason a wage quoted in ZiG
- * and a wage quoted in dollars are not the same wage.
+ * The cash rate and its gap on the official one used to sit between
+ * these two groups. They are gone from here — not from the platform:
+ * /data/currency sets all five bases against each other, which is where
+ * a question about which rate you will actually get belongs. On a front
+ * page they were a third block on the tallest card in its column.
  */
 type Quote = {
   code: string
@@ -38,17 +36,7 @@ type Fuel = {
   previous: { value: number; observedAt: string } | null
 }
 
-export function MarketCard({
-  quotes,
-  cash,
-  gapPct,
-  fuel,
-}: {
-  quotes: Quote[]
-  cash: { rate: number; observedAt: string } | null
-  gapPct: number | null
-  fuel: Fuel[]
-}) {
+export function MarketCard({ quotes, fuel }: { quotes: Quote[]; fuel: Fuel[] }) {
   if (!quotes.length && !fuel.length) return null
 
   return (
@@ -75,28 +63,6 @@ export function MarketCard({
                   </dd>
                 </div>
               ))}
-            </dl>
-          </div>
-        )}
-
-        {cash && (
-          <div className="liz-market__group">
-            <p className="liz-market__group-label">ZiG, cash</p>
-            <dl className="liz-stats">
-              <div className="liz-stat">
-                <dt>Cash rate</dt>
-                <dd>
-                  <span className="liz-stat__figure num">{cash.rate.toFixed(2)}</span>
-                </dd>
-              </div>
-              {gapPct != null && (
-                <div className="liz-stat liz-stat--accent">
-                  <dt>Gap on official</dt>
-                  <dd>
-                    <span className="liz-stat__figure num">{Math.round(gapPct)}%</span>
-                  </dd>
-                </div>
-              )}
             </dl>
           </div>
         )}

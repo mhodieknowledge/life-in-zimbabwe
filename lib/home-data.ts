@@ -26,7 +26,7 @@
  * nothing needs to.
  */
 import { unstable_cache } from 'next/cache'
-import { dataCoverage, latestRates, itemNames, officialRateTrend, priceTrend } from './db/queries'
+import { dataCoverage, itemNames, officialRateTrend, priceTrend } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
@@ -213,8 +213,7 @@ const QUOTES = [
 export const todaySnapshot = cached('home:today', async () => {
   const FUEL = ['diesel', 'petrol']
 
-  const [rates, names, fuelTrend, ...official] = await Promise.all([
-    latestRates(),
+  const [names, fuelTrend, ...official] = await Promise.all([
     itemNames(FUEL),
     priceTrend(FUEL),
     ...QUOTES.map((q) => officialRateTrend(q.code)),
@@ -225,17 +224,13 @@ export const todaySnapshot = cached('home:today', async () => {
     return t ? { code: q.code, label: q.label, ...t } : null
   }).filter((q): q is NonNullable<typeof q> => q != null)
 
-  /* The cash rate is quoted in ZiG and only in ZiG, and the gap is
-     computed against the ZiG figure this card is showing rather than
-     against a second lookup that could return a different hundredth. */
-  const zig = quotes.find((q) => q.code === 'ZWG') ?? null
-  const cash = rates.find((r) => r.basis === 'cash') ?? null
-  const gapPct = zig && cash && zig.value > 0 ? (cash.rate / zig.value - 1) * 100 : null
+  /* The cash rate and its gap on the official one are not here.
+     They are a third group on a card that was already the tallest
+     thing in its column, and they are one tap away on /data/currency,
+     where the five bases are set out against each other properly. */
 
   return {
     quotes,
-    cash: cash ? { rate: cash.rate, observedAt: cash.observedAt } : null,
-    gapPct,
 
     /* The latest observation, not a median.
      *

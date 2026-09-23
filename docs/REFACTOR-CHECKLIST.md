@@ -159,6 +159,7 @@ unrelated things that happened to be near each other.
 | ✅ D5 | Thick accent bars under each appliance | A hairline meter in its own column beside the figure |
 | ✅ D6 | Two link-cards with figures running off the phone | One Market overview widget, stats stacked as rows on a phone |
 | ✅ D9 | One currency on the board | ZiG, ZAR and BWP — all three the rates feed already collected |
+| ✅ D10 | Five figures stacked as rows, plus a cash group | Two rows of figures read across; cash lives on /data/currency |
 | ✅ D7 | A button on every card | One button, in the banner; cards carry text links |
 | ✅ D8 | The search box at the foot of the page | Lifted onto the banner's lower edge, above the board |
 
@@ -186,10 +187,20 @@ shown, so two thirds of it sat in the database unread. All three are on
 the board now, quoted per US dollar so they can be read against each
 other, each with its own trend.
 
-The cash rate stays in a group of its own. It is the same currency at a
-different rate rather than a fourth currency, and the gap between it and
-the official figure is the reason a wage quoted in ZiG and a wage quoted
-in dollars are not the same wage.
+The cash rate is not on this card. It is the same currency at a
+different rate rather than a fourth currency, and in a row with ZAR and
+BWP it reads as one — so it sits with the other four bases on
+/data/currency, which the card links to. The gap between official and
+cash is still the reason a wage quoted in ZiG and a wage quoted in
+dollars are not the same wage; that argument belongs on the page that
+can make it properly.
+
+The figures read across rather than down at every width. Stacked as
+label-left/figure-right rows they were five rows of card on a phone for
+numbers that fit on two lines. What gives way under pressure is the
+trend chip, which drops beneath its figure rather than pushing the one
+next to it off the edge — checked at nine widths from 320px up, with
+nothing wrapped or clipped.
 
 ### A figure that had been wrong
 
@@ -213,7 +224,10 @@ and the arrow beside it come from the same two numbers.
 ## Verified after the work
 
 - 225 unit tests, 17 files, all passing
-- 174 end-to-end checks, desktop and mobile projects, all passing
+- 176 end-to-end checks, desktop and mobile projects, all passing. The
+  two that put a question to the assistant skip themselves when the free
+  model endpoint does not answer inside the window, because a provider
+  outage is not a product failure and should not read as one
 - 216 distinct internal links across every public route: none broken
 - No horizontal overflow and no clipped figure, 12 routes × 6 widths
   (320 / 390 / 768 / 1024 / 1280 / 1440), light and dark

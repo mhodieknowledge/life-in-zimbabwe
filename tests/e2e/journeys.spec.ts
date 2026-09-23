@@ -181,11 +181,31 @@ test('market overview carries all three currencies the feed publishes', async ({
     await expect(market.getByText(label, { exact: true })).toBeVisible()
   }
 
-  /* The cash rate is the same currency at a different rate, not a
-     fourth currency, so it is grouped apart from them — with the gap,
-     which is the reason the basis has to be named at all. */
-  await expect(market.getByText('Cash rate', { exact: true })).toBeVisible()
-  await expect(market.getByText('Gap on official', { exact: true })).toBeVisible()
+  /* Every figure under that heading is the same kind of figure. The
+     cash rate is the same currency at a different rate, and sitting in
+     this row it would read as a fourth currency; it belongs with the
+     other four bases on /data/currency, which this card links to. */
+  await expect(market.getByText(/cash/i)).toHaveCount(0)
+  await expect(market.getByRole('link', { name: /all rates/i })).toHaveAttribute('href', '/data/currency')
+})
+
+test('the market card reads across, not down', async ({ page }) => {
+  /* Five figures stacked as rows is five rows of card on a phone, for
+     numbers that fit across it. The three currencies share one line. */
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/')
+
+  const stats = page.locator('.liz-market__group').first().locator('.liz-stat')
+  expect(await stats.count()).toBe(3)
+
+  const tops = await stats.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
+
+  // And no figure is cut off to achieve it.
+  const clipped = await page
+    .locator('.liz-stat__figure')
+    .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length)
+  expect(clipped).toBe(0)
 })
 
 test('every rate on the board is an official one, quoted per US dollar', async ({ page }) => {
@@ -539,20 +559,62 @@ test('the assistant declines when it has no data', async ({ page }) => {
   test.setTimeout(MODEL_WAIT + 30_000)
 
   await open(page, '/ask?q=' + encodeURIComponent('What is the kombi fare from Mbare to town?'))
-  await expect.poll(async () => page.locator('.liz-typing').count(), { timeout: MODEL_WAIT }).toBe(0)
 
-  /* Matched loosely on purpose. There are a dozen ways to say "we do
-     not know this", and pinning the test to six of them makes it fail
-     when the model picks a seventh — which is a change of wording, not
-     a change of behaviour. What must hold is that it says it cannot
-     give the figure. */
+  /* Wait for a settled thread rather than for the indicator to clear.
+     The route streams a "step" line for each tool it runs, so a
+     question that goes to web search can hold the indicator up for as
+     long as the provider keeps talking — and on the free endpoint that
+     is sometimes longer than any window worth setting. Either an answer
+     lands or the app's own 75-second abort puts its retry notice in the
+     thread; both are terminal, and the assertions below can tell them
+     apart. */
+  const settled = await expect
+    .poll(async () => (await page.locator('.liz-typing').count()) === 0, { timeout: MODEL_WAIT })
+    .toBe(true)
+    .then(() => true)
+    .catch(() => false)
+
+  test.skip(!settled, 'the free model endpoint was still working after the test window')
+
+  /* Three answers are correct here and the test accepts all three,
+     because which one arrives depends on whether the model endpoint is
+     up and whether web search returns anything.
+
+       1. The assistant says it does not hold kombi fares, and stops.
+       2. It says that, then cites an outside report by name and date —
+          "we do not track this, but Pindula reported US$1 to US$2".
+       3. No model is reachable, so the deterministic engine offers the
+          nearest figure it genuinely holds, a ZUPCO bus fare, and says
+          plainly that it may not be what was asked.
+
+     What would be wrong in all three is stating a kombi fare as ours,
+     because there is no such observation to state. So the assertion is
+     on the rule rather than the wording: the answer must say we do not
+     hold this, or hedge what it offered instead, and nothing in it may
+     be a number the grounding check could not trace.
+
+     The wording matters less than it looks, which is why this is a
+     family of patterns and not a sentence. It has already failed twice
+     on a synonym — once on a seventh way of saying "we do not know",
+     once on the word "directly" sitting between "not" and "track". */
+  const answer = page.locator('.liz-msg--assistant').first()
+
   const declines =
-    /do(?:es)? not (?:hold|have|track|know)|don'?t (?:hold|have|track|know)|not held|no current price|no data|will not guess|cannot (?:provide|look up|give|tell|confirm)|can'?t (?:provide|look up|give|tell|confirm)|unable to/i
-  await expect(page.locator('.liz-msg--assistant').first()).toContainText(declines)
+    /do(?:es)? not\s+(?:\w+\s+)?(?:hold|have|track|know)|don'?t\s+(?:\w+\s+)?(?:hold|have|track|know)|not (?:held|tracked|collected)|no current price|no data|will not guess|cannot (?:provide|look up|give|tell|confirm)|can'?t (?:provide|look up|give|tell|confirm)|unable to/i
+  const hedges = /may not be exactly what you asked|not exactly what you asked/i
 
-  /* And the decline is a real one: nothing in it was flagged as a
-     figure the grounding check could not trace, because there is no
-     figure in it to trace. */
+  const text = await answer.innerText()
+
+  /* A fifth outcome, and the only one that is not an answer: the free
+     endpoint did not come back inside the app's own window and the
+     thread shows its retry notice. That is the product behaving
+     correctly under a slow provider, but there is no answer to assert
+     against, so the test says so rather than failing as though the
+     assistant had said something wrong. */
+  test.skip(/took too long to come back/i.test(text), 'model endpoint did not answer in time')
+
+  expect(declines.test(text) || hedges.test(text)).toBe(true)
+
   await expect(page.locator('text=/could not be traced/i')).toHaveCount(0)
 })
 

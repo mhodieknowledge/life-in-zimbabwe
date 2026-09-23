@@ -4515,48 +4515,50 @@ table { border-collapse: collapse; width: 100%; }
   margin-bottom: 12px;
 }
 
-/* Three figures across is a phone's whole width, and a 26px number
-   with a percentage chip beside it does not fit in a third of it — the
-   rate ran straight into the one next to it. Below the breakpoint each
-   figure gets its own row, label left, number right. */
-.liz-stats { display: grid; margin: 0; }
-.liz-stat {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
+/* Side by side at every width.
+   These stacked into label-left/figure-right rows on a phone, which is
+   readable but makes a five-figure card five rows tall — the whole
+   height of the widget spent on numbers that fit across it. Across, the
+   card is two lines of figures at any width. What gives way under
+   pressure is the arrow, which drops beneath its figure rather than
+   pushing the one next to it off the edge. */
+.liz-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--card-border);
+  margin: 0;
 }
-.liz-stats > .liz-stat:last-child { border-bottom: 0; padding-bottom: 0; }
-.liz-stats > .liz-stat:first-child { padding-top: 0; }
+@media (min-width: 480px) { .liz-stats { gap: 22px; } }
 
-@media (min-width: 560px) {
-  .liz-stats {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 26px;
-  }
-  .liz-stat {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 3px;
-    padding: 0;
-    border-bottom: 0;
-  }
+.liz-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.liz-stat dt {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.liz-stat dt { font-size: 12px; color: var(--text-3); flex-shrink: 0; }
-.liz-stat dd { display: flex; align-items: center; gap: 7px; margin: 0; }
+.liz-stat dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+}
+@media (min-width: 560px) {
+  .liz-stat dd { flex-direction: row; align-items: center; gap: 7px; }
+}
+
 .liz-stat__figure {
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.015em;
   color: var(--text);
 }
-@media (min-width: 560px) { .liz-stat__figure { font-size: 26px; } }
+@media (min-width: 480px) { .liz-stat__figure { font-size: 26px; } }
 .liz-stat--accent .liz-stat__figure { color: var(--primary); }
 
 .liz-trend {
