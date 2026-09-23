@@ -26,7 +26,7 @@
  * nothing needs to.
  */
 import { unstable_cache } from 'next/cache'
-import { dataCoverage, rateSpread, groceryItemsByIds } from './db/queries'
+import { dataCoverage, rateSpread, itemNames, officialRateTrend, priceTrend } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
@@ -204,15 +204,45 @@ export const homeEssentials = unstable_cache(
  * we hold.
  */
 export const todaySnapshot = cached('home:today', async () => {
-  const [spread, fuel] = await Promise.all([
+  const FUEL = ['diesel', 'petrol']
+
+  const [spread, names, official, fuelTrend] = await Promise.all([
     rateSpread(),
-    groceryItemsByIds(['petrol', 'diesel']),
+    itemNames(FUEL),
+    officialRateTrend(),
+    priceTrend(FUEL),
   ])
 
   return {
-    rates: spread,
-    fuel: fuel
-      .map((f) => ({ id: f.id, name: f.name, price: f.median, currency: f.currency, observedAt: f.observedAt }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    rates: spread
+      ? {
+          ...spread,
+          /* Only the official rate has a history worth a direction. The
+             cash rate is a single observation, so it carries no arrow
+             rather than a fabricated flat one. */
+          officialPrevious: official?.previous ?? null,
+        }
+      : null,
+
+    /* The latest observation, not a median.
+     *
+     * `groceryItemsByIds` takes the median across an item's whole
+     * history and labels it with the newest date it saw — which for a
+     * shelf of bread is a reasonable middle of the market, and for fuel
+     * is a figure from March presented as today's pump price. It had
+     * diesel at US$1.95 while the readings taken on the day said 2.08.
+     * A price and the arrow beside it have to come from the same two
+     * numbers, and both have to be ones we actually observed. */
+    fuel: FUEL.map((id) => {
+      const t = fuelTrend.get(id)
+      if (!t) return null
+      return {
+        id,
+        name: names.get(id) ?? id,
+        price: t.value,
+        observedAt: t.observedAt,
+        previous: t.previous,
+      }
+    }).filter((f): f is NonNullable<typeof f> => f != null),
   }
 })

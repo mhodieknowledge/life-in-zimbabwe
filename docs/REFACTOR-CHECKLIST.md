@@ -142,6 +142,48 @@ returns a refusal: we hold no rent figures, do not give one from any
 other source, and the reader can enter what they pay. Verified live —
 the assistant declines and offers the planner instead.
 
+## Stage 7 — the front page as a product
+
+The structure was right and the surface was not. Section headings were
+11px grey capitals — a label for a form field, not a heading for part of
+a product — and everything under them floated on the page background,
+so a figure, its caption and the button beside it read as three
+unrelated things that happened to be near each other.
+
+| # | Was | Now |
+|---|---|---|
+| ✅ D1 | No trend indicators | Arrows drawn only from two observations we hold |
+| ✅ D2 | Loose text on the page background | White cards on a cool off-white canvas, in a bento |
+| ✅ D3 | Small grey capitals | 20–22px semibold card titles; 38–42px headline figures |
+| ✅ D4 | A shelf that scrolled sideways | A receipt: every product visible, adding to the total above it |
+| ✅ D5 | Thick accent bars under each appliance | A hairline meter in its own column beside the figure |
+| ✅ D6 | Two link-cards with figures running off the phone | One Market overview widget, stats stacked as rows on a phone |
+| ✅ D7 | A button on every card | One button, in the banner; cards carry text links |
+| ✅ D8 | The search box at the foot of the page | Lifted onto the banner's lower edge, above the board |
+
+### The arrows are the part worth being careful about
+
+A trend indicator is a claim — this moved, this way, by this much — and
+it is the easiest kind to fake, because a flat grey dash looks like data
+and costs nothing to render. `Trend` takes the previous *observation*
+rather than a percentage, so with nothing to compare against it renders
+nothing.
+
+That distinction is visible on the page. We hold 265 dated observations
+of the official rate and exactly one of the cash rate, so the official
+rate carries a direction and the cash rate beside it does not. An e2e
+test pins that asymmetry.
+
+### A figure that had been wrong
+
+Building the market card surfaced a real bug. `groceryItemsByIds` takes
+the median across an item's *whole* history and labels it with the
+newest date it saw. For a shelf of bread that is a reasonable middle of
+the market; for fuel it meant a reading from March presented as today's
+pump price — diesel at US$1.95 while the observations taken on the day
+said US$2.08. The card now reads the latest observation, so the price
+and the arrow beside it come from the same two numbers.
+
 ## Done in earlier passes (verified, not re-done)
 
 - Compare Cities rebuilt as explicit A-vs-B with comparability verdicts
@@ -154,9 +196,10 @@ the assistant declines and offers the planner instead.
 ## Verified after the work
 
 - 225 unit tests, 17 files, all passing
-- 168 end-to-end checks, desktop and mobile projects, all passing
+- 172 end-to-end checks, desktop and mobile projects, all passing
 - 216 distinct internal links across every public route: none broken
-- No horizontal overflow, 19 routes × 4 widths (320 / 390 / 768 / 1280)
+- No horizontal overflow and no clipped figure, 12 routes × 6 widths
+  (320 / 390 / 768 / 1024 / 1280 / 1440), light and dark
 - No unlabelled controls, missing alt text or duplicate h1 on any swept
   route; the only inputs without a label are hidden ones. First tab stop
   is the skip link

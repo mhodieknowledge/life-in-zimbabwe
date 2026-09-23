@@ -64,7 +64,7 @@ test('browsing requires no account anywhere', async ({ page }) => {
   }
 })
 
-test('the homepage is five blocks, in order, and every figure is one we hold', async ({ page }) => {
+test('the homepage is a board of cards, each one leading with its figure', async ({ page }) => {
   await open(page, '/')
 
   /* The page used to open with a city switcher, a comparison between two
@@ -74,20 +74,50 @@ test('the homepage is five blocks, in order, and every figure is one we hold', a
      and what is left is what the data can actually support. */
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/intelligence layer/i)
 
-  for (const block of ['Essentials', 'Today in Zimbabwe', 'Your month', 'Ask Life in Zim']) {
-    await expect(page.getByRole('heading', { name: block, exact: true })).toBeVisible()
+  for (const card of ['Basic food basket', 'Typical month of electricity', 'Market overview']) {
+    await expect(page.getByRole('heading', { name: card, exact: true })).toBeVisible()
   }
 
-  /* The blocks are in the order they were asked for, which matters:
-     essentials first because it is the thing somebody can read without
-     answering anything. */
-  const order = await page.evaluate(() =>
-    [...document.querySelectorAll('h2')].map((h) => h.textContent?.trim()),
-  )
-  const seen = order.filter((t) =>
-    ['Essentials', 'Today in Zimbabwe', 'Your month', 'Ask Life in Zim'].includes(t ?? ''),
-  )
-  expect(seen).toEqual(['Essentials', 'Today in Zimbabwe', 'Your month', 'Ask Life in Zim'])
+  /* Every group of numbers lives in a container. Loose figures on the
+     page background were the thing this layout replaced. */
+  expect(await page.locator('.liz-board > .liz-card').count()).toBeGreaterThanOrEqual(3)
+
+  /* One figure leads each card, and it is large enough to be the thing
+     you read first. */
+  const headline = page.locator('.liz-headline__figure').first()
+  await expect.poll(
+    async () => headline.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    { timeout: 30_000 },
+  ).toBeGreaterThanOrEqual(34)
+})
+
+test('there is one button below the banner, and it is not on a card', async ({ page }) => {
+  await open(page, '/')
+
+  /* Every card shouting its own call to action is a page with no
+     hierarchy. Inside a card the actions are text links. */
+  const cardButtons = page.locator('.liz-board .liz-card button')
+  expect(await cardButtons.count()).toBe(0)
+
+  for (const label of ['Edit basket', 'Adjust usage']) {
+    await expect(page.getByRole('link', { name: new RegExp(label, 'i') })).toBeVisible()
+  }
+})
+
+test('the search bar sits under the banner, not at the foot of the page', async ({ page }) => {
+  await open(page, '/')
+
+  const ask = page.locator('.liz-ask')
+  await expect(ask).toBeVisible()
+
+  /* Above every card on the board: the platform is query-driven, and
+     burying the query box under the dashboard said the opposite. */
+  const askY = (await ask.boundingBox())!.y
+  const firstCardY = (await page.locator('.liz-board > .liz-card').first().boundingBox())!.y
+  expect(askY).toBeLessThan(firstCardY)
+
+  // It is a real form, and works with no JavaScript.
+  await expect(page.locator('form.liz-ask[action="/ask"]')).toHaveAttribute('method', /get/i)
 })
 
 test('nowhere on the front page is there a city, or a rent', async ({ page }) => {
@@ -103,65 +133,70 @@ test('nowhere on the front page is there a city, or a rent', async ({ page }) =>
   await expect(page.locator('a[href*="/compare"], a[href*="/cities"]')).toHaveCount(0)
 })
 
-test('the basket is a shelf of real products that add up to the total shown', async ({ page }) => {
+test('the basket total is the sum of the products under it', async ({ page }) => {
   await open(page, '/')
 
-  const cards = page.locator('.liz-ecard')
-  await expect.poll(async () => cards.count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  const items = page.locator('.liz-item')
+  await expect.poll(async () => items.count(), { timeout: 30_000 }).toBeGreaterThan(3)
 
-  /* Every tile is a product with a price, and the total is their sum —
-     not a figure the reader is asked to take on trust. */
-  const costs = await page.locator('.liz-ecard__cost').allInnerTexts()
+  /* Every row is a product with a price, and the headline is their sum
+     — not a figure the reader is asked to take on trust. */
+  const costs = await page.locator('.liz-item__cost').allInnerTexts()
   const sum = costs.reduce((acc, t) => acc + Number(t.replace(/[^0-9.]/g, '')), 0)
-  const total = Number((await page.locator('.liz-essentials__total').innerText()).replace(/[^0-9.]/g, ''))
+  const total = Number(
+    (await page.locator('.liz-basketcard .liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''),
+  )
   expect(Math.abs(sum - total)).toBeLessThan(0.05)
 })
 
-test('the basket reads sideways rather than down', async ({ page }) => {
-  /* On a phone, thirteen tiles stacked two-wide is most of a screen
-     spent scrolling past groceries. It is a rail. */
-  await page.setViewportSize({ width: 390, height: 844 })
-  await open(page, '/')
-  await expect.poll(async () => page.locator('.liz-ecard').count(), { timeout: 30_000 }).toBeGreaterThan(3)
-
-  const shelf = page.locator('.liz-shelf')
-  const scrolls = await shelf.evaluate((el) => el.scrollWidth > el.clientWidth + 8)
-  expect(scrolls).toBe(true)
-
-  // And it does not drag the page sideways with it.
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(1)
-})
-
-test('the electricity panel names every appliance in its figure', async ({ page }) => {
+test('the electricity card names every appliance in its figure', async ({ page }) => {
   await open(page, '/')
 
-  const rows = page.locator('.liz-appliance')
+  const rows = page.locator('.liz-powercard .liz-row')
   expect(await rows.count()).toBeGreaterThan(2)
 
   /* Each one says what it is, how long it runs and what it costs. A
      total with none of that under it is not checkable against the
      reader's own kitchen, which is the only way it earns trust. */
   const first = rows.first()
-  await expect(first.locator('.liz-appliance__label')).not.toBeEmpty()
-  await expect(first.locator('.liz-appliance__hours')).toContainText(/day|hour|min/i)
-  await expect(first.locator('.liz-appliance__cost')).toContainText(/\$/)
+  await expect(first.locator('.liz-row__name')).not.toBeEmpty()
+  await expect(first.locator('.liz-row__sub')).toContainText(/day|hour|min/i)
+  await expect(first.locator('.liz-row__cost')).toContainText(/\$/)
+
+  // The proportion is readable without seeing the bar.
+  await expect(first.locator('.liz-row__meter')).toHaveAttribute('aria-label', /% of the units/)
 })
 
-test('today carries the rate and the pump price, both dated observations', async ({ page }) => {
+test('market overview shows both rates, and the gap between them', async ({ page }) => {
   await open(page, '/')
 
-  const cards = page.locator('.liz-today__card')
-  expect(await cards.count()).toBeGreaterThan(0)
+  const market = page.locator('.liz-market')
+  await expect(market).toBeVisible()
 
   /* Official and cash are different rates and are never averaged into
-     one. Showing both, with the gap between them, is the point. */
-  const rates = cards.filter({ hasText: 'Exchange rates' })
-  if (await rates.count()) {
-    await expect(rates.getByText('Official')).toBeVisible()
-    await expect(rates.getByText('Cash')).toBeVisible()
+     one. Showing both, with the gap, is the point. */
+  for (const label of ['Official', 'Cash', 'Gap']) {
+    await expect(market.getByText(label, { exact: true })).toBeVisible()
+  }
+})
+
+test('a trend arrow is only drawn where there is an earlier reading', async ({ page }) => {
+  await open(page, '/')
+
+  /* An arrow is a claim, and the easiest kind to fake — a flat grey
+     dash looks like data and costs nothing to render. We hold 265 dated
+     observations of the official rate and exactly one of the cash rate,
+     so one of these carries a direction and the other must not. */
+  const stat = (label: string) => page.locator('.liz-stat').filter({ hasText: label })
+
+  await expect(stat('Cash').locator('.liz-trend')).toHaveCount(0)
+  await expect(stat('Gap').locator('.liz-trend')).toHaveCount(0)
+
+  /* And where one is drawn, it is a real percentage rather than a
+     placeholder. */
+  const trends = page.locator('.liz-trend')
+  for (let i = 0; i < (await trends.count()); i++) {
+    await expect(trends.nth(i)).toContainText(/\d+\.\d%/)
   }
 })
 

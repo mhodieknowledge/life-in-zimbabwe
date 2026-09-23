@@ -1223,3 +1223,92 @@ export async function sourceHealth(): Promise<(Awaited<ReturnType<typeof sourceC
     return { ...s, state, reason, recentFetches, recentErrors, robotsBlocked, flagged, ageDays, rows }
   })
 }
+
+/**
+ * A figure and the observation before it.
+ *
+ * The front page shows trend arrows, and an arrow is a claim: this
+ * number moved, in this direction, by this much. It is only ever drawn
+ * from two observations we actually hold. Where there is no earlier
+ * reading — the cash rate has exactly one — `previous` is null and the
+ * arrow is simply not drawn, rather than a flat line being invented to
+ * fill the space.
+ */
+export type WithPrevious = {
+  value: number
+  observedAt: string
+  previous: { value: number; observedAt: string } | null
+}
+
+const changed = (a: number, b: number) => Math.abs(a - b) > 1e-9
+
+/** The official USD/ZWG rate, and the last reading that differed from it. */
+export async function officialRateTrend(): Promise<WithPrevious | null> {
+  const rows = await db
+    .select({ rate: schema.exchangeRates.rate, observedAt: schema.exchangeRates.observedAt })
+    .from(schema.exchangeRates)
+    .where(
+      and(
+        eq(schema.exchangeRates.basis, 'official'),
+        eq(schema.exchangeRates.base, 'USD'),
+        eq(schema.exchangeRates.quote, 'ZWG'),
+      ),
+    )
+    .orderBy(desc(schema.exchangeRates.observedAt))
+    .limit(60)
+    .all()
+
+  if (!rows.length) return null
+  const latest = rows[0]
+
+  /* The most recent reading that is actually a different number. A rate
+     held flat for a week should not read as "unchanged since yesterday"
+     when the truth is "unchanged for a week". */
+  const prior = rows.find((r) => r.observedAt < latest.observedAt && changed(r.rate, latest.rate))
+
+  return {
+    value: latest.rate,
+    observedAt: latest.observedAt,
+    previous: prior ? { value: prior.rate, observedAt: prior.observedAt } : null,
+  }
+}
+
+/** Latest price for each item, with the previous dated observation. */
+export async function priceTrend(itemIds: string[]): Promise<Map<string, WithPrevious>> {
+  if (!itemIds.length) return new Map()
+
+  const rows = await db
+    .select({
+      itemId: schema.priceObservations.itemId,
+      min: schema.priceObservations.normValueMin,
+      max: schema.priceObservations.normValueMax,
+      observedAt: schema.priceObservations.observedAt,
+    })
+    .from(schema.priceObservations)
+    .where(
+      and(
+        inArray(schema.priceObservations.itemId, itemIds),
+        isNull(schema.priceObservations.supersededBy),
+        ne(schema.priceObservations.currency, 'ZWL'),
+      ),
+    )
+    .orderBy(desc(schema.priceObservations.observedAt))
+    .all()
+
+  const out = new Map<string, WithPrevious>()
+  for (const id of itemIds) {
+    const mine = rows.filter((r) => r.itemId === id)
+    if (!mine.length) continue
+    const mid = (r: (typeof mine)[number]) => ((r.min ?? 0) + (r.max ?? r.min ?? 0)) / 2
+
+    const latest = mine[0]
+    const prior = mine.find((r) => r.observedAt < latest.observedAt && changed(mid(r), mid(latest)))
+
+    out.set(id, {
+      value: mid(latest),
+      observedAt: latest.observedAt,
+      previous: prior ? { value: mid(prior), observedAt: prior.observedAt } : null,
+    })
+  }
+  return out
+}
