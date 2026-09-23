@@ -160,6 +160,8 @@ unrelated things that happened to be near each other.
 | ✅ D6 | Two link-cards with figures running off the phone | One Market overview widget, stats stacked as rows on a phone |
 | ✅ D9 | One currency on the board | ZiG, ZAR and BWP — all three the rates feed already collected |
 | ✅ D10 | Five figures stacked as rows, plus a cash group | Two rows of figures read across; cash lives on /data/currency |
+| ✅ D11 | Basket one column, appliances six rows | Basket two across; appliances a rail with hours, units and cost each |
+| ✅ D12 | US dollars only | A ZiG switch on each card, converting at the rate that card is actually paid at |
 | ✅ D7 | A button on every card | One button, in the banner; cards carry text links |
 | ✅ D8 | The search box at the foot of the page | Lifted onto the banner's lower edge, above the board |
 
@@ -202,6 +204,23 @@ trend chip, which drops beneath its figure rather than pushing the one
 next to it off the edge — checked at nine widths from 320px up, with
 nothing wrapped or clipped.
 
+### Two rates, because there are two tills
+
+A ZESA token is bought at the government's rate. A trolley is paid for
+at a supermarket till, and a till runs on the shop's own rate — OK and
+Sai Mart at 32, Pick n Pay at 31, against an official 26.65 on the day
+this was written. Converting a grocery total at the official rate would
+be describing a till that does not exist, about a fifth away from the
+one the reader will meet.
+
+So the two cards convert at different rates and each names the one it
+used, which is also why the switch is per card rather than one control
+over the page. The grocery rate is the mean of the supermarket till
+rates we hold for that day, one reading per shop. An internet provider's
+till rate is in the same table and is deliberately excluded: averaging
+it into a grocery rate would be mixing a broadband bill into the price
+of bread.
+
 ### A figure that had been wrong
 
 Building the market card surfaced a real bug. `groceryItemsByIds` takes
@@ -224,7 +243,7 @@ and the arrow beside it come from the same two numbers.
 ## Verified after the work
 
 - 225 unit tests, 17 files, all passing
-- 176 end-to-end checks, desktop and mobile projects, all passing. The
+- 182 end-to-end checks, desktop and mobile projects, all passing. The
   two that put a question to the assistant skip themselves when the free
   model endpoint does not answer inside the window, because a provider
   outage is not a product failure and should not read as one

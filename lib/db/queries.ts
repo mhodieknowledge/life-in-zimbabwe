@@ -1328,3 +1328,71 @@ export async function priceTrend(itemIds: string[]): Promise<Map<string, WithPre
   }
   return out
 }
+
+/**
+ * What the shops themselves convert at, averaged.
+ *
+ * A supermarket sets its own till rate, and it is not the government's.
+ * On the day this was written OK and Sai Mart were at 32, Pick n Pay at
+ * 31, against an official 26.65 — so the same trolley costs about a
+ * fifth more in ZiG than the official rate implies. Showing a grocery
+ * total converted at the official rate would be describing a till that
+ * does not exist.
+ *
+ * Only supermarkets count. We also hold a till rate for an internet
+ * provider, and averaging that into a grocery rate would be mixing a
+ * broadband bill into the price of bread.
+ */
+export type TillRate = {
+  rate: number
+  /** How many shops the mean is taken across. */
+  shops: number
+  names: string[]
+  observedAt: string
+}
+
+export async function storeTillRate(): Promise<TillRate | null> {
+  const rows = await db
+    .select({
+      rate: schema.exchangeRates.rate,
+      retailerId: schema.exchangeRates.retailerId,
+      observedAt: schema.exchangeRates.observedAt,
+      kind: schema.retailers.kind,
+      name: schema.retailers.name,
+    })
+    .from(schema.exchangeRates)
+    .innerJoin(schema.retailers, eq(schema.retailers.id, schema.exchangeRates.retailerId))
+    .where(
+      and(
+        eq(schema.exchangeRates.basis, 'retailer'),
+        eq(schema.exchangeRates.base, 'USD'),
+        eq(schema.exchangeRates.quote, 'ZWG'),
+        eq(schema.retailers.kind, 'supermarket'),
+      ),
+    )
+    .orderBy(desc(schema.exchangeRates.observedAt))
+    .all()
+
+  if (!rows.length) return null
+
+  /* One day's readings only. A shop that last published a rate in March
+     is not part of today's average. */
+  const day = rows[0].observedAt
+  const today = rows.filter((r) => r.observedAt === day)
+
+  /* One rate per shop, in case a shop is restated. */
+  const byShop = new Map<string, { rate: number; name: string }>()
+  for (const r of today) {
+    if (r.retailerId && !byShop.has(r.retailerId)) byShop.set(r.retailerId, { rate: r.rate, name: r.name })
+  }
+
+  const values = [...byShop.values()]
+  if (!values.length) return null
+
+  return {
+    rate: values.reduce((a, v) => a + v.rate, 0) / values.length,
+    shops: values.length,
+    names: values.map((v) => v.name).sort(),
+    observedAt: day,
+  }
+}

@@ -1,26 +1,36 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { APPLIANCE_ICON } from '@/lib/calc/appliances'
-import { fmtMoney } from '@/lib/format'
+import { CurrencyToggle, money, type Money } from './CurrencyToggle'
 
 /**
- * A month of electricity, as a utility bill.
+ * A month of electricity, as the house that used it.
  *
- * The figure leads, then the appliances that produced it as plain list
- * rows: what it is, how long it runs, what it costs.
+ * The appliances read sideways now. Six rows down the card made it the
+ * tallest thing in its column for a list nobody reads top to bottom —
+ * what people do is look for their own geyser or their own stove. A
+ * rail suits that: each appliance is a tile you can take in at once,
+ * carrying the three numbers that matter about it and nothing else.
  *
- * The bar under each row used to be a thick accent-coloured slab, which
- * read as a divider rather than as a quantity and put six bright blue
- * lines down the card. It is now a hairline track with a filled portion,
- * sized to that appliance's share of the units — a proportion you can
- * compare across rows at a glance, and which disappears into the card
- * when you are not looking for it.
+ *   how long it runs · what it draws in a month · what that costs
+ *
+ * The units are the honest middle term. A cost on its own cannot be
+ * argued with, and hours on their own cannot be priced; the kilowatt
+ * hours between them are what let a reader check the figure against
+ * their own bill.
+ *
+ * Converted, it goes at the government's rate, because a ZESA token is
+ * bought at the government's rate. The trolley on the card beside it is
+ * paid for at a till, and those are not the same number.
  */
 const hours = (h: number) =>
-  h >= 24 ? 'All day' : h >= 1 ? `${h} ${h === 1 ? 'hour' : 'hours'} a day` : `${Math.round(h * 60)} min a day`
+  h >= 24 ? 'All day' : h >= 1 ? `${h} ${h === 1 ? 'hr' : 'hrs'}/day` : `${Math.round(h * 60)} min/day`
 
 export function PowerCard({
   power,
+  currency,
+  rate,
+  otherCurrency,
 }: {
   power: {
     usd: number
@@ -34,13 +44,17 @@ export function PowerCard({
       savingIfOff: number
     }[]
   }
+  currency: Money
+  rate: number | null
+  otherCurrency: Money
 }) {
-  /* Biggest user first: "what is costing me" should be the first row
-     read, not something found by scanning. */
+  /* Biggest user first: "what is costing me" should be the first tile
+     read, not something found by scrolling. */
   const shown = [...power.appliances].sort((a, b) => b.kwhPerMonth - a.kwhPerMonth)
+  const show = (v: number) => money(v, currency, rate)
 
   return (
-    <section className="liz-card liz-powercard">
+    <section className="liz-card liz-powercard" id="power">
       <header className="liz-card__head">
         <h2 className="liz-card__title">Typical month of electricity</h2>
         <Link href="/calculators/electricity" className="liz-card__action">
@@ -50,35 +64,32 @@ export function PowerCard({
       </header>
 
       <div className="liz-headline">
-        <span className="liz-headline__figure num">{fmtMoney(power.usd, 'USD')}</span>
+        <span className="liz-headline__figure num">{show(power.usd)}</span>
         <span className="liz-headline__label">
           a month · <span className="num">{power.kwh}</span> units on ZETDC&rsquo;s stepped tariff
         </span>
       </div>
 
-      <ul className="liz-rows">
+      <CurrencyToggle
+        value={currency}
+        param="power"
+        otherParam="basket"
+        otherValue={otherCurrency}
+        anchor="power"
+        rate={rate}
+        rateLabel="government rate"
+      />
+
+      <ul className="liz-appliances">
         {shown.map((a) => (
-          <li key={a.id} className="liz-row">
-            <span className="liz-row__icon" aria-hidden>
-              <Icon name={APPLIANCE_ICON[a.id as keyof typeof APPLIANCE_ICON] ?? 'bolt'} size={18} />
+          <li key={a.id} className="liz-appliance">
+            <span className="liz-appliance__icon" aria-hidden>
+              <Icon name={APPLIANCE_ICON[a.id as keyof typeof APPLIANCE_ICON] ?? 'bolt'} size={19} />
             </span>
-
-            <span className="liz-row__text">
-              <span className="liz-row__name">{a.label}</span>
-              <span className="liz-row__sub">{hours(a.hoursPerDay)}</span>
-            </span>
-
-            {/* Share of the month's units. A hairline beside the
-                figure, not a rule under the row. */}
-            <span
-              className="liz-row__meter"
-              role="img"
-              aria-label={`${Math.round(a.sharePct)}% of the units`}
-            >
-              <span className="liz-row__fill" style={{ ['--pct' as string]: `${a.sharePct}%` }} />
-            </span>
-
-            <span className="liz-row__cost num">{fmtMoney(a.savingIfOff, 'USD')}</span>
+            <span className="liz-appliance__name">{a.label}</span>
+            <span className="liz-appliance__hours">{hours(a.hoursPerDay)}</span>
+            <span className="liz-appliance__kwh num">{Math.round(a.kwhPerMonth)} kWh</span>
+            <span className="liz-appliance__cost num">{show(a.savingIfOff)}</span>
           </li>
         ))}
       </ul>

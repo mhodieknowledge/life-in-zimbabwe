@@ -4301,12 +4301,19 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   --card-border: #2d2f34;
 }
 
+/* `minmax(0, 1fr)`, not the default `auto`.
+   An auto track is sized by its widest child's max-content, and the
+   appliance rail's max-content is the sum of six tiles — so the board
+   grew to 700px inside a 390px phone and took the whole page sideways
+   with it. Capping the track is what lets a scroller scroll. */
 .liz-board {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding-top: 26px;
   padding-bottom: 64px;
 }
+.liz-board > * { min-width: 0; }
 /* Bento.
    The basket is the tall card — thirteen products is thirteen rows —
    so it takes the left column for both rows, and the two short cards
@@ -4315,7 +4322,7 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
    nothing in it. */
 @media (min-width: 1000px) {
   .liz-board {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
     gap: 16px;
     padding-top: 34px;
@@ -4391,117 +4398,158 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
 @media (min-width: 600px) { .liz-headline__figure { font-size: 42px; } }
 .liz-headline__label { font-size: 13px; color: var(--text-3); }
 
-/* --- Basket items: a receipt, not a shelf -------------------------- */
+/* --- The currency switch ------------------------------------------- */
 
-.liz-items {
+.liz-fx {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -6px 0 14px;
+}
+.liz-fx__rate { font-size: 12.5px; font-weight: 620; color: var(--text-2); }
+.liz-fx__basis { font-weight: 500; color: var(--text-3); }
+
+.liz-fx__switch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--canvas);
+  border: 1px solid var(--card-border);
+}
+.liz-fx__opt {
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--text-3);
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.liz-fx__opt:hover { color: var(--text-2); }
+.liz-fx__opt[data-on] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--elev-1);
+}
+
+/* --- Basket: two columns of short rows ----------------------------- */
+
+/* Thirteen products down one column is most of a phone spent scrolling
+   past groceries; a sideways rail hides half the basket off the edge,
+   which is the wrong trade for the card whose argument is "here is
+   every item". So the rows got shorter and there are two of them
+   across. */
+.liz-goods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 14px;
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: 1fr;
 }
-/* Two columns only while this card has the page to itself. Inside the
-   bento it is half a screen wide, and two columns there truncates
-   "Colgate toothpaste" to "COLGATE TOOT…", which is not a product
-   anybody recognises. */
-@media (min-width: 560px) and (max-width: 999px) {
-  .liz-items { grid-template-columns: 1fr 1fr; column-gap: 22px; }
-}
+@media (min-width: 1000px) { .liz-goods { gap: 2px 18px; } }
 
-.liz-item {
+/* Top-aligned, with the name reserving its second line whether it
+   needs one or not. Centred, a one-line name sat halfway down a tile
+   whose neighbour had two, and the column read as a ragged edge. */
+.liz-good {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 11px;
-  padding: 9px 0;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  padding: 8px 0;
   color: inherit;
   text-decoration: none;
-  border-bottom: 1px solid var(--card-border);
 }
-.liz-items > li:last-child .liz-item { border-bottom: 0; }
-.liz-item:hover .liz-item__name { color: var(--primary); }
+.liz-good__name { min-block-size: 29px; }
+.liz-good:hover .liz-good__name { color: var(--primary); }
 
-.liz-item__media {
+.liz-good__media {
   position: relative;
   display: block;
-  inline-size: 36px;
-  block-size: 36px;
+  inline-size: 34px;
+  block-size: 34px;
   border-radius: 8px;
   overflow: hidden;
   background: var(--canvas);
 }
-.liz-item__media img { object-fit: contain; padding: 3px; }
+.liz-good__media img { object-fit: contain; padding: 3px; }
 
-.liz-item__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.liz-item__name {
-  font-size: 13.5px;
+.liz-good__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.liz-good__name {
+  font-size: 11.5px;
   font-weight: 560;
-  color: var(--text);
+  line-height: 1.25;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color var(--dur-fast) var(--ease);
+}
+.liz-good__line { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.liz-good__cost { font-size: 13px; font-weight: 680; color: var(--text); white-space: nowrap; }
+.liz-good__qty {
+  font-size: 11px;
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease);
 }
-.liz-item__qty { font-size: 11.5px; color: var(--text-3); }
-.liz-item__cost { font-size: 13.5px; font-weight: 640; white-space: nowrap; }
 
-/* --- Appliance rows ------------------------------------------------ */
+/* --- Appliances: a rail ------------------------------------------- */
 
-.liz-rows { list-style: none; margin: 0; padding: 0; }
-
-.liz-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 54px auto;
-  align-items: center;
-  column-gap: 11px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--card-border);
+.liz-appliances {
+  display: flex;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0 20px 4px;
+  margin-inline: -20px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
-.liz-rows > li:last-child { border-bottom: 0; }
+@media (min-width: 600px) { .liz-appliances { padding-inline: 24px; margin-inline: -24px; } }
 
-.liz-row__icon {
+.liz-appliance {
+  flex: 0 0 116px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--canvas);
+}
+.liz-appliance__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 32px;
   block-size: 32px;
+  margin-bottom: 6px;
   border-radius: 9px;
-  background: var(--canvas);
+  background: var(--card);
   color: var(--text-2);
 }
-.liz-row__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.liz-row__name {
-  font-size: 13.5px;
-  font-weight: 560;
+.liz-appliance__name {
+  font-size: 12.5px;
+  font-weight: 620;
+  line-height: 1.25;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-block-size: 31px;
 }
-.liz-row__sub { font-size: 11.5px; color: var(--text-3); }
-.liz-row__cost { font-size: 13.5px; font-weight: 640; white-space: nowrap; }
-
-/* A hairline track in its own column, between the label and the cost.
-   It was a 4px accent-coloured slab running the width of the row, which
-   read as six blue rules drawn under the list rather than as a
-   quantity — and a bar directly beneath a row of text is an underline
-   whatever you intend by it. Beside the figure, it is a proportion. */
-.liz-row__meter {
-  display: block;
-  block-size: 4px;
-  border-radius: 999px;
-  background: var(--canvas);
-  overflow: hidden;
-}
-.liz-row__fill {
-  display: block;
-  block-size: 100%;
-  inline-size: var(--pct);
-  min-inline-size: 2px;
-  border-radius: inherit;
-  background: var(--border-strong);
-}
-/* The biggest user is the one worth colouring. */
-.liz-rows > li:first-child .liz-row__fill { background: var(--primary); }
+.liz-appliance__hours { font-size: 11px; color: var(--text-3); }
+.liz-appliance__kwh { font-size: 11.5px; color: var(--text-2); margin-top: 4px; }
+.liz-appliance__cost { font-size: 15px; font-weight: 700; color: var(--text); }
 
 /* --- Market overview ----------------------------------------------- */
 

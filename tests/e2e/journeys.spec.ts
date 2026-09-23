@@ -136,12 +136,12 @@ test('nowhere on the front page is there a city, or a rent', async ({ page }) =>
 test('the basket total is the sum of the products under it', async ({ page }) => {
   await open(page, '/')
 
-  const items = page.locator('.liz-item')
+  const items = page.locator('.liz-good')
   await expect.poll(async () => items.count(), { timeout: 30_000 }).toBeGreaterThan(3)
 
-  /* Every row is a product with a price, and the headline is their sum
+  /* Every tile is a product with a price, and the headline is their sum
      — not a figure the reader is asked to take on trust. */
-  const costs = await page.locator('.liz-item__cost').allInnerTexts()
+  const costs = await page.locator('.liz-good__cost').allInnerTexts()
   const sum = costs.reduce((acc, t) => acc + Number(t.replace(/[^0-9.]/g, '')), 0)
   const total = Number(
     (await page.locator('.liz-basketcard .liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''),
@@ -149,22 +149,80 @@ test('the basket total is the sum of the products under it', async ({ page }) =>
   expect(Math.abs(sum - total)).toBeLessThan(0.05)
 })
 
-test('the electricity card names every appliance in its figure', async ({ page }) => {
+test('the basket reads two across', async ({ page }) => {
+  /* Thirteen products down one column is most of a phone spent
+     scrolling past groceries. */
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/')
+  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+
+  const lefts = await page.locator('.liz-good').evaluateAll((els) =>
+    els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().left)),
+  )
+  expect(new Set(lefts).size).toBe(2)
+})
+
+test('the appliances read sideways, each with its hours, units and cost', async ({ page }) => {
   await open(page, '/')
 
-  const rows = page.locator('.liz-powercard .liz-row')
-  expect(await rows.count()).toBeGreaterThan(2)
+  const tiles = page.locator('.liz-appliance')
+  expect(await tiles.count()).toBeGreaterThan(2)
 
-  /* Each one says what it is, how long it runs and what it costs. A
-     total with none of that under it is not checkable against the
-     reader's own kitchen, which is the only way it earns trust. */
-  const first = rows.first()
-  await expect(first.locator('.liz-row__name')).not.toBeEmpty()
-  await expect(first.locator('.liz-row__sub')).toContainText(/day|hour|min/i)
-  await expect(first.locator('.liz-row__cost')).toContainText(/\$/)
+  /* The units are the honest middle term: a cost on its own cannot be
+     argued with, and hours on their own cannot be priced. */
+  const first = tiles.first()
+  await expect(first.locator('.liz-appliance__name')).not.toBeEmpty()
+  await expect(first.locator('.liz-appliance__hours')).toContainText(/day/i)
+  await expect(first.locator('.liz-appliance__kwh')).toContainText(/kWh/)
+  await expect(first.locator('.liz-appliance__cost')).not.toBeEmpty()
 
-  // The proportion is readable without seeing the bar.
-  await expect(first.locator('.liz-row__meter')).toHaveAttribute('aria-label', /% of the units/)
+  // A rail, and one that does not drag the page sideways with it.
+  const rail = page.locator('.liz-appliances')
+  expect(await rail.evaluate((el) => el.scrollWidth > el.clientWidth + 8)).toBe(true)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  ).toBeLessThanOrEqual(1)
+})
+
+test('each card converts at its own rate, and names it', async ({ page }) => {
+  /* A ZESA token is bought at the government's rate; a trolley is paid
+     for at a till, and the shops were 19% away from the official rate
+     on the day this was written. One switch over two different rates
+     would be the mistake this platform exists to avoid. */
+  await open(page, '/?basket=zwg&power=zwg')
+  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+
+  const basket = page.locator('.liz-basketcard')
+  const power = page.locator('.liz-powercard')
+
+  await expect(basket.locator('.liz-headline__figure')).toContainText(/ZiG/)
+  await expect(power.locator('.liz-headline__figure')).toContainText(/ZiG/)
+
+  // Each says which rate it used, and they are not the same rate.
+  await expect(basket.locator('.liz-fx__basis')).toContainText(/shop/i)
+  await expect(power.locator('.liz-fx__basis')).toContainText(/government/i)
+
+  const rate = async (l: typeof basket) =>
+    Number((await l.locator('.liz-fx__rate').innerText()).replace(/[^0-9.]/g, ''))
+  expect(await rate(basket)).not.toBe(await rate(power))
+})
+
+test('one card can be in ZiG while the other stays in dollars', async ({ page }) => {
+  await open(page, '/?basket=zwg')
+  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+
+  await expect(page.locator('.liz-basketcard .liz-headline__figure')).toContainText(/ZiG/)
+  await expect(page.locator('.liz-powercard .liz-headline__figure')).toContainText(/US\$/)
+
+  /* The switch is two links, so it survives a reload, can be sent to
+     somebody, and works with JavaScript off. Switching one carries the
+     other's choice rather than resetting it. */
+  await page.locator('.liz-powercard .liz-fx__opt').filter({ hasText: 'ZiG' }).click()
+  /* Wait on the parameter that is actually changing. Waiting on
+     `basket=zwg` resolved instantly, because the page already had it. */
+  await page.waitForURL(/power=zwg/)
+  expect(page.url()).toMatch(/basket=zwg/)
+  await expect(page.locator('.liz-powercard .liz-headline__figure')).toContainText(/ZiG/)
 })
 
 test('market overview carries all three currencies the feed publishes', async ({ page }) => {

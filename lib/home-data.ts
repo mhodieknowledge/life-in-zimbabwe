@@ -26,7 +26,7 @@
  * nothing needs to.
  */
 import { unstable_cache } from 'next/cache'
-import { dataCoverage, itemNames, officialRateTrend, priceTrend } from './db/queries'
+import { dataCoverage, itemNames, officialRateTrend, priceTrend, storeTillRate } from './db/queries'
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
@@ -252,5 +252,28 @@ export const todaySnapshot = cached('home:today', async () => {
         previous: t.previous,
       }
     }).filter((f): f is NonNullable<typeof f> => f != null),
+  }
+})
+
+/**
+ * The two rates the front page converts at, and why they are two.
+ *
+ * A ZESA token is bought at the government's rate, because that is what
+ * the utility charges at. A trolley is paid for at the till, and a till
+ * runs on the shop's own rate — OK and Sai Mart at 32 against an
+ * official 26.65 on the day this was written, which is a fifth more ZiG
+ * for the same bread.
+ *
+ * Converting both at one rate would be the mistake this platform exists
+ * to avoid: an official, an interbank, a cash and a till rate are four
+ * different numbers and are never interchangeable. So each card names
+ * the rate it used.
+ */
+export const conversionRates = cached('home:fx', async () => {
+  const [official, till] = await Promise.all([officialRateTrend('ZWG'), storeTillRate()])
+
+  return {
+    government: official ? { rate: official.value, observedAt: official.observedAt } : null,
+    store: till,
   }
 })

@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { homePower, homeEssentials, todaySnapshot } from '@/lib/home-data'
+import { homePower, homeEssentials, todaySnapshot, conversionRates } from '@/lib/home-data'
 import { SITUATION_COOKIE, parseSituation, planHref, householdLine } from '@/lib/situation'
 import { Icon } from '@/components/ui'
 import { Hero } from '@/components/home/Hero'
@@ -9,6 +9,7 @@ import { AskBar } from '@/components/home/AskBar'
 import { BasketCard, BasketSkeleton } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
 import { MarketCard } from '@/components/home/MarketCard'
+import type { Money } from '@/components/home/CurrencyToggle'
 
 /**
  * The front door.
@@ -45,16 +46,46 @@ export const dynamic = 'force-dynamic'
  * Separated so the page can stream: on a cold cache the curation calls
  * a model, and the banner should not wait on it.
  */
-async function BasketSection() {
+async function BasketSection({
+  currency,
+  rate,
+  shops,
+  otherCurrency,
+}: {
+  currency: Money
+  rate: number | null
+  shops: number
+  otherCurrency: Money
+}) {
   const basket = await homeEssentials(2, 2)
   if (!basket || !basket.lines.length) return null
-  return <BasketCard basket={basket} />
+  return (
+    <BasketCard
+      basket={basket}
+      currency={currency}
+      rate={rate}
+      shops={shops}
+      otherCurrency={otherCurrency}
+    />
+  )
 }
 
-export default async function Home() {
+type SP = Record<string, string | string[] | undefined>
+
+const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
+const asMoney = (v: string | undefined): Money => (v === 'zwg' ? 'zwg' : 'usd')
+
+export default async function Home({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams
   const remembered = parseSituation((await cookies()).get(SITUATION_COOKIE)?.value)
 
-  const [power, today] = await Promise.all([homePower(), todaySnapshot()])
+  const [power, today, fx] = await Promise.all([homePower(), todaySnapshot(), conversionRates()])
+
+  /* Each card holds its own choice, because each converts at its own
+     rate — a till rate for the trolley, the government's for a ZESA
+     token. One switch over two different rates would be the mistake. */
+  const basketFx = asMoney(one(sp, 'basket'))
+  const powerFx = asMoney(one(sp, 'power'))
 
   const planLink = remembered ? planHref(remembered) : '/plan'
 
@@ -71,10 +102,22 @@ export default async function Home() {
         {/* Cost of living — the two figures a household can read without
             answering anything. */}
         <Suspense fallback={<BasketSkeleton />}>
-          <BasketSection />
+          <BasketSection
+            currency={basketFx}
+            rate={fx.store?.rate ?? null}
+            shops={fx.store?.shops ?? 0}
+            otherCurrency={powerFx}
+          />
         </Suspense>
 
-        {power && <PowerCard power={power} />}
+        {power && (
+          <PowerCard
+            power={power}
+            currency={powerFx}
+            rate={fx.government?.rate ?? null}
+            otherCurrency={basketFx}
+          />
+        )}
 
         <MarketCard quotes={today.quotes} fuel={today.fuel} />
 
