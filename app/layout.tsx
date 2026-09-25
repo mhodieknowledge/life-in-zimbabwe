@@ -10,9 +10,15 @@ export const metadata: Metadata = {
   description: 'ZiMINDEX brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
   openGraph: {
     type: 'website',
+    locale: 'en_ZW',
     siteName: 'ZiMINDEX',
     title: 'The intelligence layer for everyday life in Zimbabwe',
     description: 'ZiMINDEX brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'ZiMINDEX — the intelligence layer for everyday life in Zimbabwe',
+    description: 'Prices, costs and signals that shape how households in Zimbabwe live, spend and plan.',
   },
   robots: { index: true, follow: true },
   icons: { icon: '/icon.svg' },
