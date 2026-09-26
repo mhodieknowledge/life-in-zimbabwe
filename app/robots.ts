@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next'
+import { SITE_URL } from '@/lib/site-url'
 
-const BASE = process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'
+const BASE = SITE_URL
 
 export default function robots(): MetadataRoute.Robots {
   return {

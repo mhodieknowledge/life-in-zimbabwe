@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { SITE_URL } from '@/lib/site-url'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'ZiMINDEX — the intelligence layer for everyday life in Zimbabwe',
     template: '%s · ZiMINDEX',

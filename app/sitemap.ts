@@ -1,9 +1,10 @@
 import type { MetadataRoute } from 'next'
+import { SITE_URL } from '@/lib/site-url'
 import { categorySummaries } from '@/lib/db/queries'
 
 export const dynamic = 'force-dynamic'
 
-const BASE = process.env.SITE_URL?.trim() || 'https://zimindex.co.zw'
+const BASE = SITE_URL
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date()
