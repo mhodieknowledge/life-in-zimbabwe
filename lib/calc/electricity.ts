@@ -11,6 +11,7 @@ import { and, desc, eq, isNull, or, lte } from 'drizzle-orm'
 import type { CalcResult, CalcStep, SourceRef } from './types'
 import { applianceKwh, APPLIANCE_MAP, USAGE_PATTERNS, type ApplianceId } from './appliances'
 import { tryConvert } from '../currency'
+import { todayISO } from '../today'
 
 export type TariffWithBands = {
   id: string
@@ -26,7 +27,7 @@ export type TariffWithBands = {
 }
 
 export async function loadElectricityTariff(at?: string): Promise<TariffWithBands | null> {
-  const date = at ?? new Date().toISOString().slice(0, 10)
+  const date = at ?? todayISO()
   return memo(`tariff:electricity:${date}`, () => tariffFor(date))
 }
 
@@ -195,7 +196,7 @@ export async function adviseElectricity(
   const all = applianceKwh(on.map((u) => u.id), adults, children, overrides)
 
   const total = await computeElectricity(Math.round(all.kwhPerMonth))
-  const zwg = await tryConvert(total.value, 'USD', 'ZWG', 'official', new Date().toISOString().slice(0, 10))
+  const zwg = await tryConvert(total.value, 'USD', 'ZWG', 'official', todayISO())
 
   /* Marginal cost per appliance: what the bill would drop by if this one
      were switched off, which is what a reader can actually act on. */

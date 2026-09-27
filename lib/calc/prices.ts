@@ -12,6 +12,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm'
 import { freshnessState, representative, type FreshnessState, type Volatility } from '../quality'
 import { tryConvert, REDENOMINATION, type RateBasis } from '../currency'
 import type { SourceRef } from './types'
+import { todayISO } from '../today'
 
 export type PriceLookup = {
   itemId: string
@@ -99,7 +100,7 @@ async function priceLookup(
   itemId: string,
   opts: Parameters<typeof getPrice>[1] = {},
 ): Promise<PriceLookup | null> {
-  const at = opts.at ?? new Date().toISOString().slice(0, 10)
+  const at = opts.at ?? todayISO()
   const minConfidence = opts.minConfidence ?? 0.15
 
   // Item and category are reference data — cached, so a household cost that
@@ -373,7 +374,7 @@ export async function warmPrices(
   const ids = [...new Set(itemIds)].filter(Boolean)
   if (!ids.length) return
 
-  const at = key.at ?? new Date().toISOString().slice(0, 10)
+  const at = key.at ?? todayISO()
   const minConfidence = key.minConfidence ?? 0.15
 
   const where = [

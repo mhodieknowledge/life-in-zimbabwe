@@ -5,7 +5,7 @@
  * call them, so the two can never disagree about a number.
  */
 import { db, schema } from './index'
-import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { memo, refCategories, refLocations, refRates, refRetailerNames, refSources } from './reference'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
@@ -138,6 +138,10 @@ export type CategorySummary = {
 }
 
 export async function categorySummaries(): Promise<CategorySummary[]> {
+  return memo('category-summaries', loadCategorySummaries)
+}
+
+async function loadCategorySummaries(): Promise<CategorySummary[]> {
   const cats = await db.select().from(schema.categories).orderBy(schema.categories.sortOrder).all()
 
   const counts = await db
@@ -205,48 +209,101 @@ export type ItemSummary = {
 }
 
 /**
- * Build item summaries from an already-filtered set of observations.
+ * Summarise the observations matching `where`, one row per item.
  *
- * The filtering belongs in SQL; the per-item maths stays here because the
- * median rule, the normalised-unit decision and the "newest row wins" choice
- * for unit and currency are product decisions with tests behind them, not
- * incidental arithmetic.
+ * The median rule, the normalised-unit decision and the "newest row wins"
+ * choice for unit and currency are product decisions with tests behind
+ * them, not incidental arithmetic — and they are all still made exactly as
+ * before. What moved is where: they used to run here, over every matching
+ * observation copied out of the database into JavaScript objects. A
+ * category of groceries is well over a hundred thousand rows once a year
+ * of daily shelf readings has built up, and copying them out took four to
+ * five seconds, on the one thread that also serves every other request.
+ * SQLite does the same work over its own rows in a fraction of that and
+ * hands back one row per item.
+ *
+ * The rules, as SQL:
+ *   - normalised values are used for an item only when every one of its
+ *     rows has a normalised minimum;
+ *   - a row's value is the middle of its range (a missing normalised
+ *     maximum counts as zero, as it always has);
+ *   - the median is the upper middle on an even count;
+ *   - unit, currency and category come from the newest reading, the
+ *     later-written one on a tie.
  */
-type ObsRow = typeof schema.priceObservations.$inferSelect
+type SummaryRow = {
+  id: string
+  name: string | null
+  categoryId: string
+  normUnit: string | null
+  rawUnit: string
+  currency: string
+  useNorm: number
+  median: number
+  min: number
+  max: number
+  n: number
+  observedAt: string
+  retailers: number
+}
 
-function summariseByItem(
-  rows: (ObsRow & { itemName: string | null })[],
-  limit: number,
-): ItemSummary[] {
-  const grouped = new Map<string, (ObsRow & { itemName: string | null })[]>()
-  for (const r of rows) {
-    const g = grouped.get(r.itemId) ?? []
-    g.push(r)
-    grouped.set(r.itemId, g)
-  }
+async function summariseInSql(where: SQL | undefined, limit: number): Promise<ItemSummary[]> {
+  const po = schema.priceObservations
+  const rows = await db.all<SummaryRow>(sql`
+    WITH f AS (
+      SELECT ${po.id} AS id, ${po.itemId} AS item_id, ${schema.items.canonicalName} AS item_name,
+             ${po.categoryId} AS category_id, ${po.retailerId} AS retailer_id, ${po.currency} AS currency,
+             ${po.normUnit} AS norm_unit, ${po.rawUnit} AS raw_unit, ${po.observedAt} AS observed_at,
+             ${po.normValueMin} AS nmin, ${po.normValueMax} AS nmax, ${po.valueMin} AS vmin, ${po.valueMax} AS vmax
+      FROM ${po}
+      INNER JOIN ${schema.items} ON ${schema.items.id} = ${po.itemId}
+      WHERE ${where}
+    ),
+    g AS (
+      SELECT item_id, count(*) AS n, min(nmin IS NOT NULL) AS use_norm,
+             count(DISTINCT nullif(retailer_id, '')) AS retailers
+      FROM f GROUP BY item_id
+    ),
+    v AS (
+      SELECT f.*, g.n, g.use_norm, g.retailers,
+             CASE WHEN g.use_norm THEN (f.nmin + coalesce(f.nmax, 0)) / 2.0 ELSE (f.vmin + f.vmax) / 2.0 END AS val
+      FROM f JOIN g ON g.item_id = f.item_id
+    ),
+    r AS (
+      SELECT v.*,
+             row_number() OVER (PARTITION BY item_id ORDER BY val) AS rn_val,
+             row_number() OVER (PARTITION BY item_id ORDER BY observed_at DESC, id DESC) AS rn_new
+      FROM v
+    )
+    SELECT item_id AS id, max(item_name) AS name,
+           max(n) AS n, max(use_norm) AS useNorm, max(retailers) AS retailers,
+           min(val) AS min, max(val) AS max,
+           max(CASE WHEN rn_val = n / 2 + 1 THEN val END) AS median,
+           max(CASE WHEN rn_new = 1 THEN category_id END) AS categoryId,
+           max(CASE WHEN rn_new = 1 THEN norm_unit END) AS normUnit,
+           max(CASE WHEN rn_new = 1 THEN raw_unit END) AS rawUnit,
+           max(CASE WHEN rn_new = 1 THEN currency END) AS currency,
+           max(observed_at) AS observedAt
+    FROM r
+    GROUP BY item_id
+  `)
 
   const out: ItemSummary[] = []
-  for (const [itemId, obs] of grouped) {
-    const name = obs.find((o) => o.itemName)?.itemName
-    if (!name) continue
-    const useNorm = obs.every((o) => o.normValueMin != null)
-    const vals = obs.map((o) =>
-      useNorm ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2 : (o.valueMin + o.valueMax) / 2,
-    )
-    const sorted = [...vals].sort((a, b) => a - b)
-    const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
+  for (const r of rows) {
+    if (!r.name) continue
+    const useNorm = Number(r.useNorm) === 1
     out.push({
-      id: itemId,
-      name,
-      categoryId: newest.categoryId,
-      unit: useNorm ? newest.normUnit : `${newest.rawUnit} (as sold)`,
-      median: sorted[Math.floor(sorted.length / 2)],
-      min: sorted[0],
-      max: sorted[sorted.length - 1],
-      currency: newest.currency,
-      n: obs.length,
-      observedAt: newest.observedAt,
-      retailers: new Set(obs.map((o) => o.retailerId).filter(Boolean)).size,
+      id: r.id,
+      name: r.name,
+      categoryId: r.categoryId,
+      unit: useNorm ? r.normUnit : `${r.rawUnit} (as sold)`,
+      median: Number(r.median),
+      min: Number(r.min),
+      max: Number(r.max),
+      currency: r.currency,
+      n: Number(r.n),
+      observedAt: r.observedAt,
+      retailers: Number(r.retailers),
     })
   }
 
@@ -275,18 +332,9 @@ const CURRENT_ERA = and(
 export async function itemsInCategory(categoryId: string, limit = 60): Promise<ItemSummary[]> {
   const ids = [categoryId, ...(await refCategories()).filter((c) => c.parentId === categoryId).map((c) => c.id)]
 
-  const rows = (await db
-    .select({
-      obs: schema.priceObservations,
-      itemName: schema.items.canonicalName,
-    })
-    .from(schema.priceObservations)
-    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-    .where(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)))
-    .all())
-    .map((r) => ({ ...r.obs, itemName: r.itemName }))
-
-  return summariseByItem(rows, limit)
+  return memo(`items-in:${categoryId}:${limit}`, () =>
+    summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)), limit),
+  )
 }
 
 /**
@@ -353,18 +401,14 @@ export async function searchGroceryItems(query: string, limit = 12): Promise<Gro
 /** The named items, for rendering a basket someone has already built. */
 export async function groceryItemsByIds(itemIds: string[]): Promise<ItemSummary[]> {
   if (!itemIds.length) return []
-  const rows = (await db
-    .select({ obs: schema.priceObservations, itemName: schema.items.canonicalName })
-    .from(schema.priceObservations)
-    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-    .where(and(CURRENT_ERA, inArray(schema.priceObservations.itemId, itemIds)))
-    .all())
-    .map((r) => ({ ...r.obs, itemName: r.itemName }))
-
-  return summariseByItem(rows, itemIds.length)
+  return summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.itemId, itemIds)), itemIds.length)
 }
 
 export async function dataCoverage() {
+  return memo('data-coverage', loadDataCoverage)
+}
+
+async function loadDataCoverage() {
   const obs = await db.select({
     total: sql<number>`count(*)`,
     current: sql<number>`sum(case when ${schema.priceObservations.observedAt} >= ${REDENOMINATION.date} and ${schema.priceObservations.currency} != 'ZWL' then 1 else 0 end)`,
@@ -476,46 +520,119 @@ export type Mover = {
  * a ZiG value are not comparable.
  */
 export async function priceMovers(limit = 6): Promise<Mover[]> {
+  return memo(`movers:${limit}`, () => loadMovers(limit))
+}
+
+async function loadMovers(limit: number): Promise<Mover[]> {
+  const po = schema.priceObservations
+
   /*
-   * Narrow to candidate items in SQL first. An item can only be a mover if
-   * it has two distinct months in a single currency that is not ZWL — the
-   * same three guards the loop below used to apply after loading every
-   * observation we hold. Applying them here turns a full-table read into a
-   * read of the handful of items that can possibly qualify.
+   * One row per item per month: the month's median, and how many readings
+   * it rests on. This used to copy every observation of every candidate
+   * item out of the database — over two hundred thousand rows once a few
+   * months of daily shelf readings had built up, nearly nine seconds on
+   * the thread that serves every other request — and take the monthly
+   * medians here. The rules are unchanged:
+   *
+   *   - an item qualifies only with two distinct months in one currency
+   *     that is not ZWL (the candidate filter);
+   *   - a reading's value is the middle of its normalised range where
+   *     both ends are held, of its raw range otherwise;
+   *   - a month's figure is its median, the upper middle on an even
+   *     count, so a single odd seller cannot create a "movement".
    */
-  const candidates = await db
-    .select({
-      itemId: schema.priceObservations.itemId,
-      currencies: sql<number>`count(distinct ${schema.priceObservations.currency})`,
-      currency: sql<string>`min(${schema.priceObservations.currency})`,
-      periods: sql<number>`count(distinct substr(${schema.priceObservations.observedAt}, 1, 7))`,
-    })
-    .from(schema.priceObservations)
-    .where(isNull(schema.priceObservations.supersededBy))
-    .groupBy(schema.priceObservations.itemId)
-    .having(
-      sql`count(distinct ${schema.priceObservations.currency}) = 1
-          and min(${schema.priceObservations.currency}) != 'ZWL'
-          and count(distinct substr(${schema.priceObservations.observedAt}, 1, 7)) >= 2`,
+  const monthly = await db.all<{ itemId: string; name: string | null; currency: string; period: string; median: number; n: number }>(sql`
+    WITH cand AS (
+      SELECT ${po.itemId} AS item_id, min(${po.currency}) AS currency
+      FROM ${po}
+      WHERE ${po.supersededBy} IS NULL
+      GROUP BY ${po.itemId}
+      HAVING count(DISTINCT ${po.currency}) = 1
+         AND min(${po.currency}) != 'ZWL'
+         AND count(DISTINCT substr(${po.observedAt}, 1, 7)) >= 2
+    ),
+    f AS (
+      SELECT ${po.itemId} AS item_id, ${schema.items.canonicalName} AS name, cand.currency AS currency,
+             substr(${po.observedAt}, 1, 7) AS period,
+             CASE WHEN ${po.normValueMin} IS NOT NULL AND ${po.normValueMax} IS NOT NULL
+                  THEN (${po.normValueMin} + ${po.normValueMax}) / 2.0
+                  ELSE (${po.valueMin} + ${po.valueMax}) / 2.0 END AS val
+      FROM ${po}
+      INNER JOIN cand ON cand.item_id = ${po.itemId}
+      INNER JOIN ${schema.items} ON ${schema.items.id} = ${po.itemId}
+      WHERE ${po.supersededBy} IS NULL
+    ),
+    r AS (
+      SELECT f.*,
+             row_number() OVER (PARTITION BY item_id, period ORDER BY val) AS rn,
+             count(*) OVER (PARTITION BY item_id, period) AS cnt
+      FROM f
     )
-    .all()
+    SELECT item_id AS itemId, max(name) AS name, max(currency) AS currency, period,
+           max(CASE WHEN rn = cnt / 2 + 1 THEN val END) AS median, max(cnt) AS n
+    FROM r
+    GROUP BY item_id, period
+    ORDER BY item_id, period
+  `)
 
-  if (!candidates.length) return []
+  const byItem = new Map<string, typeof monthly>()
+  for (const m of monthly) {
+    const list = byItem.get(m.itemId)
+    if (list) list.push(m)
+    else byItem.set(m.itemId, [m])
+  }
 
-  const rows = await db
-    .select({
-      obs: schema.priceObservations,
-      itemName: schema.items.canonicalName,
+  type Ranked = {
+    itemId: string; name: string; currency: string
+    current: { period: string; value: number; n: number }
+    previous: { period: string; value: number }
+    changePct: number; series: number[]
+  }
+  const ranked: Ranked[] = []
+
+  for (const [itemId, periods] of byItem) {
+    const name = periods.find((p) => p.name)?.name
+    if (!name || periods.length < 2) continue
+
+    const current = periods[periods.length - 1]
+    const previous = periods[periods.length - 2]
+    const cur = Number(current.median)
+    const prev = Number(previous.median)
+    if (!prev) continue
+
+    const changePct = ((cur - prev) / prev) * 100
+    if (!Number.isFinite(changePct) || Math.abs(changePct) < 0.5) continue
+
+    ranked.push({
+      itemId,
+      name,
+      currency: current.currency,
+      current: { period: current.period, value: cur, n: Number(current.n) },
+      previous: { period: previous.period, value: prev },
+      changePct,
+      series: periods.slice(-12).map((p) => Number(p.median)),
     })
-    .from(schema.priceObservations)
-    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-    .where(
-      and(
-        isNull(schema.priceObservations.supersededBy),
-        inArray(schema.priceObservations.itemId, candidates.map((c) => c.itemId)),
-      ),
-    )
-    .all()
+  }
+
+  const top = ranked.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, limit)
+  if (!top.length) return []
+
+  /* Provenance for the few that made the list: the newest reading of
+     each, the later-written one on a tie. */
+  const newest = await db.all<{
+    itemId: string; categoryId: string; retailerId: string | null; locationId: string | null
+    sourceId: string | null; normUnit: string | null; observedAt: string
+  }>(sql`
+    SELECT itemId, categoryId, retailerId, locationId, sourceId, normUnit, observedAt FROM (
+      SELECT ${po.itemId} AS itemId, ${po.categoryId} AS categoryId, ${po.retailerId} AS retailerId,
+             ${po.locationId} AS locationId, ${po.sourceId} AS sourceId, ${po.normUnit} AS normUnit,
+             ${po.observedAt} AS observedAt,
+             row_number() OVER (PARTITION BY ${po.itemId} ORDER BY ${po.observedAt} DESC, ${po.id} DESC) AS rn
+      FROM ${po}
+      WHERE ${po.supersededBy} IS NULL AND ${inArray(po.itemId, top.map((t) => t.itemId))}
+    ) WHERE rn = 1
+  `)
+  const newestById = new Map(newest.map((n) => [n.itemId, n]))
 
   /* Reference tables, memoised, so naming the shop and the town costs no
      extra round trip however many movers come back. */
@@ -524,72 +641,31 @@ export async function priceMovers(limit = 6): Promise<Mover[]> {
   const sourceById = new Map((await refSources()).map((x) => [x.id, x]))
   const essentialCategory = new Set((await refCategories()).filter((c) => c.isEssential).map((c) => c.id))
 
-  const byItem = new Map<string, typeof rows>()
-  for (const r of rows) {
-    const g = byItem.get(r.obs.itemId) ?? []
-    g.push(r)
-    byItem.set(r.obs.itemId, g)
-  }
-
   const out: Mover[] = []
-
-  for (const [itemId, group] of byItem) {
-    const obs = group.map((g) => g.obs)
-    const name = group.find((g) => g.itemName)?.itemName
-    if (!name) continue
-
-    const currency = obs[0].currency
-
-    // Median per period, so a single odd seller cannot create a "movement".
-    const byPeriod = new Map<string, number[]>()
-    for (const o of obs) {
-      const p = o.observedAt.slice(0, 7)
-      const useNorm = o.normValueMin != null && o.normValueMax != null
-      const v = useNorm
-        ? ((o.normValueMin ?? 0) + (o.normValueMax ?? 0)) / 2
-        : (o.valueMin + o.valueMax) / 2
-      byPeriod.set(p, [...(byPeriod.get(p) ?? []), v])
-    }
-    if (byPeriod.size < 2) continue
-
-    const periods = [...byPeriod.entries()]
-      .map(([p, vals]) => {
-        const srt = [...vals].sort((a, b) => a - b)
-        return { period: p, value: srt[Math.floor(srt.length / 2)] }
-      })
-      .sort((a, b) => a.period.localeCompare(b.period))
-
-    const current = periods[periods.length - 1]
-    const previous = periods[periods.length - 2]
-    if (!previous.value) continue
-
-    const changePct = ((current.value - previous.value) / previous.value) * 100
-    if (!Number.isFinite(changePct) || Math.abs(changePct) < 0.5) continue
-
-    const newest = obs.reduce((a, b) => (a.observedAt > b.observedAt ? a : b))
-    const src = newest.sourceId ? sourceById.get(newest.sourceId) : undefined
-
+  for (const t of top) {
+    const n = newestById.get(t.itemId)
+    if (!n) continue
+    const src = n.sourceId ? sourceById.get(n.sourceId) : undefined
     out.push({
-      itemId,
-      name,
-      categoryId: newest.categoryId,
-      current: current.value,
-      previous: previous.value,
-      changePct,
-      currency,
-      unit: newest.normUnit,
-      observedAt: newest.observedAt,
-      series: periods.slice(-12).map((p) => p.value),
-      retailer: newest.retailerId ? retailerName.get(newest.retailerId) ?? null : null,
-      place: newest.locationId ? locationName.get(newest.locationId) ?? null : null,
+      itemId: t.itemId,
+      name: t.name,
+      categoryId: n.categoryId,
+      current: t.current.value,
+      previous: t.previous.value,
+      changePct: t.changePct,
+      currency: t.currency,
+      unit: n.normUnit,
+      observedAt: n.observedAt,
+      series: t.series,
+      retailer: n.retailerId ? retailerName.get(n.retailerId) ?? null : null,
+      place: n.locationId ? locationName.get(n.locationId) ?? null : null,
       source: src ? { name: src.name, kind: src.kind } : null,
-      previousPeriod: previous.period,
-      currentObservations: byPeriod.get(current.period)?.length ?? 0,
-      essential: essentialCategory.has(newest.categoryId),
+      previousPeriod: t.previous.period,
+      currentObservations: t.current.n,
+      essential: essentialCategory.has(n.categoryId),
     })
   }
-
-  return out.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, limit)
+  return out
 }
 
 /** Aggregate current-era observation counts for a set of category ids. */
@@ -620,18 +696,7 @@ export async function countForCategories(categoryIds: string[]): Promise<{ count
 export async function itemsAtLocation(locationIds: string[], limit = 24): Promise<ItemSummary[]> {
   if (!locationIds.length) return []
 
-  const rows = (await db
-    .select({
-      obs: schema.priceObservations,
-      itemName: schema.items.canonicalName,
-    })
-    .from(schema.priceObservations)
-    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-    .where(and(CURRENT_ERA, inArray(schema.priceObservations.locationId, locationIds)))
-    .all())
-    .map((r) => ({ ...r.obs, itemName: r.itemName }))
-
-  return summariseByItem(rows, limit)
+  return summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.locationId, locationIds)), limit)
 }
 
 /** Observation counts per location, with market counts rolled into their city. */
@@ -660,6 +725,10 @@ export async function observationCountsByLocation(): Promise<Map<string, number>
 
 /** Items with enough distinct months to draw a trend line. */
 export async function trendCandidates(minMonths = 4): Promise<{ id: string; name: string; months: number }[]> {
+  return memo(`trend-candidates:${minMonths}`, () => loadTrendCandidates(minMonths))
+}
+
+async function loadTrendCandidates(minMonths: number): Promise<{ id: string; name: string; months: number }[]> {
   return (await db
     .select({
       id: schema.priceObservations.itemId,

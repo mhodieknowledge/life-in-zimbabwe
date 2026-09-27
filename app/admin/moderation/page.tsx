@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { requireRole } from '@/lib/auth'
 import { moderationQueue, approveContribution, rejectContribution, contributionStats } from '@/lib/contributions'
 import { refCategoryMap, refLocationMap } from '@/lib/db/reference'
+import { refreshData } from '@/lib/refresh'
 import { fmtMoney, relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState } from '@/components/ui'
 import { KeyValue } from '@/components/data'
@@ -14,7 +15,12 @@ async function approve(formData: FormData) {
   const user = await requireRole(['admin', 'moderator'])
   if (!user) redirect('/admin/login')
   const id = Number(formData.get('id'))
-  if (Number.isFinite(id)) await approveContribution(id, user.id)
+  if (Number.isFinite(id)) {
+    const r = await approveContribution(id, user.id)
+    /* An approval writes a price observation, so every cached view of
+       the shelf is now out of date. */
+    if (r.ok) refreshData()
+  }
   redirect('/admin/moderation')
 }
 

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { db, schema } from '@/lib/db'
-import { desc, eq, sql } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
 import { availableProviders } from '@/lib/ai/providers'
 import { searchWeb, searchProviders } from '@/lib/ai/search'
-import { SUBURBS } from '@/data/housing'
+import { CATEGORIES, CURRENCY_ERAS, SOURCES } from '@/data/reference'
+import { describeError } from '@/lib/errors'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,10 +32,26 @@ export const dynamic = 'force-dynamic'
  * so in the body; `status` and `severity` are both there so an existing
  * check that only looked at `status` still sees something other than
  * "ok".
+ *
+ * Cheap by default, because uptime monitors call it every minute or two.
+ * It used to read every price observation twice per call and send a real
+ * question to the AI provider and a real query to Brave — against a
+ * hosted database that bills per row scanned, a monitor polling this was
+ * one of the things eating the monthly read quota. The provider and
+ * search probes now run only with `?deep=1`, and the database checks are
+ * aggregates that return a handful of rows.
  */
 type Severity = 'ok' | 'degraded' | 'down'
 
-export async function GET() {
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams
+
+  /* Liveness only: is the process answering. For container health checks
+     and the scheduler's wait-for-start, which must not be failed by a
+     stale collector or an empty database on first boot. */
+  if (params.get('live') === '1') return NextResponse.json({ status: 'alive' })
+
+  const deep = params.get('deep') === '1'
   const checks: Record<string, unknown> = {}
 
   /* Raised by the checks the site cannot serve without. */
@@ -50,42 +67,57 @@ export async function GET() {
      its own SHA; it should say so. */
   checks.commit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'local'
 
+  const freshCutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
+  let counts: { total: number; current: number; fresh: number } | null = null
   try {
-    const obs = await db.select({ n: sql<number>`count(*)` }).from(schema.priceObservations).get()
-    checks.database = { ok: true, observations: Number(obs?.n ?? 0) }
+    const row = await db
+      .select({
+        total: sql<number>`count(*)`,
+        current: sql<number>`coalesce(sum(case when ${schema.priceObservations.currency} != 'ZWL' then 1 else 0 end), 0)`,
+        fresh: sql<number>`coalesce(sum(case when ${schema.priceObservations.currency} != 'ZWL' and ${schema.priceObservations.observedAt} >= ${freshCutoff} then 1 else 0 end), 0)`,
+      })
+      .from(schema.priceObservations)
+      .get()
+    counts = { total: Number(row?.total ?? 0), current: Number(row?.current ?? 0), fresh: Number(row?.fresh ?? 0) }
+    checks.database = { ok: true, observations: counts.total }
   } catch (e) {
     fatal = true
-    checks.database = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    checks.database = { ok: false, error: describeError(e) }
   }
 
   /* Reference data the app cannot function without.
-     Suburbs were absent from production for weeks because the seeder that
-     writes them was never wired into the one that runs, and nothing
-     noticed: pages rendered, the build passed, the picker was just empty.
-     Silence is the failure mode worth checking for. */
+     A seeder that is never wired into the one that runs leaves pages that
+     render, a build that passes and a picker that is simply empty, so
+     silence is the failure mode worth checking for. This counts what
+     scripts/seed.ts writes today: the categories every price is filed
+     under, the sources it is credited to, and the currency eras that
+     decide whether a figure is current. (It used to demand suburbs and
+     rent bands, which the seed stopped writing when compiled rents were
+     removed — so on any fresh database it reported the site down.) */
   try {
-    const suburbs = await db
-      .select({ n: sql<number>`count(*)` })
-      .from(schema.locations)
-      .where(eq(schema.locations.kind, 'suburb'))
-      .get()
-    const housing = await db.select({ n: sql<number>`count(*)` }).from(schema.housingRanges).get()
-
-    const held = Number(suburbs?.n ?? 0)
-    const bands = Number(housing?.n ?? 0)
-    const expected = SUBURBS.length
-    const ok = held >= expected && bands > 0
+    const [cats, srcs, eras] = await Promise.all([
+      db.select({ n: sql<number>`count(*)` }).from(schema.categories).get(),
+      db.select({ n: sql<number>`count(*)` }).from(schema.sources).get(),
+      db.select({ n: sql<number>`count(*)` }).from(schema.currencyEras).get(),
+    ])
+    const held = {
+      categories: Number(cats?.n ?? 0),
+      sources: Number(srcs?.n ?? 0),
+      currencyEras: Number(eras?.n ?? 0),
+    }
+    const expected = { categories: CATEGORIES.length, sources: SOURCES.length, currencyEras: CURRENCY_ERAS.length }
+    const ok = held.categories >= expected.categories && held.sources >= expected.sources && held.currencyEras >= expected.currencyEras
 
     checks.referenceData = {
       ok,
-      suburbs: { held, expected },
-      housingRanges: bands,
-      ...(ok ? {} : { fix: 'Run the "Set up the database" workflow — the seed is missing or incomplete.' }),
+      held,
+      expected,
+      ...(ok ? {} : { fix: 'Run the migrations and seed (npm run db:migrate && npm run db:seed) — the seed is missing or incomplete.' }),
     }
     if (!ok) fatal = true
   } catch (e) {
     fatal = true
-    checks.referenceData = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    checks.referenceData = { ok: false, error: describeError(e) }
   }
 
   try {
@@ -112,7 +144,7 @@ export async function GET() {
     if (failing.length) degraded = true
   } catch (e) {
     degraded = true
-    checks.ingestion = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    checks.ingestion = { ok: false, error: describeError(e) }
   }
 
   try {
@@ -134,7 +166,7 @@ export async function GET() {
     if (!ok) degraded = true
   } catch (e) {
     degraded = true
-    checks.exchangeRates = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    checks.exchangeRates = { ok: false, error: describeError(e) }
   }
 
   /* Are the prices themselves still current?
@@ -148,29 +180,32 @@ export async function GET() {
    * The newest is always today — one collector is enough for that — and
    * it tells you nothing about the nine hundred prices behind it. */
   try {
-    const rows = await db
-      .select({ observedAt: schema.priceObservations.observedAt })
-      .from(schema.priceObservations)
-      .where(sql`${schema.priceObservations.currency} != 'ZWL'`)
-      .all()
-
-    const days = rows
-      .map((r) => (Date.now() - new Date(r.observedAt).getTime()) / 86_400_000)
-      .filter((d) => Number.isFinite(d))
-      .sort((a, b) => a - b)
-
-    if (!days.length) {
+    if (!counts) throw new Error('database unavailable')
+    if (!counts.current) {
       degraded = true
       checks.prices = { ok: false, held: 0, note: 'No observations in a current currency.' }
     } else {
-      const median = Math.round(days[Math.floor(days.length / 2)])
-      const freshShare = days.filter((d) => d <= 90).length / days.length
+      /* The middle reading by date, fetched as one row rather than by
+         loading every date and sorting them here. */
+      const middle = await db
+        .select({ observedAt: schema.priceObservations.observedAt })
+        .from(schema.priceObservations)
+        .where(sql`${schema.priceObservations.currency} != 'ZWL'`)
+        .orderBy(desc(schema.priceObservations.observedAt))
+        .limit(1)
+        .offset(Math.floor(counts.current / 2))
+        .get()
+
+      const median = middle
+        ? Math.round((Date.now() - new Date(middle.observedAt).getTime()) / 86_400_000)
+        : null
+      const freshShare = counts.fresh / counts.current
       /* Half the shelf inside ninety days is the floor. Below that the
          site is quoting a market that has moved on. */
       const ok = freshShare >= 0.5
       checks.prices = {
         ok,
-        held: days.length,
+        held: counts.current,
         medianAgeDays: median,
         withinNinetyDays: Number((freshShare * 100).toFixed(1)),
         ...(ok ? {} : { note: 'Most held prices are older than ninety days. Figures will read low.' }),
@@ -179,68 +214,70 @@ export async function GET() {
     }
   } catch (e) {
     degraded = true
-    checks.prices = { ok: false, error: e instanceof Error ? e.message : String(e) }
+    checks.prices = { ok: false, error: describeError(e) }
   }
 
   /* A configured key that cannot actually reach its model looks exactly
      like no key at all from the outside — the assistant just answers
-     deterministically. So this does not report that a provider is
-     configured, it reports whether it works. */
+     deterministically. So the deep check does not report that a provider
+     is configured, it reports whether it works. */
   const configured = availableProviders()
-  const reachability = await Promise.all(
-    configured.map(async (p) => {
-      const started = Date.now()
-      try {
-        const r = await p.chat([{ role: 'user', content: 'Reply with exactly: OK' }], [], { maxTokens: 20 })
-        return { id: p.id, ok: r.text.trim().length > 0, ms: Date.now() - started }
-      } catch (e) {
-        return {
-          id: p.id,
-          ok: false,
-          ms: Date.now() - started,
-          error: (e instanceof Error ? e.message : String(e)).slice(0, 200),
+  if (deep) {
+    const reachability = await Promise.all(
+      configured.map(async (p) => {
+        const started = Date.now()
+        try {
+          const r = await p.chat([{ role: 'user', content: 'Reply with exactly: OK' }], [], { maxTokens: 20 })
+          return { id: p.id, ok: r.text.trim().length > 0, ms: Date.now() - started }
+        } catch (e) {
+          return { id: p.id, ok: false, ms: Date.now() - started, error: describeError(e, 200) }
         }
+      }),
+    )
+
+    /* The same reasoning for web search. A key that is set but not
+       reaching Brave looks exactly like no key from the outside. */
+    const searchStarted = Date.now()
+    try {
+      const probe = await searchWeb('Zimbabwe', 2)
+      checks.search = 'error' in probe
+        ? {
+            ok: false,
+            providers: searchProviders(),
+            braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
+            ms: Date.now() - searchStarted,
+            error: probe.error.slice(0, 300),
+          }
+        : {
+            ok: true,
+            via: probe.provider,
+            providers: searchProviders(),
+            results: probe.results.length,
+            ms: Date.now() - searchStarted,
+          }
+    } catch (e) {
+      checks.search = {
+        ok: false,
+        braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
+        error: describeError(e, 300),
       }
-    }),
-  )
-
-  /* The same reasoning for web search. A key that is set but not reaching
-     Brave looks exactly like no key from the outside: the assistant says
-     it cannot look things up, and the tool result that explains why never
-     leaves the server. So this probes it and reports the reason. */
-  const searchStarted = Date.now()
-  try {
-    const probe = await searchWeb('Zimbabwe', 2)
-    checks.search = 'error' in probe
-      ? {
-          ok: false,
-          providers: searchProviders(),
-          braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
-          ms: Date.now() - searchStarted,
-          error: probe.error.slice(0, 300),
-        }
-      : {
-          ok: true,
-          via: probe.provider,
-          providers: searchProviders(),
-          results: probe.results.length,
-          ms: Date.now() - searchStarted,
-        }
-  } catch (e) {
-    checks.search = {
-      ok: false,
-      braveKey: process.env.BRAVE_API_KEY?.trim() ? 'set' : 'missing',
-      error: (e instanceof Error ? e.message : String(e)).slice(0, 300),
     }
-  }
 
-  checks.assistant = {
-    // The deterministic engine always answers, so the feature is never
-    // dark — a broken provider degrades the phrasing, not the numbers.
-    ok: true,
-    configured: configured.map((p) => p.id),
-    reachable: reachability,
-    fallback: 'deterministic',
+    checks.assistant = {
+      // The deterministic engine always answers, so the feature is never
+      // dark — a broken provider degrades the phrasing, not the numbers.
+      ok: true,
+      configured: configured.map((p) => p.id),
+      reachable: reachability,
+      fallback: 'deterministic',
+    }
+  } else {
+    checks.assistant = {
+      ok: true,
+      configured: configured.map((p) => p.id),
+      fallback: 'deterministic',
+      note: 'Add ?deep=1 to probe the providers and web search.',
+    }
   }
 
   const severity: Severity = fatal ? 'down' : degraded ? 'degraded' : 'ok'

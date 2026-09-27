@@ -14,6 +14,7 @@ import { memo } from '../db/reference'
 import { and, desc, eq } from 'drizzle-orm'
 import { tryConvert, type RateBasis } from '../currency'
 import type { CalcStep, SourceRef } from './types'
+import { todayISO } from '../today'
 
 export type PovertyLines = {
   fpl: number
@@ -117,7 +118,7 @@ export async function computeAffordability(args: {
   children: number
   at?: string
 }): Promise<AffordabilityResult> {
-  const at = args.at ?? new Date().toISOString().slice(0, 10)
+  const at = args.at ?? todayISO()
   const householdSize = args.adults + args.children
   const totalCost = args.essentialCost + args.discretionaryCost
   const surplus = args.netIncome - totalCost

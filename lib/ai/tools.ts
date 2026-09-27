@@ -10,7 +10,7 @@
  */
 import { z } from 'zod'
 import { db, schema } from '../db'
-import { like, or, eq, and, gte, sql } from 'drizzle-orm'
+import { like, or, eq, and, gte, inArray, ne, sql } from 'drizzle-orm'
 import { getPrice, getSeries, LIVE_PRICE_FLOOR } from '../calc/prices'
 import { computeElectricity, loadElectricityTariff } from '../calc/electricity'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '../calc/vehicle'
@@ -23,6 +23,7 @@ import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
 import { searchWeb, searchProviders } from './search'
 import { convert, RATE_BASES, BASIS_LABELS, type RateBasis } from '../currency'
 import type { HouseholdProfile } from '../calc/types'
+import { todayISO } from '../today'
 
 export type ToolResult = {
   ok: boolean
@@ -97,17 +98,23 @@ export const TOOLS: ToolDef[] = [
          assistant then spends every round calling get_price on items
          search told it were priced. Search's "has a price" and pricing's
          "has a price" have to be one question. */
+      /* Asked of the matched items only. This used to load every price
+         observation we hold and filter here — a full read of the largest
+         table on every product search, which the assistant runs on most
+         questions, and on a database that bills per row scanned the
+         biggest single drain on the monthly quota. */
       const priced = new Set(
-        (await db
-          .select({
-            itemId: schema.priceObservations.itemId,
-            observedAt: schema.priceObservations.observedAt,
-            currency: schema.priceObservations.currency,
-          })
-          .from(schema.priceObservations)
-          .all())
-          .filter((o) => o.observedAt >= LIVE_PRICE_FLOOR && o.currency !== 'ZWL')
-          .map((o) => o.itemId),
+        rows.length
+          ? (await db
+              .selectDistinct({ itemId: schema.priceObservations.itemId })
+              .from(schema.priceObservations)
+              .where(and(
+                inArray(schema.priceObservations.itemId, rows.map((r) => r.id)),
+                gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR),
+                ne(schema.priceObservations.currency, 'ZWL'),
+              ))
+              .all()).map((o) => o.itemId)
+          : [],
       )
 
       const scored = rows
@@ -223,20 +230,42 @@ export const TOOLS: ToolDef[] = [
 
   {
     name: 'convert_currency',
-    description: 'Convert an amount between USD and ZiG at a named rate basis. Always states which basis was used.',
+    description: 'Convert an amount between US dollars, ZiG, South African rand and Botswana pula at a named rate basis. Always states which basis was used. Rand and pula are held at the official rate only.',
     schema: z.object({
       amount: z.number(),
-      from: z.enum(['USD', 'ZWG']),
-      to: z.enum(['USD', 'ZWG']),
+      from: z.enum(['USD', 'ZWG', 'ZAR', 'BWP']),
+      to: z.enum(['USD', 'ZWG', 'ZAR', 'BWP']),
       basis: z.enum(RATE_BASES).optional(),
     }),
     run: async (a) => {
       const { amount, from, to, basis = 'official' } = a as { amount: number; from: string; to: string; basis?: RateBasis }
+      const at = todayISO()
       try {
-        const m = await convert(amount, from, to, basis, new Date().toISOString().slice(0, 10))
+        let value: number
+        let rateDate: string | undefined
+        let via: string | undefined
+        try {
+          const m = await convert(amount, from, to, basis, at)
+          value = m.value
+          rateDate = m.rateDate
+        } catch (e) {
+          /* Rand to ZiG is not quoted directly; both are quoted against
+             the dollar, so go through it. The rand leg is always at the
+             official rate, the only one held for it. */
+          if (from === 'USD' || to === 'USD') throw e
+          const toUsd = await convert(amount, from, 'USD', from === 'ZWG' ? basis : 'official', at)
+          const onward = await convert(toUsd.value, 'USD', to, to === 'ZWG' ? basis : 'official', at)
+          value = onward.value
+          rateDate = [toUsd.rateDate, onward.rateDate].filter(Boolean).sort()[0]
+          via = 'USD'
+        }
+        const rate = amount ? value / amount : 0
         return wrap({
           input: amount, from, to, basis, basis_label: BASIS_LABELS[basis],
-          rate: m.rate, rate_date: m.rateDate, result: Number(m.value.toFixed(4)),
+          rate: Number(rate.toFixed(6)),
+          rate_inverse: rate ? Number((1 / rate).toFixed(4)) : null,
+          rate_date: rateDate, result: Number(value.toFixed(2)),
+          ...(via ? { via } : {}),
         })
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
@@ -468,7 +497,7 @@ export const TOOLS: ToolDef[] = [
             currency: p.currency,
             basis:
               'Shelf price pooled across every supermarket we track. "typical" is the median product; usual_low and usual_high are the middle half of the shelf. The cheapest and dearest packets differ mostly by pack size, so quote the typical figure unless asked for the spread.',
-            as_of: new Date().toISOString().slice(0, 10),
+            as_of: todayISO(),
           })
         }
       }
@@ -523,7 +552,7 @@ export const TOOLS: ToolDef[] = [
         data: {
           searched_for: query,
           searched_via: r.provider,
-          searched_at: new Date().toISOString().slice(0, 10),
+          searched_at: todayISO(),
           warning:
             'These are third-party web pages, NOT ZiMINDEX data. Any figure you take from them must be attributed to the page it came from, with its date, and described as something reported elsewhere rather than something we hold. If the pages disagree or look out of date, say so.',
           results: r.results.map((x) => ({

@@ -4292,12 +4292,21 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   text-decoration: none;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
+.liz-fx__opt { cursor: pointer; user-select: none; }
 .liz-fx__opt:hover { color: var(--text-2); }
-.liz-fx__opt[data-on] {
+.liz-fx__opt:has(.liz-fx__input:checked) {
   background: var(--card);
   color: var(--text);
   box-shadow: var(--elev-1);
 }
+.liz-fx__opt:has(.liz-fx__input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 1px; }
+.liz-fx__opt:has(.liz-fx__input:disabled) { cursor: not-allowed; opacity: 0.5; }
+
+/* Both currencies are in the page; the card's switch picks one. A
+   browser without :has() simply keeps showing US dollars. */
+.liz-money__zwg { display: none; }
+.liz-card:has(.liz-fx__input[value='zwg']:checked) .liz-money__usd { display: none; }
+.liz-card:has(.liz-fx__input[value='zwg']:checked) .liz-money__zwg { display: inline; }
 
 /* --- Basket: full-width rows -------------------------------------- */
 
@@ -6084,3 +6093,45 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   .liz-founder__photo { width: 112px; }
 }
 .liz-founder__link { overflow-wrap: anywhere; }
+
+/* --- Error and not-found pages ------------------------------------ */
+
+.liz-errorview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 56px 72px;
+}
+.liz-errorview__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-full);
+  background: var(--caution-bg);
+  color: var(--caution);
+}
+.liz-errorview__text { color: var(--text-2); max-width: 52ch; }
+.liz-errorview__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 8px;
+}
+.liz-errorview__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 640;
+  cursor: pointer;
+}
+.liz-errorview__link { color: var(--primary); font-weight: 620; }
+.liz-errorview__digest { color: var(--text-3); margin-top: 18px; }

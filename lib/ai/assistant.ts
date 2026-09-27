@@ -12,11 +12,12 @@
 import { z } from 'zod'
 import { TOOLS, runTool, collectNumbers } from './tools'
 import { checkGrounding } from './grounding'
-import { answerDeterministically, type AssistantAnswer } from './deterministic'
+import { answerDeterministically, answerFast, type AssistantAnswer } from './deterministic'
 import { availableProviders, type ChatMessage, type ToolSpec } from './providers'
 import { db, schema } from '../db'
 import { createHash } from 'node:crypto'
 import { envPositiveInt } from '../env'
+import { todayISO } from '../today'
 
 /**
  * How many times the model may call a tool before it has to answer.
@@ -57,7 +58,7 @@ function trace(line: string) {
  * round of the budget doing so.
  */
 function systemPrompt(toolNames: string[]): string {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayISO()
   return `${SYSTEM_PROMPT}
 
 TODAY IS ${today}.
@@ -219,6 +220,14 @@ export function labelForTool(name: string): string {
 
 export type Turn = { role: 'user' | 'assistant'; content: string }
 
+/** Longer than this and a question usually carries a nuance a template would miss. */
+const FAST_PATH_MAX_WORDS = 14
+
+function fastPathEnabled(): boolean {
+  const v = process.env.AI_FAST_PATH?.trim().toLowerCase()
+  return !(v === '0' || v === 'false' || v === 'off')
+}
+
 /** Enough for the thread to make sense, short enough to stay affordable. */
 const MAX_HISTORY = 8
 
@@ -237,6 +246,33 @@ export async function ask(
     const a = await answerDeterministically(question)
     await record(question, a, Date.now() - started)
     return a
+  }
+
+  /* The fast path.
+   *
+   * The free models behind the default provider take ten to forty-five
+   * seconds, and for the questions people actually ask first — what bread
+   * costs, what 300 units of electricity come to, today's cash rate — the
+   * deterministic engine gives the same grounded figures in well under a
+   * second. A model buys phrasing, not better numbers, so a short opening
+   * question the engine recognises is answered straight away. Follow-ups
+   * and anything longer still go to the model, where the extra reading is
+   * worth the wait. AI_FAST_PATH=0 turns this off. */
+  if (fastPathEnabled() && !prior.length && question.trim().split(/\s+/).length <= FAST_PATH_MAX_WORDS) {
+    try {
+      const quick = await answerFast(question)
+      /* Only an answer that actually produced a figure. A catalogue
+         search that found nothing is a grounded refusal, and a model
+         with the web to hand may well do better, so those go on. */
+      const produced = quick?.toolCalls.some((c) => c.result.ok && c.name !== 'search_items')
+      if (quick?.grounded && produced && quick.text.trim()) {
+        onEvent?.({ type: 'step', label: 'Working it out from our own figures' })
+        await record(question, quick, Date.now() - started)
+        return quick
+      }
+    } catch (e) {
+      console.warn(`[ai] fast path failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
   }
 
   onEvent?.({ type: 'step', label: 'Reading your question' })

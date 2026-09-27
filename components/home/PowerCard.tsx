@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { APPLIANCE_ICON } from '@/lib/calc/appliances'
-import { CurrencyToggle, money, type Money } from './CurrencyToggle'
+import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'
 
 /**
  * A month of electricity, as the house that used it.
@@ -28,9 +28,7 @@ const hours = (h: number) =>
 
 export function PowerCard({
   power,
-  currency,
   rate,
-  otherCurrency,
 }: {
   power: {
     usd: number
@@ -44,26 +42,18 @@ export function PowerCard({
       savingIfOff: number
     }[]
   }
-  currency: Money
   rate: number | null
-  otherCurrency: Money
 }) {
   /* Biggest user first: "what is costing me" should be the first tile
      read, not something found by scrolling. */
   const shown = [...power.appliances].sort((a, b) => b.kwhPerMonth - a.kwhPerMonth)
-  const show = (v: number) => money(v, currency, rate)
+  const show = (v: number) => <MoneyFigure usd={v} rate={rate} />
 
   return (
     <section className="liz-card liz-powercard" id="power">
       <header className="liz-card__head">
         <h2 className="liz-card__title">Typical month of electricity</h2>
-        <CurrencyToggle
-          value={currency}
-          param="power"
-          otherParam="basket"
-          otherValue={otherCurrency}
-          anchor="power"
-        />
+        <CurrencyToggle name="power" disabled={rate == null} />
       </header>
 
       <p className="liz-headline__figure num">{show(power.usd)}</p>

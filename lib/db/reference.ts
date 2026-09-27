@@ -5,58 +5,114 @@
  * slow-moving tables that the rest of the code reads constantly — often to
  * build an id→name `Map` that is thrown away at the end of the request.
  *
- * On a local SQLite file that cost nothing. Against a remote database every
- * one of those reads is a network round trip, so they are memoised here with
- * a short TTL.
+ * On a local SQLite file that cost little. Against a remote database every
+ * one of those reads is a network round trip, so they are memoised here,
+ * along with the derived views built on the price table (the pooled shelf,
+ * per-item observations).
  *
- * What is deliberately NOT cached: price observations, contributions and
- * anything a moderator can change. Those are read fresh every time, because
- * a stale price is the one thing this product must never show.
+ * What is deliberately NOT cached: contributions, sessions and anything a
+ * moderator is looking at. Moderation writes that change a price empty the
+ * cache, because a stale price is the one thing this product must never
+ * show.
  *
- * The TTL is short enough that an ingestion run or a source being
- * deactivated is reflected within half a minute, and long enough that a
- * single page render never pays for the same table twice.
+ * How long an entry lives.
+ *
+ * It was thirty seconds, set when nothing told the web process that new
+ * data had arrived, so the only way to be current was to keep asking.
+ * Now the collector scheduler calls `/api/revalidate` after every run and
+ * that empties this cache, so the TTL is only the backstop for writes
+ * nothing announced — a manual script, a hand edit. Ten minutes by
+ * default, `DATA_CACHE_TTL_MS` to change it.
+ *
+ * The data changes a few times a day. Re-reading it every thirty seconds
+ * cost every page a full set of queries for nothing, and against a hosted
+ * database that bills per row scanned it was spending read quota to
+ * re-learn what was already known.
  */
 import { db, schema } from './index'
 import { eq } from 'drizzle-orm'
+import { envPositiveInt } from '../env'
 
-const TTL_MS = 30_000
+const TTL_MS = envPositiveInt('DATA_CACHE_TTL_MS', 10 * 60_000)
 
-type Entry<T> = { value: T; at: number }
+/** Past this many entries, expired ones are swept and then the oldest go. */
+const MAX_ENTRIES = 20_000
+
+type Entry<T> = { value: Promise<T>; at: number; refreshing?: boolean }
 const cache = new Map<string, Entry<unknown>>()
 
-export async function memo<T>(key: string, load: () => Promise<T> | T): Promise<T> {
-  const hit = cache.get(key)
+/**
+ * The promise is stored, not the value, so twenty callers arriving
+ * together share one query instead of each starting their own. A failed
+ * load is dropped rather than cached, so the next caller tries again.
+ *
+ * An entry past its TTL is still served, once, while a fresh one is
+ * loaded behind it. Nothing told us the data changed — a change we are
+ * told about empties the cache outright — so the old value is as good as
+ * any, and the reader who happened to arrive at the eleventh minute does
+ * not wait a second for the pooled shelf to be rebuilt.
+ */
+function cached<T>(key: string, ttl: number, load: () => Promise<T> | T): Promise<T> {
+  const hit = cache.get(key) as Entry<T> | undefined
   const now = Date.now()
-  if (hit && now - hit.at < TTL_MS) return hit.value as T
-  const value = await load()
+  if (hit && now - hit.at < ttl) return hit.value
+  if (hit) {
+    if (!hit.refreshing) {
+      hit.refreshing = true
+      const next = Promise.resolve().then(load)
+      next.then(
+        () => {
+          if (cache.get(key) === hit) cache.set(key, { value: next, at: Date.now() })
+        },
+        () => {
+          hit.refreshing = false
+        },
+      )
+    }
+    return hit.value
+  }
+
+  const value = Promise.resolve().then(load)
   cache.set(key, { value, at: now })
+  value.catch(() => {
+    if (cache.get(key)?.value === value) cache.delete(key)
+  })
+  if (cache.size > MAX_ENTRIES) sweep(now)
   return value
 }
 
+function sweep(now: number) {
+  for (const [k, e] of cache) if (now - e.at >= TTL_MS) cache.delete(k)
+  /* Map iterates in insertion order, so what is left over the cap is
+     dropped oldest first. */
+  let excess = cache.size - MAX_ENTRIES
+  for (const k of cache.keys()) {
+    if (excess-- <= 0) break
+    cache.delete(k)
+  }
+}
+
+export async function memo<T>(key: string, load: () => Promise<T> | T): Promise<T> {
+  return cached(key, TTL_MS, load)
+}
+
 /**
- * Memoise a derived value for a few seconds.
+ * Memoise a derived value.
  *
  * Exists for work that is repeated within a single render: four household
  * archetypes on a city page price the same eighteen basket items, and five
  * comparison columns price them again. The inputs are identical each time,
  * so the second through twentieth lookups are pure waste.
  *
- * The window is deliberately shorter than the reference TTL — this caches a
- * derived price, and a price is the thing this product must not get wrong.
+ * It shares the reference cache's lifetime and, more to the point, its
+ * invalidation: a price is the thing this product must not get wrong, and
+ * what keeps it right is that every collector run empties this cache.
  */
-const SHORT_TTL_MS = 5_000
-
 export async function memoShort<T>(key: string, load: () => Promise<T> | T): Promise<T> {
-  const hit = cache.get(`s:${key}`)
-  const now = Date.now()
-  if (hit && now - hit.at < SHORT_TTL_MS) return hit.value as T
-  const value = await load()
-  cache.set(`s:${key}`, { value, at: now })
-  return value
+  return cached(`s:${key}`, TTL_MS, load)
 }
 
-/** Drop everything. Used by ingestion after a write, and by tests. */
+/** Drop everything. Called by `/api/revalidate` after ingestion, by admin writes, and by tests. */
 export function clearReferenceCache() {
   cache.clear()
 }

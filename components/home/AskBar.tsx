@@ -1,3 +1,7 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/ui'
 
 /**
@@ -13,12 +17,31 @@ import { Icon } from '@/components/ui'
  * elevation: the card lifts off the photograph rather than sitting in
  * the first row of a grid.
  *
- * A plain GET to /ask, so it works with no JavaScript.
+ * With JavaScript it moves to the chat in the page, without a reload,
+ * and the chat is prefetched so the move is instant. Without it, the
+ * form is a plain GET to `/ask/plain`, which answers on the server.
  */
 export function AskBar() {
+  const router = useRouter()
+  const [q, setQ] = useState('')
+
+  useEffect(() => {
+    router.prefetch('/ask')
+  }, [router])
+
   return (
     <div className="page liz-askwrap">
-      <form method="get" action="/ask" className="liz-ask" role="search">
+      <form
+        method="get"
+        action="/ask/plain"
+        className="liz-ask"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const question = q.trim()
+          router.push(question ? `/ask?q=${encodeURIComponent(question)}` : '/ask')
+        }}
+      >
         <label className="liz-ask__label" htmlFor="liz-ask-input">
           Ask ZiMINDEX
         </label>
@@ -31,6 +54,8 @@ export function AskBar() {
             maxLength={500}
             autoComplete="off"
             placeholder="What does bread cost?"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
           />
           <button type="submit" className="liz-ask__go">
             <Icon name="auto_awesome" size={17} aria-hidden />

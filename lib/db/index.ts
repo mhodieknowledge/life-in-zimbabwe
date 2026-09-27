@@ -41,11 +41,30 @@ function resolveUrl(): string {
 }
 
 const url = resolveUrl()
+const isFile = url.startsWith('file:')
 
 export const client = createClient({
   url,
   authToken: process.env.TURSO_AUTH_TOKEN,
+  /* A local file is shared with the collector process, which writes while
+     the site reads. Without a busy timeout a write that lands mid-query
+     fails at once with SQLITE_BUSY instead of waiting a few milliseconds
+     for the lock. Remote clients ignore this. */
+  ...(isFile ? { timeout: 10_000 } : {}),
 })
+
+/*
+ * Write-ahead logging, for the same reason: readers never wait on a
+ * writer and a writer never waits on readers, so a collector committing a
+ * thousand prices does not stall a page render. The setting is stored in
+ * the database file, so this only does work the first time. Meaningless
+ * for a remote database, which manages its own durability.
+ */
+if (isFile) {
+  client.execute('PRAGMA journal_mode = WAL').catch((e) => {
+    console.warn(`[db] could not enable WAL: ${e instanceof Error ? e.message : String(e)}`)
+  })
+}
 
 /**
  * Query counter, for `scripts/bench-rows.mts`.
@@ -64,4 +83,4 @@ export const db = drizzle(client, {
 export { schema }
 
 /** True when talking to a hosted database rather than a local file. */
-export const isRemote = !url.startsWith('file:')
+export const isRemote = !isFile

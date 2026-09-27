@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { productImage } from '@/lib/taxonomy/product-images'
 import type { StaplesBasket } from '@/lib/calc/staples'
-import { CurrencyToggle, money, type Money } from './CurrencyToggle'
+import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'
 
 /**
  * The basic food basket: a figure, and the three items behind most of it.
@@ -25,18 +25,8 @@ import { CurrencyToggle, money, type Money } from './CurrencyToggle'
  */
 const SHOWN = 3
 
-export function BasketCard({
-  basket,
-  currency,
-  rate,
-  otherCurrency,
-}: {
-  basket: StaplesBasket
-  currency: Money
-  rate: number | null
-  otherCurrency: Money
-}) {
-  const show = (v: number) => money(v, currency, rate)
+export function BasketCard({ basket, rate }: { basket: StaplesBasket; rate: number | null }) {
+  const show = (v: number) => <MoneyFigure usd={v} rate={rate} />
 
   /* Dearest first. The three rows on show should be the three doing
      the most work in the figure above them. */
@@ -66,13 +56,7 @@ export function BasketCard({
     <section className="liz-card liz-basketcard" id="basket">
       <header className="liz-card__head">
         <h2 className="liz-card__title">Basic food basket</h2>
-        <CurrencyToggle
-          value={currency}
-          param="basket"
-          otherParam="power"
-          otherValue={otherCurrency}
-          anchor="basket"
-        />
+        <CurrencyToggle name="basket" disabled={rate == null} />
       </header>
 
       <p className="liz-headline__figure num">{show(basket.total)}</p>

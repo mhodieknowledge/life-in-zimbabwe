@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth'
 import { sourceHealth, type SourceState } from '@/lib/db/queries'
 import { db, schema } from '@/lib/db'
 import { desc, eq } from 'drizzle-orm'
+import { refreshData } from '@/lib/refresh'
 import { relativeAge, fmtDate } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Disclosure, type ChipTone } from '@/components/ui'
 import { KeyValue, StatusChip } from '@/components/data'
@@ -18,6 +19,7 @@ async function toggleSource(formData: FormData) {
   const id = String(formData.get('id'))
   const active = formData.get('active') === 'true'
   await db.update(schema.sources).set({ isActive: active }).where(eq(schema.sources.id, id)).run()
+  refreshData()
   redirect('/admin/sources')
 }
 

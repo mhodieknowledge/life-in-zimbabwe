@@ -66,10 +66,12 @@ export function RouteFeedback() {
          bar, and would leave it running with no navigation to end it. */
       if (url.pathname === location.pathname && url.search === location.search) return
 
-      /* Held back a moment: a cached route arrives faster than a bar can
-         usefully appear, and a flash of one is worse than none. */
+      /* Held back a moment: most routes are now pre-built and prefetched,
+         and the rest render in tens of milliseconds, so almost every
+         navigation lands before this fires. It is for a genuinely slow
+         connection, where a flash of it would be worse than none. */
       if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => setBusy(true), 120)
+      timer.current = setTimeout(() => setBusy(true), 350)
     }
 
     document.addEventListener('click', onClick, true)

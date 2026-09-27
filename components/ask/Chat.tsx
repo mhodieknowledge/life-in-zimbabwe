@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Icon } from '@/components/ui'
 import { Markdownish } from '@/components/data/Markdownish'
 
@@ -41,13 +42,24 @@ const SUGGESTIONS = [
   'What is a loaf of bread costing now?',
 ]
 
+/**
+ * The chat, opened on the question in the address bar.
+ *
+ * Read here rather than on the server so the page around it can be
+ * static — see app/(chat)/ask/page.tsx.
+ */
+export function ChatFromUrl() {
+  const q = useSearchParams().get('q')?.trim().slice(0, 500) || undefined
+  return <Chat initialQuestion={q} />
+}
+
 export function Chat({ initialQuestion }: { initialQuestion?: string }) {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const sentInitial = useRef(false)
+  const sentInitial = useRef<string | null>(null)
   const busyRef = useRef(false)
 
   useEffect(() => {
@@ -217,8 +229,8 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
 
   // A question arriving in the URL opens the thread with it.
   useEffect(() => {
-    if (initialQuestion && !sentInitial.current) {
-      sentInitial.current = true
+    if (initialQuestion && sentInitial.current !== initialQuestion) {
+      sentInitial.current = initialQuestion
       void send(initialQuestion)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

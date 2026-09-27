@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import { Button } from '@/components/ui'
+import { PlanButton } from './Remembered'
 
 /**
  * The front door.
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui'
  * picture we can publish, so the rotation went and what is left is an
  * image that asks nothing of anybody.
  */
-export function Hero({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel: string }) {
+export function Hero() {
   return (
     <section className="liz-vhero">
       <div className="liz-vhero__img">
@@ -37,9 +37,7 @@ export function Hero({ ctaHref, ctaLabel }: { ctaHref: string; ctaLabel: string 
           </p>
 
           <div className="liz-vhero__actions">
-            <Button href={ctaHref} variant="filled" size="lg" trailingIcon="arrow_forward">
-              {ctaLabel}
-            </Button>
+            <PlanButton />
           </div>
         </div>
       </div>

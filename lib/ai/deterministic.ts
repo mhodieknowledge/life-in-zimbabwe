@@ -96,7 +96,81 @@ function detectArchetype(q: string): string {
   return 'single'
 }
 
+/** The currencies a reader names, in the words they use for them. */
+const CURRENCY_WORDS: [RegExp, string][] = [
+  [/^(us\s*dollars?|usd|us\$|\$|dollars?|bucks|greenbacks?)$/i, 'USD'],
+  [/^(zig|zwg|zigs|zig\s*dollars?)$/i, 'ZWG'],
+  [/^(rand|zar|r)$/i, 'ZAR'],
+  [/^(pula|bwp|p)$/i, 'BWP'],
+]
+const CURRENCY_TOKEN = String.raw`(us\s*dollars?|usd|dollars?|bucks|zig\s*dollars?|zigs?|zwg|rand|zar|pula|bwp)`
+
+function currencyCode(word: string | undefined): string | null {
+  if (!word) return null
+  const w = word.trim()
+  return CURRENCY_WORDS.find(([re]) => re.test(w))?.[1] ?? null
+}
+
+/**
+ * "What is 500 rand worth in US dollars?", "convert 100 USD to ZiG",
+ * "how much is $20 in zig". The amount, the two currencies, and — for
+ * the ZiG — which of the rates, since there is no single one.
+ */
+function parseConversion(q: string): { amount: number; from: string; to: string } | null {
+  const m = q.match(
+    new RegExp(
+      String.raw`(us\$|\$|\br\s?(?=\d))?\s*(\d[\d,]*(?:\.\d+)?)\s*${CURRENCY_TOKEN}?\b[^?]*?\b(?:in|to|into|as|for)\s+(?:us\s+)?${CURRENCY_TOKEN}`,
+      'i',
+    ),
+  )
+  if (!m) return null
+  const amount = Number(m[2].replace(/,/g, ''))
+  const from = currencyCode(m[3]) ?? (m[1] ? (/r/i.test(m[1]) ? 'ZAR' : 'USD') : null)
+  const to = currencyCode(m[4])
+  if (!from || !to || from === to || !Number.isFinite(amount) || amount <= 0) return null
+  return { amount, from, to }
+}
+
 const INTENTS: Intent[] = [
+  /* Before the exchange-rate intent, which would otherwise catch "rate"
+     and list every basis instead of doing the sum that was asked for. */
+  {
+    id: 'convert',
+    test: new RegExp(String.raw`\d[^?]*\b(?:in|to|into|as|for)\s+(?:us\s+)?${CURRENCY_TOKEN}\b`, 'i'),
+    handle: async (_m, q) => {
+      const c = parseConversion(q)
+      if (!c) return null
+      const basis = /\bcash\b/.test(q) && (c.from === 'ZWG' || c.to === 'ZWG') ? 'cash' : 'official'
+
+      const r = await runTool('convert_currency', { amount: c.amount, from: c.from, to: c.to, basis })
+      if (!r.ok) return null
+      const d = r.data as {
+        input: number; from: string; to: string; basis_label: string
+        result: number; rate: number; rate_inverse: number; rate_date: string; via?: string
+      }
+
+      const fmt = (v: number, ccy: string) =>
+        ccy === 'USD' ? money(v, 'USD') : ccy === 'ZWG' ? money(v, 'ZWG') : `${ccy === 'ZAR' ? 'R' : 'P'}${v.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      const perUsd = d.from === 'USD' ? d.rate : d.to === 'USD' ? d.rate_inverse : null
+      const quoted = d.from === 'USD' ? d.to : d.from
+
+      const text = [
+        `**${fmt(d.input, d.from)} is ${fmt(d.result, d.to)}** at the ${d.basis_label.toLowerCase().replace(/\s*rate$/, '')} rate, as of ${d.rate_date}.`,
+        perUsd != null ? `That rate is ${perUsd.toFixed(4)} ${quoted === 'ZWG' ? 'ZiG' : quoted} per US$1.` : '',
+        d.via ? `Converted through the US dollar, since the two are not quoted against each other directly.` : '',
+        (c.from === 'ZWG' || c.to === 'ZWG') && basis === 'official'
+          ? 'Zimbabwe has several ZiG rates at once — official, interbank, informal and cash — and they differ by around half. Ask for "the cash rate" to see the street figure.'
+          : '',
+      ].filter(Boolean).join(' ')
+
+      return {
+        text,
+        toolCalls: [{ name: 'convert_currency', args: { amount: c.amount, from: c.from, to: c.to, basis }, result: r }],
+        sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+      }
+    },
+  },
+
   /**
    * "how much is rent in Kumalo" / "what does a 3-bedroom house cost in Harare"
    *
@@ -259,6 +333,31 @@ const INTENTS: Intent[] = [
     handle: async (_m, q) => {
       const num = q.match(/(\d[\d,]*)\s*km/i) ?? q.match(/(\d[\d,]*)/)
       const km = num ? Number(num[1].replace(/,/g, '')) : null
+
+      /* "How much is a litre of diesel?" has no distance in it, and used to
+         fall through to a catalogue search for "litre diesel" that found
+         nothing. It is the pump price being asked for. */
+      if (km == null && /\b(petrol|diesel|fuel)\b/i.test(q)) {
+        const which = /\bdiesel\b/i.test(q) && !/\bpetrol\b/i.test(q) ? ['diesel']
+          : /\bpetrol\b/i.test(q) && !/\bdiesel\b/i.test(q) ? ['petrol']
+          : ['petrol', 'diesel']
+        const calls: AssistantAnswer['toolCalls'] = []
+        const lines: string[] = []
+        for (const id of which) {
+          const r = await runTool('get_price', { item_id: id })
+          calls.push({ name: 'get_price', args: { item_id: id }, result: r })
+          if (!r.ok) continue
+          const d = r.data as { item: string; median: number; currency: string; unit: string; as_of: string }
+          lines.push(`**${d.item}**: ${money(d.median, d.currency)} per ${unitName(d.unit)}, as of ${d.as_of}.`)
+        }
+        if (!lines.length) return null
+        return {
+          text: [...lines, '', 'Pump prices are set by ZERA and change monthly. Ask about a trip — "fuel for 300 km" — and I will work out the cost.'].join('\n'),
+          toolCalls: calls,
+          sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+        }
+      }
+
       if (km == null || !Number.isFinite(km) || km <= 0) return null
 
       const type = /suv|truck|hilux|ranger|fortuner|4x4/i.test(q) ? 'suv'
@@ -427,7 +526,7 @@ const INTENTS: Intent[] = [
   // "how much is X" — a specific item
   {
     id: 'item_price',
-    test: /\b(price of|how much (is|are|does)|cost of)\b/i,
+    test: /\b(price of|price for|how much (is|are|does|do)|cost of|what (does|do|would) .{2,60}\bcost)\b/i,
     handle: async (_m, q) => {
       // Keep only letters and spaces. A search term is a product name; it
       // should never carry digits, currency symbols or punctuation from the
@@ -436,13 +535,46 @@ const INTENTS: Intent[] = [
       // verbatim would let an injected phrase like "rent is US$500" appear
       // to be something the platform said.
       const cleaned = q
-        .replace(/.*?(?:price of|how much (?:is|are|does)|cost of)\s*/i, '')
+        .replace(/.*?(?:price of|price for|how much (?:is|are|does|do)|cost of|what (?:does|do|would))\s*/i, '')
         .replace(/[^a-z\s]/gi, ' ')
-        .replace(/\b(a|an|the|cost|costs|in|zimbabwe|now|today|currently|is|are|for|of|per)\b/gi, ' ')
+        .replace(/\b(a|an|the|cost|costs|in|zimbabwe|now|today|currently|is|are|for|of|per|loaf|loaves|litre|liter|litres|bottle|packet|pack|bag|tin|can|bar|kg|kilo|kilogram|dozen|one|single)\b/gi, ' ')
         .trim()
-      const term = cleaned.split(/\s+/).filter(Boolean).slice(0, 3).join(' ').trim()
+      const words = cleaned.split(/\s+/).filter(Boolean).slice(0, 3)
+      const term = words.join(' ').trim()
       if (term.length < 3) return null
 
+      /* The pooled shelf price first: someone asking what bread costs
+         means bread, not one shop's branded loaf, and this is the figure
+         the site itself shows. */
+      const shop = await runTool('get_shop_price', { item: term })
+      /* Only when what it priced is what was asked about. The shelf's
+         classifier files paraffin under "fuel", and answering a paraffin
+         question with the pump price of petrol is worse than not
+         answering. A shared word is enough: "mealie meal" and "maize
+         meal" are the same thing. */
+      const pooledAs = String((shop.data as { item?: string } | undefined)?.item ?? '').toLowerCase().split(/\s+/)
+      const sameThing = pooledAs.some((w) => w.length >= 3 && words.some((t) => t.startsWith(w) || w.startsWith(t)))
+      if (shop.ok && sameThing) {
+        const d = shop.data as {
+          item: string; typical: number; usual_low: number; usual_high: number
+          products_pooled: number; unit: string; currency: string; as_of: string
+        }
+        return {
+          text: [
+            `**${d.item.charAt(0).toUpperCase() + d.item.slice(1)}** typically costs **${money(d.typical, d.currency)}** ${d.unit === 'count' ? 'an item' : `per ${unitName(d.unit)}`} in the shops we track.`,
+            d.usual_low !== d.usual_high
+              ? `Most of the shelf sits between ${money(d.usual_low, d.currency)} and ${money(d.usual_high, d.currency)}, across ${d.products_pooled} product${d.products_pooled === 1 ? '' : 's'}.`
+              : '',
+            `Prices as of ${d.as_of}.`,
+          ].filter(Boolean).join(' '),
+          toolCalls: [{ name: 'get_shop_price', args: { item: term }, result: shop }],
+          sources: [], assumptions: [], provider: 'deterministic', grounded: true,
+        }
+      }
+
+      /* The whole phrase only. Searching word by word looked helpful and
+         was not: "rent" found "line rental" and "kombi fare in Harare"
+         found a Harare–Mutare bus ticket, each quoted as the answer. */
       const search = await runTool('search_items', { query: term, limit: 5 })
       const matches = (search.data as { matches?: { id: string; name: string; has_current_price?: boolean }[] } | undefined)?.matches ?? []
       if (!matches.length) {
@@ -520,6 +652,59 @@ const INTENTS: Intent[] = [
     },
   },
 ]
+
+/**
+ * Which questions are sure enough of their shape to answer before asking
+ * a model.
+ *
+ * The intent patterns above are written for a fallback: when every model
+ * has failed, a loose match beats nothing, so "rate" alone is taken to
+ * mean the exchange rate. In front of a working model that is wrong —
+ * "what is the inflation rate?" would be answered with the ZiG's — so the
+ * fast path asks for more: the exchange rate named as such, electricity
+ * with a number of units, a fuel named by name. First match owns the
+ * question; if its intent cannot answer, the model gets it.
+ */
+const FAST: { id: string; test: RegExp; not?: RegExp }[] = [
+  { id: 'convert', test: INTENTS.find((i) => i.id === 'convert')!.test },
+  { id: 'inflation', test: /\b(inflation|cpi|consumer price index|poverty line)\b/i },
+  {
+    id: 'exchange_rate',
+    test: /\b(exchange rates?|cash rate|official rate|interbank|black market|parallel (?:market|rate)|usd to zig|zig to usd|dollar rate|zig rate|rates? (?:of|for) the (?:zig|us dollar|dollar))\b/i,
+    not: /\b(interest|inflation|vat|tax|mortgage|loan|transfer|fee|charge)\b/i,
+  },
+  { id: 'electricity', test: /\b\d[\d,]*\s*(?:units?|kwh)\b/i },
+  {
+    id: 'fuel',
+    test: /\b(petrol|diesel)\b|\b(fuel|drive|driving|trip)\b.*\b\d[\d,]*\s*km\b|\b\d[\d,]*\s*km\b.*\b(fuel|drive|driving|trip)\b/i,
+    not: /\b(better|should|engine|generator|shortage|queue)\b/i,
+  },
+  {
+    id: 'household_cost',
+    test: /\b(family of|household of|live on|afford|salary|income|cost of living|living costs?)\b/i,
+  },
+  { id: 'item_price', test: INTENTS.find((i) => i.id === 'item_price')!.test },
+]
+
+/**
+ * An answer only when the question is plainly one of the shapes above,
+ * and null otherwise. The assistant's fast path.
+ */
+export async function answerFast(question: string): Promise<AssistantAnswer | null> {
+  const q = question.toLowerCase().trim()
+
+  for (const f of FAST) {
+    if (!f.test.test(q) || f.not?.test(q)) continue
+    const intent = INTENTS.find((i) => i.id === f.id)
+    const m = intent && q.match(intent.test)
+    if (!intent || !m) return null
+    const answer = await intent.handle(m, q)
+    if (!answer) return null
+    answer.sources = answer.sources.length ? answer.sources : collectSources(answer.toolCalls)
+    return answer
+  }
+  return null
+}
 
 export async function answerDeterministically(question: string): Promise<AssistantAnswer> {
   const q = question.toLowerCase().trim()

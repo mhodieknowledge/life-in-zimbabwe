@@ -1,18 +1,14 @@
-import { cookies } from 'next/headers'
-import Link from 'next/link'
-import { Suspense } from 'react'
 import { homePower, homeEssentials, todaySnapshot, conversionRates } from '@/lib/home-data'
-import { SITUATION_COOKIE, parseSituation, planHref, householdLine } from '@/lib/situation'
-import { Icon } from '@/components/ui'
 import { Hero } from '@/components/home/Hero'
 import { AskBar } from '@/components/home/AskBar'
-import { BasketCard, BasketSkeleton } from '@/components/home/BasketCard'
+import { BasketCard } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
 import { MarketCard } from '@/components/home/MarketCard'
 import { AskCards } from '@/components/home/AskCards'
 import { StatCarousel } from '@/components/home/StatCarousel'
+import { MonthCard, FxFromUrl } from '@/components/home/Remembered'
 import { homeStatSlides } from '@/lib/stats'
-import type { Money } from '@/components/home/CurrencyToggle'
+import { soft } from '@/lib/errors'
 
 /**
  * The front door.
@@ -41,99 +37,61 @@ import type { Money } from '@/components/home/CurrencyToggle'
  * is not drawn.
  */
 
-export const dynamic = 'force-dynamic'
-
 /**
- * The basket, in its own boundary.
+ * Built once and served from cache, not rendered per visitor.
  *
- * Separated so the page can stream: on a cold cache the curation calls
- * a model, and the banner should not wait on it.
+ * It used to read a cookie and the query string, which made Next render
+ * it on every request: every visitor waited on the database for figures
+ * that are the same for everybody and change only when a collector runs.
+ * The two personal touches — the remembered household and the currency
+ * switches — now happen in the browser, so the page can be static.
+ *
+ * Five minutes is the ceiling on staleness; in practice the collector
+ * scheduler revalidates the page the moment new data lands, and a
+ * failed rebuild leaves the last good page in place.
  */
-async function BasketSection({
-  currency,
-  rate,
-  otherCurrency,
-}: {
-  currency: Money
-  rate: number | null
-  otherCurrency: Money
-}) {
-  const basket = await homeEssentials(2, 2)
-  if (!basket || !basket.lines.length) return null
-  return (
-    <BasketCard basket={basket} currency={currency} rate={rate} otherCurrency={otherCurrency} />
-  )
-}
+export const revalidate = 300
 
-type SP = Record<string, string | string[] | undefined>
-
-const one = (sp: SP, k: string) => (Array.isArray(sp[k]) ? (sp[k] as string[])[0] : (sp[k] as string | undefined))
-const asMoney = (v: string | undefined): Money => (v === 'zwg' ? 'zwg' : 'usd')
-
-export default async function Home({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams
-  const remembered = parseSituation((await cookies()).get(SITUATION_COOKIE)?.value)
-
-  const [power, today, fx, slides] = await Promise.all([
-    homePower(), todaySnapshot(), conversionRates(), homeStatSlides(),
+export default async function Home() {
+  /* Each card is independent. One card's data failing costs that card,
+     not the page — the banner, the question box and the planner link
+     need no data at all. */
+  const [power, today, fx, slides, basket] = await Promise.all([
+    soft('home:power', homePower),
+    soft('home:today', todaySnapshot),
+    soft('home:fx', conversionRates),
+    soft('home:stats', homeStatSlides),
+    soft('home:basket', () => homeEssentials(2, 2)),
   ])
 
-  /* Each card holds its own choice, because each converts at its own
-     rate — a till rate for the trolley, the government's for a ZESA
-     token. One switch over two different rates would be the mistake. */
-  const basketFx = asMoney(one(sp, 'basket'))
-  const powerFx = asMoney(one(sp, 'power'))
-
-  const planLink = remembered ? planHref(remembered) : '/plan'
+  /* Nothing at all came back: the database is unreachable. Throwing here
+     rather than rendering an empty board is deliberate — a failed rebuild
+     keeps serving the last good page, where an empty one would replace
+     it. The build itself is the exception, so an image can be built
+     without a database attached. */
+  if (!power && !today && !fx && !slides && !basket && process.env.NEXT_PHASE !== 'phase-production-build') {
+    throw new Error('Front page data unavailable')
+  }
 
   return (
     <div className="liz-home">
-      <Hero
-        ctaHref={planLink}
-        ctaLabel={remembered ? 'See your month' : 'Build your monthly picture'}
-      />
+      <Hero />
 
       <AskBar />
 
       <div className="page liz-board">
         {/* Cost of living — the two figures a household can read without
             answering anything. */}
-        <Suspense fallback={<BasketSkeleton />}>
-          <BasketSection
-            currency={basketFx}
-            rate={fx.store?.rate ?? null}
-            otherCurrency={powerFx}
-          />
-        </Suspense>
+        {basket && basket.lines.length > 0 && <BasketCard basket={basket} rate={fx?.store?.rate ?? null} />}
 
         {/* Straight under the basket, where somebody who has just read
             what a month of groceries costs is closest to wanting their
             own figure. It was three cards further down. */}
-        <Link href={planLink} className="liz-card liz-monthcard">
-          <span className="liz-monthcard__text">
-            <span className="liz-monthcard__eyebrow">Your month</span>
-            <span className="liz-monthcard__title">Build your personal monthly picture</span>
-            <span className="liz-monthcard__sub">
-              {remembered
-                ? `Picking up where you left off — ${householdLine(remembered.adults, remembered.children)}.`
-                : 'Your home, your household, your shopping, your power — worked out line by line.'}
-            </span>
-          </span>
-          <span className="liz-monthcard__go" aria-hidden>
-            <Icon name="arrow_forward" size={20} />
-          </span>
-        </Link>
+        <MonthCard />
 
-        {power && (
-          <PowerCard
-            power={power}
-            currency={powerFx}
-            rate={fx.government?.rate ?? null}
-            otherCurrency={basketFx}
-          />
-        )}
+        {power && <PowerCard power={power} rate={fx?.government?.rate ?? null} />}
 
-        <MarketCard quotes={today.quotes} fuel={today.fuel} />
+        {today && <MarketCard quotes={today.quotes} fuel={today.fuel} />}
 
         <AskCards />
 
@@ -141,7 +99,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
 
       {/* ZIMSTAT's figures, one at a time, where the second banner was.
           The month planner it advertised is already two cards up. */}
-      <StatCarousel slides={slides} />
+      {slides && slides.length > 0 && <StatCarousel slides={slides} />}
+
+      <FxFromUrl names={FX_SWITCHES} />
     </div>
   )
 }
+
+const FX_SWITCHES = ['basket', 'power']

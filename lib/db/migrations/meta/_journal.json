@@ -15,6 +15,13 @@
       "when": 1789827007578,
       "tag": "0001_smart_reptil",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790549383813,
+      "tag": "0002_chilly_richard_fisk",
+      "breakpoints": true
     }
   ]
 }

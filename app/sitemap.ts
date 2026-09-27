@@ -2,7 +2,8 @@ import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/site-url'
 import { categorySummaries } from '@/lib/db/queries'
 
-export const dynamic = 'force-dynamic'
+/* Rebuilt hourly and after each collection run, not per crawler hit. */
+export const revalidate = 3600
 
 const BASE = SITE_URL
 

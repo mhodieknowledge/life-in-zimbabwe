@@ -23,6 +23,7 @@ import { computeTransport } from './transport'
 import { computeAffordability, type AffordabilityResult } from './affordability'
 import { tryConvert } from '../currency'
 import type { CostLine, HouseholdCost, HouseholdProfile, SourceRef } from './types'
+import { todayISO } from '../today'
 
 /**
  * Equivalence scales (methodology C2).
@@ -332,7 +333,7 @@ async function electricityLine(p: HouseholdProfile, currency: string): Promise<C
   let amount = r.value
   const warnings = [...r.warnings]
   if (r.currency !== currency) {
-    const c = await tryConvert(r.value, r.currency, currency, p.rateBasis, r.asOf ?? new Date().toISOString().slice(0, 10))
+    const c = await tryConvert(r.value, r.currency, currency, p.rateBasis, r.asOf ?? todayISO())
     if (c) amount = c.value
     else warnings.push(`Could not convert the electricity tariff from ${r.currency} to ${currency} at the ${p.rateBasis} rate.`)
   }
@@ -544,7 +545,7 @@ export async function computeHouseholdAffordability(p: HouseholdProfile, currenc
 
   let income = p.incomeMonthly
   if (p.incomeCurrency !== currency) {
-    const c = await tryConvert(income, p.incomeCurrency, currency, p.rateBasis, new Date().toISOString().slice(0, 10))
+    const c = await tryConvert(income, p.incomeCurrency, currency, p.rateBasis, todayISO())
     income = c?.value ?? income
   }
 
