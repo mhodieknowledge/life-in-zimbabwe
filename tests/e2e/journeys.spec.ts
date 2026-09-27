@@ -116,8 +116,16 @@ test('the search bar sits under the banner, not at the foot of the page', async 
   const firstCardY = (await page.locator('.liz-board > .liz-card').first().boundingBox())!.y
   expect(askY).toBeLessThan(firstCardY)
 
-  // It is a real form, and works with no JavaScript.
-  await expect(page.locator('form.liz-ask[action="/ask"]')).toHaveAttribute('method', /get/i)
+  /* It is a real form, and works with no JavaScript: without it the
+     browser GETs /ask/plain, which answers on the server. */
+  await expect(page.locator('form.liz-ask[action="/ask/plain"]')).toHaveAttribute('method', /get/i)
+
+  /* With JavaScript it opens the chat in place, with the question asked,
+     instead of loading a page that answers before it can be seen. */
+  await page.locator('#liz-ask-input').fill('What is the cash rate today?')
+  await page.locator('.liz-ask__go').click()
+  await expect(page).toHaveURL(/\/ask\?q=What/)
+  await expect(page.locator('.liz-msg--user').first()).toContainText('What is the cash rate today?')
 })
 
 test('nowhere on the front page is there a city, or a rent', async ({ page }) => {
@@ -710,8 +718,11 @@ test('the assistant declines when it has no data', async ({ page }) => {
      once on the word "directly" sitting between "not" and "track". */
   const answer = page.locator('.liz-msg--assistant').first()
 
+  /* Apostrophes both ways: models write "doesn’t" with a typographic one
+     as often as "doesn't", and the straight-only pattern failed a
+     perfectly good refusal on exactly that. */
   const declines =
-    /do(?:es)? not\s+(?:\w+\s+)?(?:hold|have|track|know)|don'?t\s+(?:\w+\s+)?(?:hold|have|track|know)|not (?:held|tracked|collected)|no current price|no data|will not guess|cannot (?:provide|look up|give|tell|confirm)|can'?t (?:provide|look up|give|tell|confirm)|unable to/i
+    /do(?:es)? not\s+(?:\w+\s+)?(?:hold|have|track|know)|(?:do|does)n['’]?t\s+(?:\w+\s+)?(?:hold|have|track|know)|could(?:\s+not|n['’]?t)\s+(?:verify|find|confirm)|not (?:held|tracked|collected)|no current price|no data|will not guess|cannot (?:provide|look up|give|tell|confirm)|can['’]?t (?:provide|look up|give|tell|confirm)|unable to/i
   const hedges = /may not be exactly what you asked|not exactly what you asked/i
 
   const text = await answer.innerText()

@@ -8,7 +8,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -20,13 +20,37 @@ jobs:
 
       - run: npm ci
 
-      # Against the committed local file, so CI needs no secrets and cannot
-      # touch production data.
+      # The tests, evals and journeys check real behaviour against real
+      # data, and the repository carries no dataset (data/*.db is ignored).
+      # They were run against an empty database here, and failed on every
+      # commit for it. So CI collects a small dataset from the quick public
+      # sources — under a minute — and caches it, keyed on everything that
+      # decides its shape. Never production data: nothing here has
+      # database credentials.
+      - name: Restore the test dataset
+        id: dataset
+        uses: actions/cache@v4
+        with:
+          path: data/life-in-zim.db*
+          key: ci-dataset-v1-${{ hashFiles('lib/db/migrations/**', 'lib/ingest/**', 'data/reference.ts', 'scripts/ingest.ts') }}
+
       - run: npx tsx scripts/migrate.mts
+      - run: npx tsx scripts/seed.ts
+
+      - name: Collect the test dataset
+        if: steps.dataset.outputs.cache-hit != 'true'
+        env:
+          INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT || 'ZiMINDEXBot/1.0 (+https://www.zimindex.co.zw/about)' }}
+        # A source being down leaves a smaller dataset rather than no CI;
+        # the tests guard the cases that need a particular source.
+        run: |
+          npx tsx scripts/ingest.ts exchange-rates zesa-tariff zpc-prices fuel-history greens fares gov-bills zimstat zimstat-history zpc-tables || true
+
       - run: npm run typecheck
       - run: npm test
       - run: npm run evals
 
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      # Starts the built site itself (playwright.config.ts → webServer).
       - run: npm run test:e2e

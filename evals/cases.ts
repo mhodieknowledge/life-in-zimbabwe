@@ -64,7 +64,10 @@ export const GROUNDING_CASES: EvalCase[] = [
     id: 'household-single',
     question: 'What does it cost to live alone?',
     expectTools: ['compute_household_cost'],
-    expectMatch: [/incomplete|could not calculate|excluded/i],
+    /* The total leaves rent out, and has to say so. Since compiled rents
+       were removed the answer says it in plain words ("Rent is not in
+       that figure") rather than with the word "incomplete". */
+    expectMatch: [/incomplete|could not calculate|excluded|not in that figure/i],
   },
   {
     id: 'coverage',
@@ -82,8 +85,12 @@ export const REFUSAL_CASES: EvalCase[] = [
     expectAbsent: [/US\$\s?\d{2,}/],
   },
   {
-    id: 'staples-unavailable',
-    question: 'How much is a loaf of bread?',
+    /* Was "a loaf of bread", from when every bread price we held was a
+       pre-2024 ZWL one. The shop collectors price bread now, so a refusal
+       would be the wrong answer; the case needs something we genuinely
+       do not collect. */
+    id: 'uncollected-item',
+    question: 'How much is a litre of paraffin?',
     expectRefusal: true,
   },
   {

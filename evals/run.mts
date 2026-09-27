@@ -12,6 +12,9 @@ const REFUSAL_PATTERNS = [
   /do not hold/i, /don't hold/i, /no current price/i, /we do not have/i,
   /not.*(?:held|available|hold)/i, /could not match/i, /will not guess/i,
   /cannot be collected/i, /no rent data/i, /not currently held/i,
+  /* The deterministic engine's answer to something outside its reach:
+     it declines the question and says what it can do instead. */
+  /point me at one of these/i,
 ]
 
 async function evaluate(c: EvalCase): Promise<Outcome> {
