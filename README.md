@@ -30,7 +30,7 @@ No configuration needed: with an empty environment it uses a local SQLite file a
 
 No API keys are required. The AI assistant runs on a deterministic engine when no language-model provider is configured, and answers the core questions with full grounding.
 
-To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — Vercel, Turso and GitHub Actions, all on free tiers, with every environment variable and where to set it.
+To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**: one server running Docker (Oracle Cloud's Always Free tier is the recommended home), with the site, the collector scheduler and HTTPS in three containers. **[docs/MIGRATION.md](docs/MIGRATION.md)** is the step-by-step move from Vercel + Turso.
 
 To create an administrator for moderation:
 
@@ -63,7 +63,7 @@ Collectors: `exchange-rates`, `zesa-tariff`, `zpc-prices`, `fuel-history`, `zims
 | AI | Provider adapter + deterministic engine | No lock-in; works with zero keys |
 | Auth | Session cookies + scrypt | Accounts exist only for moderation and saved work; browsing is never gated |
 
-Deployment is a single Docker image with a persistent volume (`compose.yaml`), with collectors running as a separate scheduled service so a slow source can never block a page render.
+Deployment is a single Docker image run as three services (`compose.yaml`): the site, a scheduler that runs the collectors in its own process so a slow source can never block a page render, and Caddy for HTTPS. The database is a SQLite file on the server's disk, backed up nightly.
 
 ## The rules the code enforces
 
