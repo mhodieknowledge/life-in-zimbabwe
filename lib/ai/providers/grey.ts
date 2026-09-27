@@ -137,34 +137,80 @@ function toolProtocol(tools: ToolSpec[]): string {
   ].join('\n')
 }
 
-/** Pull one JSON object out of a reply that may be fenced or padded. */
+/**
+ * Every complete top-level JSON object in a reply, in order.
+ *
+ * Braces inside strings are skipped, and quotes in the prose around the
+ * objects are ignored, so chatter and apostrophes do not throw it off.
+ */
+function jsonObjects(s: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = []
+  let depth = 0
+  let start = -1
+  let inString = false
+  let escaped = false
+
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (c === '\\') escaped = true
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"' && depth > 0) inString = true
+    else if (c === '{') {
+      if (depth === 0) start = i
+      depth++
+    } else if (c === '}' && depth > 0) {
+      depth--
+      if (depth === 0 && start >= 0) {
+        try {
+          const o = JSON.parse(s.slice(start, i + 1)) as unknown
+          if (o && typeof o === 'object' && !Array.isArray(o)) out.push(o as Record<string, unknown>)
+        } catch {
+          /* Not JSON after all; keep scanning. */
+        }
+        start = -1
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Read the protocol out of a reply that may be fenced, padded, or — against
+ * the instructions — carry more than one object.
+ *
+ * A model will sometimes send a tool call and a placeholder answer in one
+ * reply: {"tool": "get_data_coverage", ...}{"answer": "I'll check first."}.
+ * This used to be read as one object from the first brace to the last,
+ * which does not parse, so the whole string went back as prose and a
+ * reader was shown the raw protocol. The call is what the model meant to
+ * do first, so it wins; the answer is only taken when there is no call.
+ */
 export function parseProtocol(raw: string): { text: string; toolCalls: ProviderResponse['toolCalls'] } {
   let t = raw.trim()
 
   const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/)
   if (fenced) t = fenced[1].trim()
 
-  const start = t.indexOf('{')
-  const end = t.lastIndexOf('}')
-  if (start >= 0 && end > start) {
-    try {
-      const o = JSON.parse(t.slice(start, end + 1)) as Record<string, unknown>
+  const objects = jsonObjects(t)
 
-      if (typeof o.tool === 'string' && o.tool) {
-        return {
-          text: '',
-          toolCalls: [{
-            id: `grey-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            name: o.tool,
-            args: (o.args && typeof o.args === 'object' ? o.args : {}) as Record<string, unknown>,
-          }],
-        }
-      }
-      if (typeof o.answer === 'string') return { text: o.answer, toolCalls: [] }
-    } catch {
-      /* Not JSON after all. Fall through and treat it as prose. */
+  const call = objects.find((o) => typeof o.tool === 'string' && o.tool)
+  if (call) {
+    return {
+      text: '',
+      toolCalls: [{
+        id: `grey-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: call.tool as string,
+        args: (call.args && typeof call.args === 'object' ? call.args : {}) as Record<string, unknown>,
+      }],
     }
   }
+
+  const answer = objects.find((o) => typeof o.answer === 'string')
+  if (answer) return { text: answer.answer as string, toolCalls: [] }
 
   /* A model that ignored the protocol still said something. Hand it back
      as plain text — the layer above validates every numeral in it against

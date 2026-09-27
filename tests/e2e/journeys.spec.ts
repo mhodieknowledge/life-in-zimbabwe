@@ -504,8 +504,11 @@ test('food offers a ready-made basket or the shelf, and both land on a list', as
 })
 
 test('an item can be taken out of the basket, and a quantity corrected', async ({ page }) => {
+  /* Items from the sources every dataset has, CI's included. The oil
+     was a TM Pick n Pay one, which only some days' slice of that
+     thousand-page catalogue contains. */
   const url = '/plan?adults=2&children=0&open=food'
-    + '&foodItems=covo,alpha-roller-meal-1x,d-lite-cooking-oil'
+    + '&foodItems=covo,alpha-roller-meal-1x,raha-cooking-oil-1x'
   await open(page, url)
 
   const rows = page.locator('.liz-goods--edit .liz-good')
@@ -756,7 +759,10 @@ test('the contribution form is reachable without an account and states the proce
 test('charts carry text alternatives for screen readers', async ({ page }) => {
   // Charts are SVG where a path is needed and HTML where the chart is
   // really a ledger with bars. Both must be readable without sight.
-  for (const path of ['/data', '/trends?item=petrol']) {
+  /* Margarine rather than petrol: petrol's history comes from a site
+     that refuses cloud IP addresses, so CI never holds it, while this
+     series comes from a source every dataset has. */
+  for (const path of ['/data', '/trends?item=margarine']) {
     await open(page, path)
 
     const svgCharts = page.locator('svg[role="img"]')

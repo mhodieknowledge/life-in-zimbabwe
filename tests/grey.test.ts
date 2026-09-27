@@ -36,6 +36,19 @@ describe('the Grey tool protocol', () => {
     expect(r.text).toBe('A loaf costs about US$1.00.')
   })
 
+  it('takes the tool call when a model sends a call and an answer together', () => {
+    /* Seen in production: the reader was shown this string verbatim. */
+    const r = parseProtocol('{"tool":"get_data_coverage","args":{}}{"answer":"I\u2019ll check what ZiMINDEX holds first."}')
+    expect(r.toolCalls).toHaveLength(1)
+    expect(r.toolCalls[0].name).toBe('get_data_coverage')
+    expect(r.text).toBe('')
+  })
+
+  it('is not thrown by braces inside strings or quotes in the chatter', () => {
+    const r = parseProtocol('Here\'s my "answer": {"answer": "Rates are {official} and {cash}."}')
+    expect(r.text).toBe('Rates are {official} and {cash}.')
+  })
+
   it('gives a tool call with no args an empty object rather than dropping it', () => {
     const r = parseProtocol('{"tool": "get_exchange_rates"}')
     expect(r.toolCalls[0]?.args).toEqual({})

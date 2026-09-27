@@ -2,7 +2,17 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   serverExternalPackages: ['@libsql/client'],
-  images: { formats: ['image/avif', 'image/webp'] },
+  images: {
+    /* WebP only. AVIF is about 40% smaller and four to six times slower to
+       encode: the product grid asks for sixty images at once, and on a
+       two-core server a burst of AVIF encodes held up every other
+       response for seconds after each deploy. */
+    formats: ['image/webp'],
+    /* The product photos change with a deploy, not by the minute. The
+       sixty-second default had a busy server re-encoding the whole grid
+       every minute. */
+    minimumCacheTTL: 7 * 24 * 60 * 60,
+  },
   experimental: {
     /* Keep a page the reader has just seen in the browser's router cache
        for half a minute, so going back to it — or tapping the same tab
