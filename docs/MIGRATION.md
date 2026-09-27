@@ -31,7 +31,7 @@ RAM and up to 200 GB of disk**, free with no time limit. Pick
 | | Vercel + Turso (before) | Oracle Always Free (after) |
 |---|---|---|
 | Cost | Free until a quota runs out, then down | Free, and nothing is metered per row or per request |
-| Where it runs | US East, about 250 ms from Harare | Johannesburg, about 30–50 ms from Harare |
+| Where it runs | US East (Vercel's default region), a round trip of roughly a quarter-second from Harare | Johannesburg, typically tens of milliseconds from Harare |
 | Cold starts | Yes: a sleeping function takes seconds to wake | None: always on |
 | Database | Across the internet, a round trip per query | A file on the same disk, microseconds per query |
 | Background jobs | Separate (GitHub Actions) | On the same machine (the `scheduler` service) |
@@ -235,8 +235,8 @@ Import data from Turso → Run workflow**. It uses the `TURSO_DATABASE_URL`
 and `TURSO_AUTH_TOKEN` secrets the repository already has.
 
 It copies everything (the price history, contributions and admin accounts)
-in about a minute, costing one read of each row. The site is paused for
-that minute, and the scheduler rebuilds every page when it restarts.
+in a minute or two, costing one read of each row. The site is paused while
+it runs, and the scheduler rebuilds every page when it restarts.
 
 This **replaces** the database the server built in step 5 with Turso's. The
 prices collected in the few days between are collected again by the next
