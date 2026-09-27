@@ -347,6 +347,13 @@ docker compose up -d
   machine. CI now collects and caches a small real dataset, and the browser
   tests start their own server.
 - Stale test and eval expectations were updated to match what the product
-  now correctly does. Two real assistant bugs were fixed: paraffin was
-  answered with the price of petrol, and a correct refusal written with a
-  curly apostrophe was not recognised as a refusal.
+  now correctly does. The test for recognising a refusal also learned the
+  curly apostrophe ("doesn’t hold"), which failed a correct answer.
+- Three real assistant bugs were fixed. Paraffin was answered with the
+  price of petrol. Search checked which matches had a price by reading
+  every observation. And when a free model sent a tool call and a
+  placeholder answer in one reply, the reader was shown the raw protocol
+  text (`{"tool":"get_data_coverage",…}{"answer":"I'll check…"}`).
+- Product images are encoded as WebP only, cached for a week. AVIF was
+  4–6× slower to encode, and a burst of sixty stalled the server for
+  seconds after each deploy.
