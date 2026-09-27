@@ -3,6 +3,13 @@ name: Collect prices
 # Collectors run here rather than in the web process, so a slow government
 # PDF can never block a page render, and so the app host does not need a
 # background worker.
+#
+# ONLY for a hosted (Turso) database. On a self-hosted server the database
+# is a file on the server's own disk, which Actions cannot reach; the
+# `scheduler` service in compose.yaml runs these same collectors on the
+# same timetable there. So the timetable here is off unless the repository
+# variable COLLECT_IN_ACTIONS is set to `true`. Running it by hand always
+# works.
 on:
   schedule:
     # Fast-moving and cheap: exchange rates and the electricity tariff.
@@ -32,6 +39,7 @@ concurrency:
 
 jobs:
   collect:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.COLLECT_IN_ACTIONS == 'true' }}
     runs-on: ubuntu-latest
     # The long one is the thousand-page shop crawl.
     timeout-minutes: 90
@@ -106,3 +114,17 @@ jobs:
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+
+      # Tell the site the data changed, so pages rebuild now rather than
+      # when their timers lapse. Skipped unless both are configured.
+      - name: Refresh the site
+        if: ${{ always() }}
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$REVALIDATE_SECRET" ]; then
+            echo "SITE_URL or REVALIDATE_SECRET not set; pages will refresh on their own timers."
+            exit 0
+          fi
+          curl -fsS -X POST -H "authorization: Bearer $REVALIDATE_SECRET" "$SITE_URL/api/revalidate" || true

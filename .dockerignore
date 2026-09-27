@@ -1,9 +1,16 @@
 node_modules
 .next
 .git
+.github
 .cache
+.env
+.env.*
+!.env.example
 data/*.db*
+data/backups
 test-results
 playwright-report
+coverage
+screenshots
 /tmp
 *.log

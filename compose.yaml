@@ -1,56 +1,89 @@
+# ZiMINDEX on one server.
+#
+#   app        the site, on port 3000 inside the network
+#   scheduler  collectors on a timetable, nightly backups, cache refresh
+#   caddy      HTTPS on 80/443, certificates from Let's Encrypt
+#
+# The database is one SQLite file on the `zimindex-data` volume, shared by
+# the site and the scheduler. Backups land beside it in /data/backups.
+#
+# Settings come from `.env` next to this file — copy `.env.example`.
+#
+#   docker compose up -d --build        start or update everything
+#   docker compose logs -f scheduler    watch the collectors
+#
+# Without a domain (a local trial, or before DNS points here), start the
+# site and the scheduler only and browse to http://localhost:3000:
+#
+#   docker compose up -d --build app scheduler
+
+# Fixed, so volume names do not depend on the folder this sits in:
+# the database volume is always `zimindex_zimindex-data`.
+name: zimindex
+
+x-zimindex: &zimindex
+  build:
+    context: .
+    args:
+      GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
+  image: zimindex:latest
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - zimindex-data:/data
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
 services:
   app:
-    build: .
+    <<: *zimindex
+    # Loopback only: reachable from this machine (and an SSH tunnel), never
+    # from the internet, which goes through Caddy.
     ports:
-      - "3000:3000"
-    volumes:
-      - lifeinzim-data:/data
+      - '127.0.0.1:3000:3000'
     environment:
       DATABASE_PATH: /data/life-in-zim.db
-      # Optional. With none of these set the assistant runs on its
-      # deterministic engine and the site is fully functional.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
-      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
-      # Canonical URLs, Open Graph tags, sitemap.xml and robots.txt.
-      SITE_URL: ${SITE_URL:-http://localhost:3000}
-    # On a fresh volume the database file does not exist yet. Both scripts
-    # are idempotent — the migrator tracks what it has applied and the seed
-    # upserts — so running them on every boot costs a second and removes
-    # the cold-start race with the ingest service.
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        npx tsx scripts/migrate.mts
-        npx tsx scripts/seed.ts
-        exec npm run start
-    restart: unless-stopped
+      PORT: '3000'
 
-  # Only for a fully self-hosted deployment. The documented architecture
-  # runs collectors in GitHub Actions instead (.github/workflows/ingest.yml),
-  # which is why this service is behind a profile: `docker compose
-  # --profile self-hosted up`.
-  ingest:
-    profiles: ['self-hosted']
-    build: .
-    volumes:
-      - lifeinzim-data:/data
+  scheduler:
+    <<: *zimindex
+    command: ['node', '--import', 'tsx', 'scripts/scheduler.mts']
+    # The scheduler is not a web server; the image's liveness check does
+    # not apply to it.
+    healthcheck:
+      disable: true
     environment:
       DATABASE_PATH: /data/life-in-zim.db
-      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-LifeInZimBot/0.1 (+https://lifeinzim.co.zw/about/data)}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        while true; do
-          npx tsx scripts/migrate.mts
-          npx tsx scripts/seed.ts
-          npx tsx scripts/ingest.ts exchange-rates zpc-prices zesa-tariff
-          sleep 21600
-          npx tsx scripts/ingest.ts zimstat fuel-history
-          sleep 21600
-        done
+      APP_URL: http://app:3000
+      INGEST_CACHE_DIR: /data/cache/ingest
+      # The shops crawl is about a thousand pages. The eight-minute
+      # default suits a quick collector, not that one.
+      COLLECTOR_BUDGET_MS: '2700000'
+    depends_on:
+      - app
+
+  caddy:
+    image: caddy:2
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
     restart: unless-stopped
 
 volumes:
-  lifeinzim-data:
+  zimindex-data:
+  caddy-data:
+  caddy-config:

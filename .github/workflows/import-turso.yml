@@ -1,0 +1,63 @@
+name: Import data from Turso
+
+# One click: copy everything from the old Turso database onto the server —
+# the price history, contributions and admin accounts — replacing the
+# database the server built for itself. Run it once, after Turso's monthly
+# read quota has reset (the 1st of the month) or after upgrading Turso.
+#
+# Uses the TURSO_DATABASE_URL and TURSO_AUTH_TOKEN secrets the old
+# collector workflow already has, and the same SSH settings as Deploy.
+# The database it replaces is kept on the server, not deleted.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: ${{ vars.DEPLOY_HOST != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'ubuntu' }}
+
+    steps:
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN" ]; then printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts; else ssh-keyscan -H "$HOST" > ~/.ssh/known_hosts; fi
+          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  ServerAliveInterval 30\n' \
+            "$HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Copy Turso onto the server
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          if [ -z "$TURSO_DATABASE_URL" ]; then
+            echo "::error::TURSO_DATABASE_URL is not set in this repository's secrets."
+            exit 1
+          fi
+          # The credentials travel on stdin, not on a command line where
+          # the server's process list would show them.
+          printf 'TURSO_DATABASE_URL=%s\nTURSO_AUTH_TOKEN=%s\n' "$TURSO_DATABASE_URL" "$TURSO_AUTH_TOKEN" | ssh server '
+            set -e
+            umask 077
+            cat > /tmp/turso.env
+            set -a; . /tmp/turso.env; set +a
+            rm -f /tmp/turso.env
+            cd /opt/zimindex/app
+            docker compose stop app scheduler
+            status=0
+            docker compose run --rm --no-deps -e TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN scheduler \
+              node --import tsx scripts/export-turso.mts --out /data/life-in-zim.db --force || status=$?
+            docker compose up -d
+            exit $status'

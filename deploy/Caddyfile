@@ -1,0 +1,23 @@
+# HTTPS for ZiMINDEX. Caddy obtains and renews the certificates itself.
+#
+# The canonical address is www.<DOMAIN> (lib/site-url.ts), so the bare
+# domain redirects there permanently.
+
+{$DOMAIN} {
+	redir https://www.{$DOMAIN}{uri} permanent
+}
+
+www.{$DOMAIN} {
+	encode zstd gzip
+
+	# Next.js fingerprints these; they can be cached for a year.
+	@static path /_next/static/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	reverse_proxy app:3000
+}

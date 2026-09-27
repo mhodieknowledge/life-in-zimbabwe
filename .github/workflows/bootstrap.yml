@@ -1,7 +1,11 @@
 name: Set up the database
 
-# One-time setup, run from a button so no terminal is needed:
-# migrations, reference data, the starting dataset, and an admin account.
+# One-time setup of a HOSTED (Turso) database, run from a button so no
+# terminal is needed: migrations, reference data, the starting dataset, and
+# an admin account.
+#
+# Not needed on the self-hosted server: its scheduler does all of this on
+# first start (docs/MIGRATION.md).
 #
 # Safe to re-run. Migrations track what they have applied, the seed upserts,
 # the import skips rows that already exist, and creating an admin that

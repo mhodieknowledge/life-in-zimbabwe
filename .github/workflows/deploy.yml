@@ -1,0 +1,106 @@
+name: Deploy
+
+# Ships the site to the server on every push to main — the part of Vercel
+# worth keeping. The code is copied up over SSH and the server builds and
+# restarts its own containers, so this works whatever the server's CPU
+# architecture (Oracle's free instances are ARM). On a brand-new server
+# the first run also installs Docker, so no terminal is needed at all.
+#
+# Dormant until configured. Under Settings → Secrets and variables → Actions:
+#
+#   Variables:  DEPLOY_HOST   the server's public IP or hostname
+#               DEPLOY_USER   the SSH user (ubuntu on Oracle's images)
+#   Secrets:    DEPLOY_SSH_KEY      the private key the server accepts —
+#                                   e.g. the one Oracle generated for it
+#               SERVER_ENV          the server's settings: the contents of
+#                                   .env (see .env.example). Written to the
+#                                   server on every deploy when set; when
+#                                   not set, the server's own .env is kept
+#               DEPLOY_KNOWN_HOSTS  optional: the server's host key line
+#                                   (`ssh-keyscan <host>`); without it the
+#                                   key is trusted on first use
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.DEPLOY_HOST != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'ubuntu' }}
+      APP_DIR: /opt/zimindex/app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::DEPLOY_SSH_KEY is not set. See the comment at the top of this workflow."
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN" ]; then
+            printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$HOST" > ~/.ssh/known_hosts
+          fi
+          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  ServerAliveInterval 30\n' \
+            "$HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Prepare the folder
+        run: ssh server "sudo mkdir -p $APP_DIR && sudo chown -R \"\$(id -un):\$(id -gn)\" /opt/zimindex"
+
+      - name: Copy the code to the server
+        # .env on the server holds its secrets and is never overwritten by
+        # this; the database lives in a Docker volume, not in this folder.
+        run: |
+          rsync -az --delete \
+            --exclude '.git' --exclude 'node_modules' --exclude '.next' \
+            --exclude '.env' --exclude 'data/*.db*' --exclude '.cache' \
+            ./ "server:$APP_DIR/"
+
+      - name: Install Docker on a new server
+        run: ssh server "command -v docker >/dev/null 2>&1 && echo 'Docker already installed.' || bash $APP_DIR/deploy/setup-server.sh"
+
+      - name: Write the server's settings
+        env:
+          SERVER_ENV: ${{ secrets.SERVER_ENV }}
+        run: |
+          if [ -n "$SERVER_ENV" ]; then
+            printf '%s\n' "$SERVER_ENV" | tr -d '\r' | ssh server "umask 077 && cat > $APP_DIR/.env"
+            echo "Settings written from SERVER_ENV."
+          elif ssh server "test -f $APP_DIR/.env"; then
+            echo "Keeping the server's own .env."
+          else
+            echo "::warning::No SERVER_ENV secret and no .env on the server: starting with defaults. Set DOMAIN and REVALIDATE_SECRET — see .env.example."
+          fi
+
+      - name: Build and restart
+        run: ssh server "cd $APP_DIR && GIT_COMMIT_SHA=${{ github.sha }} docker compose up -d --build --remove-orphans && docker image prune -f"
+
+      - name: Check the site answers
+        run: |
+          ssh server '
+            for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:3000/api/health?live=1" >/dev/null; then
+                echo "The site is up."; exit 0
+              fi
+              sleep 4
+            done
+            echo "::error::The site did not answer within two minutes."
+            cd /opt/zimindex/app && docker compose logs --tail 80 app
+            exit 1'
