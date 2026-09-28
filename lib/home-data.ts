@@ -34,8 +34,12 @@ import { essentialsBasket } from './calc/staples'
 import { adviseElectricity } from './calc/electricity'
 import type { Lifestyle } from './calc/budget'
 
-/** Five minutes, the same figure the statically-revalidated pages use. */
-const TTL = 300
+/**
+ * An hour. Freshness does not come from this timer: the collector
+ * workflow revalidates the `home` tag the moment new data lands. The
+ * timer is only the backstop, and every expiry is a set of queries.
+ */
+const TTL = 3600
 
 /** For `revalidateTag('home')`, should the TTL ever become too slow. */
 const TAG = 'home'

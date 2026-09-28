@@ -115,7 +115,7 @@ async function load(quote: FxQuote, since: string | null): Promise<FxHistory> {
   return { quote, rows: out, columns, latest, first: out.length ? out[out.length - 1].date : null }
 }
 
-export const fxHistory = unstable_cache(load, ['v1', 'fx:history'], { revalidate: 300, tags: ['home'] })
+export const fxHistory = unstable_cache(load, ['v1', 'fx:history'], { revalidate: 3600, tags: ['home'] })
 
 export const COLUMN_LABEL: Record<FxColumn, string> = {
   mid: 'Mid',

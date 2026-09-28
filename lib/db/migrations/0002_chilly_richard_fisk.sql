@@ -1,1 +1,0 @@
-CREATE INDEX `idx_obs_current` ON `price_observations` (`category_id`,`observed_at`,`currency`,`confidence`,`superseded_by`,`item_id`,`retailer_id`,`norm_value_min`,`norm_value_max`,`value_min`,`value_max`,`norm_unit`,`raw_unit`);

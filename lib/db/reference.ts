@@ -29,11 +29,16 @@
  * database that bills per row scanned it was spending read quota to
  * re-learn what was already known.
  */
-import { db, schema } from './index'
+import { db, schema, isRemote } from './index'
 import { eq } from 'drizzle-orm'
 import { envPositiveInt } from '../env'
+import { sharedCache } from './snapshot'
 
-const TTL_MS = envPositiveInt('DATA_CACHE_TTL_MS', 10 * 60_000)
+/* On a hosted database the heavy lifting is done by the shared cache
+   (lib/db/snapshot.ts), which one revalidation clears for every instance;
+   this per-instance copy only saves a trip to it, so it is kept short
+   enough that no instance trails a collection by more than a minute. */
+const TTL_MS = envPositiveInt('DATA_CACHE_TTL_MS', isRemote ? 60_000 : 10 * 60_000)
 
 /** Past this many entries, expired ones are swept and then the oldest go. */
 const MAX_ENTRIES = 20_000
@@ -117,32 +122,36 @@ export function clearReferenceCache() {
   cache.clear()
 }
 
+const loadCategories = sharedCache('categories', async () => await db.select().from(schema.categories).all())
 export async function refCategories() {
-  return await memo('categories', async () => await db.select().from(schema.categories).all())
+  return await memo('categories', loadCategories)
 }
 
 export async function refCategoryMap() {
   return await memo('categoryMap', async () => new Map((await refCategories()).map((c) => [c.id, c])))
 }
 
+const loadLocations = sharedCache('locations', async () => await db.select().from(schema.locations).all())
 export async function refLocations() {
-  return await memo('locations', async () => await db.select().from(schema.locations).all())
+  return await memo('locations', loadLocations)
 }
 
 export async function refLocationMap() {
   return await memo('locationMap', async () => new Map((await refLocations()).map((l) => [l.id, l])))
 }
 
+const loadRetailers = sharedCache('retailers', async () => await db.select().from(schema.retailers).all())
 export async function refRetailers() {
-  return await memo('retailers', async () => await db.select().from(schema.retailers).all())
+  return await memo('retailers', loadRetailers)
 }
 
 export async function refRetailerNames() {
   return await memo('retailerNames', async () => new Map((await refRetailers()).map((r) => [r.id, r.name])))
 }
 
+const loadSources = sharedCache('sources', async () => await db.select().from(schema.sources).all())
 export async function refSources() {
-  return await memo('sources', async () => await db.select().from(schema.sources).all())
+  return await memo('sources', loadSources)
 }
 
 export async function refSourceMap() {
@@ -155,10 +164,11 @@ export async function refSourceMap() {
  * issue two scoped queries per conversion, which is what a household cost
  * used to do for every line.
  */
+const loadRates = sharedCache('rates', async () =>
+  await db.select().from(schema.exchangeRates).orderBy(schema.exchangeRates.observedAt).all(),
+)
 export async function refRates() {
-  return await memo('rates', async () =>
-    await db.select().from(schema.exchangeRates).orderBy(schema.exchangeRates.observedAt).all(),
-  )
+  return await memo('rates', loadRates)
 }
 
 /**

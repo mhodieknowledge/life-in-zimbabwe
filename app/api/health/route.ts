@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import { availableProviders } from '@/lib/ai/providers'
+import { priceHealth } from '@/lib/db/queries'
+import { refRates } from '@/lib/db/reference'
 import { searchWeb, searchProviders } from '@/lib/ai/search'
 import { CATEGORIES, CURRENCY_ERAS, SOURCES } from '@/data/reference'
 import { describeError } from '@/lib/errors'
@@ -67,22 +69,26 @@ export async function GET(req: Request) {
      its own SHA; it should say so. */
   checks.commit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'local'
 
-  const freshCutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
-  let counts: { total: number; current: number; fresh: number } | null = null
+  /* Liveness of the database itself: one trivial statement. */
   try {
-    const row = await db
-      .select({
-        total: sql<number>`count(*)`,
-        current: sql<number>`coalesce(sum(case when ${schema.priceObservations.currency} != 'ZWL' then 1 else 0 end), 0)`,
-        fresh: sql<number>`coalesce(sum(case when ${schema.priceObservations.currency} != 'ZWL' and ${schema.priceObservations.observedAt} >= ${freshCutoff} then 1 else 0 end), 0)`,
-      })
-      .from(schema.priceObservations)
-      .get()
-    counts = { total: Number(row?.total ?? 0), current: Number(row?.current ?? 0), fresh: Number(row?.fresh ?? 0) }
-    checks.database = { ok: true, observations: counts.total }
+    await db.run(sql`select 1`)
+    checks.database = { ok: true }
   } catch (e) {
     fatal = true
     checks.database = { ok: false, error: describeError(e) }
+  }
+
+  /* The counts come from a pre-computed view on a hosted database (one
+     row read), and are computed directly on a local file. */
+  let counts: Awaited<ReturnType<typeof priceHealth>> | null = null
+  if (!fatal) {
+    try {
+      counts = await priceHealth()
+      checks.database = { ok: true, observations: counts.total }
+    } catch (e) {
+      degraded = true
+      checks.database = { ok: true, observations: null, error: describeError(e) }
+    }
   }
 
   /* Reference data the app cannot function without.
@@ -148,12 +154,12 @@ export async function GET(req: Request) {
   }
 
   try {
-    const latestRate = await db
-      .select()
-      .from(schema.exchangeRates)
-      .orderBy(desc(schema.exchangeRates.observedAt))
-      .limit(1)
-      .get()
+    /* From the memoised rates list the pages already hold, rather than
+       another scan of the table on every probe. */
+    const latestRate = (await refRates()).reduce<{ observedAt: string } | null>(
+      (a, r) => (!a || r.observedAt > a.observedAt ? r : a),
+      null,
+    )
 
     const ageDays = latestRate
       ? (Date.now() - new Date(latestRate.observedAt).getTime()) / 86_400_000
@@ -185,19 +191,8 @@ export async function GET(req: Request) {
       degraded = true
       checks.prices = { ok: false, held: 0, note: 'No observations in a current currency.' }
     } else {
-      /* The middle reading by date, fetched as one row rather than by
-         loading every date and sorting them here. */
-      const middle = await db
-        .select({ observedAt: schema.priceObservations.observedAt })
-        .from(schema.priceObservations)
-        .where(sql`${schema.priceObservations.currency} != 'ZWL'`)
-        .orderBy(desc(schema.priceObservations.observedAt))
-        .limit(1)
-        .offset(Math.floor(counts.current / 2))
-        .get()
-
-      const median = middle
-        ? Math.round((Date.now() - new Date(middle.observedAt).getTime()) / 86_400_000)
+      const median = counts.medianObservedAt
+        ? Math.round((Date.now() - new Date(counts.medianObservedAt).getTime()) / 86_400_000)
         : null
       const freshShare = counts.fresh / counts.current
       /* Half the shelf inside ninety days is the floor. Below that the

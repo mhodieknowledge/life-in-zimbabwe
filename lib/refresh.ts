@@ -7,7 +7,8 @@
  *
  *   - the in-process memo in lib/db/reference.ts (reference tables, the
  *     pooled shelf, per-item observations);
- *   - Next's data cache, the `unstable_cache` entries tagged `home`;
+ *   - Next's data cache: the snapshots and shared tables tagged `data`
+ *     (lib/db/snapshot.ts) and the front page's figures tagged `home`;
  *   - Next's full-route cache, the pre-rendered pages.
  *
  * Only callable from a route handler or a server action — Next refuses
@@ -18,6 +19,7 @@ import { clearReferenceCache } from './db/reference'
 
 export function refreshData() {
   clearReferenceCache()
+  revalidateTag('data')
   revalidateTag('home')
   revalidatePath('/', 'layout')
 }

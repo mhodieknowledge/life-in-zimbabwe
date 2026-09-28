@@ -64,6 +64,26 @@ if (isFile) {
   client.execute('PRAGMA journal_mode = WAL').catch((e) => {
     console.warn(`[db] could not enable WAL: ${e instanceof Error ? e.message : String(e)}`)
   })
+
+  /*
+   * A covering index for the current-price views (a category's shelf, the
+   * pooled product list): everything those queries read is in it, so
+   * SQLite never visits the table — about three times faster over a year
+   * of daily readings.
+   *
+   * Local files only, which is why it is here and not in the schema. On a
+   * hosted database those views are read from pre-computed snapshots
+   * (lib/db/snapshot.ts), so the index would cost storage and a write per
+   * row for nothing. Before the first migration the table does not exist
+   * yet; the next start creates it.
+   */
+  client
+    .execute(
+      `CREATE INDEX IF NOT EXISTS idx_obs_current ON price_observations
+         (category_id, observed_at, currency, confidence, superseded_by, item_id, retailer_id,
+          norm_value_min, norm_value_max, value_min, value_max, norm_unit, raw_unit)`,
+    )
+    .catch(() => {})
 }
 
 /**
@@ -76,9 +96,20 @@ if (isFile) {
  */
 export const queryStats = { statements: 0, enabled: process.env.BENCH_QUERIES === '1' }
 
+/* LOG_QUERIES=1 prints every statement — the quickest way to see what a
+   page costs against a row-metered database, from the host's own logs. */
+const logQueries = process.env.LOG_QUERIES === '1'
+
 export const db = drizzle(client, {
   schema,
-  logger: queryStats.enabled ? { logQuery: () => { queryStats.statements++ } } : undefined,
+  logger: queryStats.enabled || logQueries
+    ? {
+        logQuery: (query: string) => {
+          queryStats.statements++
+          if (logQueries) console.log(`[sql] ${query.replace(/\s+/g, ' ').slice(0, 300)}`)
+        },
+      }
+    : undefined,
 })
 export { schema }
 

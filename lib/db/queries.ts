@@ -7,10 +7,59 @@
 import { db, schema } from './index'
 import { and, desc, eq, gte, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { memo, refCategories, refLocations, refRates, refRetailerNames, refSources } from './reference'
+import { fromSnapshot, sharedCache } from './snapshot'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 import { aisleFor, type AisleId } from '../taxonomy/aisles'
 import { productKeyFor } from '../taxonomy/product-images'
+import { EXPLORE_GROUPS } from '../taxonomy'
+
+/**
+ * Views read from pre-computed snapshots on a hosted database
+ * (lib/db/snapshot.ts). The version in each key changes whenever a view's
+ * shape does, so new code never reads an old shape back: it computes the
+ * view live once and stores it under the new key.
+ */
+export const VIEW = {
+  pooled: 'pooled:v1',
+  itemsIn: (categoryId: string) => `items-in:v1:${categoryId}`,
+  categories: 'category-summaries:v1',
+  movers: 'movers:v1',
+  trendCandidates: (minMonths: number) => `trend-candidates:v1:${minMonths}`,
+  coverage: 'coverage:v1',
+  stores: 'stores:v1',
+  shoppable: (limit: number) => `shoppable:v1:${limit}`,
+  priceHealth: 'price-health:v1',
+  countFor: (categoryIds: string[]) => `count-for:v1:${categoryIds.join(',')}`,
+} as const
+
+/** The most movers any caller asks for; smaller requests are a slice. */
+const MOVERS_KEPT = 24
+/** The most items of one category any caller asks for. */
+const ITEMS_KEPT = 5000
+/** The shelf sizes callers ask for. */
+const SHOPPABLE_LIMITS = [300, 1000]
+
+/**
+ * Every snapshot the collector workflow builds, with how to compute it.
+ * One list, so a view added here is built without a second place to
+ * remember.
+ */
+export async function snapshotJobs(): Promise<[string, () => Promise<unknown>][]> {
+  const cats = await refCategories()
+  return [
+    [VIEW.pooled, loadPooledAll],
+    [VIEW.categories, loadCategorySummaries],
+    [VIEW.movers, () => loadMovers(MOVERS_KEPT)],
+    [VIEW.trendCandidates(4), () => loadTrendCandidates(4)],
+    [VIEW.coverage, loadDataCoverage],
+    [VIEW.stores, loadStores],
+    [VIEW.priceHealth, loadPriceHealth],
+    ...SHOPPABLE_LIMITS.map((n): [string, () => Promise<unknown>] => [VIEW.shoppable(n), () => loadShoppable(n)]),
+    ...cats.map((c): [string, () => Promise<unknown>] => [VIEW.itemsIn(c.id), () => loadItemsInCategory(c.id)]),
+    ...EXPLORE_GROUPS.map((g): [string, () => Promise<unknown>] => [VIEW.countFor(g.categories), () => loadCountForCategories(g.categories)]),
+  ]
+}
 
 export type RateSnapshot = {
   basis: string
@@ -74,8 +123,14 @@ export type StatRow = {
   note: string | null
 }
 
+/* A thousand-odd rows that change once a month; shared across instances
+   rather than read afresh by every one. */
+const loadStatRows = sharedCache('official-statistics', async () =>
+  await db.select().from(schema.officialStatistics).orderBy(desc(schema.officialStatistics.period)).all(),
+)
+
 export async function latestStats(series: string[], measure?: string): Promise<StatRow[]> {
-  const rows = await db.select().from(schema.officialStatistics).orderBy(desc(schema.officialStatistics.period)).all()
+  const rows = await memo('official-statistics', loadStatRows)
   const out: StatRow[] = []
   const seen = new Set<string>()
   for (const r of rows) {
@@ -138,7 +193,14 @@ export type CategorySummary = {
 }
 
 export async function categorySummaries(): Promise<CategorySummary[]> {
-  return memo('category-summaries', loadCategorySummaries)
+  const list = await memo('category-summaries', () => fromSnapshot(VIEW.categories, loadCategorySummaries))
+  /* Freshness is worked out on reading, not taken from the snapshot: a
+     view built this morning must not call something "current" at night
+     that has aged out since. */
+  return list.map((c) => {
+    const age = c.latestObserved ? (Date.now() - new Date(c.latestObserved).getTime()) / 86_400_000 : null
+    return { ...c, freshness: age != null ? freshnessState(age, c.volatility) : null }
+  })
 }
 
 async function loadCategorySummaries(): Promise<CategorySummary[]> {
@@ -330,11 +392,15 @@ const CURRENT_ERA = and(
 
 /** Current-era items in a category, with representative prices. */
 export async function itemsInCategory(categoryId: string, limit = 60): Promise<ItemSummary[]> {
-  const ids = [categoryId, ...(await refCategories()).filter((c) => c.parentId === categoryId).map((c) => c.id)]
-
-  return memo(`items-in:${categoryId}:${limit}`, () =>
-    summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)), limit),
+  const all = await memo(`items-in:${categoryId}`, () =>
+    fromSnapshot(VIEW.itemsIn(categoryId), () => loadItemsInCategory(categoryId)),
   )
+  return all.slice(0, limit)
+}
+
+async function loadItemsInCategory(categoryId: string): Promise<ItemSummary[]> {
+  const ids = [categoryId, ...(await refCategories()).filter((c) => c.parentId === categoryId).map((c) => c.id)]
+  return summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)), ITEMS_KEPT)
 }
 
 /**
@@ -404,8 +470,50 @@ export async function groceryItemsByIds(itemIds: string[]): Promise<ItemSummary[
   return summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.itemId, itemIds)), itemIds.length)
 }
 
-export async function dataCoverage() {
-  return memo('data-coverage', loadDataCoverage)
+export async function dataCoverage(): Promise<Awaited<ReturnType<typeof loadDataCoverage>>> {
+  return memo('data-coverage', () => fromSnapshot(VIEW.coverage, loadDataCoverage))
+}
+
+/**
+ * How current the held prices are, for the health check: how many there
+ * are in a current currency, how many inside ninety days, and the date of
+ * the middle one. Two passes over the price table — a snapshot on a
+ * hosted database, so a monitor polling /api/health costs one row read.
+ */
+export async function priceHealth(): Promise<{ total: number; current: number; fresh: number; medianObservedAt: string | null }> {
+  return memo('price-health', () => fromSnapshot(VIEW.priceHealth, loadPriceHealth))
+}
+
+async function loadPriceHealth() {
+  const freshCutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
+  const po = schema.priceObservations
+  const row = await db
+    .select({
+      total: sql<number>`count(*)`,
+      current: sql<number>`coalesce(sum(case when ${po.currency} != 'ZWL' then 1 else 0 end), 0)`,
+      fresh: sql<number>`coalesce(sum(case when ${po.currency} != 'ZWL' and ${po.observedAt} >= ${freshCutoff} then 1 else 0 end), 0)`,
+    })
+    .from(po)
+    .get()
+  const current = Number(row?.current ?? 0)
+  /* The middle reading by date, fetched as one row rather than by loading
+     every date and sorting them. */
+  const middle = current
+    ? await db
+        .select({ observedAt: po.observedAt })
+        .from(po)
+        .where(sql`${po.currency} != 'ZWL'`)
+        .orderBy(desc(po.observedAt))
+        .limit(1)
+        .offset(Math.floor(current / 2))
+        .get()
+    : undefined
+  return {
+    total: Number(row?.total ?? 0),
+    current,
+    fresh: Number(row?.fresh ?? 0),
+    medianObservedAt: middle?.observedAt ?? null,
+  }
 }
 
 async function loadDataCoverage() {
@@ -520,7 +628,8 @@ export type Mover = {
  * a ZiG value are not comparable.
  */
 export async function priceMovers(limit = 6): Promise<Mover[]> {
-  return memo(`movers:${limit}`, () => loadMovers(limit))
+  const kept = await memo('movers', () => fromSnapshot(VIEW.movers, () => loadMovers(MOVERS_KEPT)))
+  return kept.slice(0, limit)
 }
 
 async function loadMovers(limit: number): Promise<Mover[]> {
@@ -671,7 +780,12 @@ async function loadMovers(limit: number): Promise<Mover[]> {
 /** Aggregate current-era observation counts for a set of category ids. */
 export async function countForCategories(categoryIds: string[]): Promise<{ count: number; latest: string | null }> {
   if (!categoryIds.length) return { count: 0, latest: null }
+  return memo(VIEW.countFor(categoryIds), () =>
+    fromSnapshot(VIEW.countFor(categoryIds), () => loadCountForCategories(categoryIds)),
+  )
+}
 
+async function loadCountForCategories(categoryIds: string[]): Promise<{ count: number; latest: string | null }> {
   const row = await db
     .select({
       items: sql<number>`count(distinct ${schema.priceObservations.itemId})`,
@@ -725,7 +839,9 @@ export async function observationCountsByLocation(): Promise<Map<string, number>
 
 /** Items with enough distinct months to draw a trend line. */
 export async function trendCandidates(minMonths = 4): Promise<{ id: string; name: string; months: number }[]> {
-  return memo(`trend-candidates:${minMonths}`, () => loadTrendCandidates(minMonths))
+  return memo(`trend-candidates:${minMonths}`, () =>
+    fromSnapshot(VIEW.trendCandidates(minMonths), () => loadTrendCandidates(minMonths)),
+  )
 }
 
 async function loadTrendCandidates(minMonths: number): Promise<{ id: string; name: string; months: number }[]> {
@@ -776,7 +892,11 @@ export type StoreSummary = {
  * not listed at all.
  */
 export async function storesWithPrices(): Promise<StoreSummary[]> {
-  return memo('stores-with-prices', async () => {
+  return memo('stores-with-prices', () => fromSnapshot(VIEW.stores, loadStores))
+}
+
+async function loadStores(): Promise<StoreSummary[]> {
+  {
     const rows = await db
       .select({
         id: schema.retailers.id,
@@ -804,7 +924,7 @@ export async function storesWithPrices(): Promise<StoreSummary[]> {
       latest: r.latest ?? null,
       currencies: (r.currencies ?? '').split(',').filter(Boolean).sort(),
     }))
-  })
+  }
 }
 
 export type ShelfItem = {
@@ -882,7 +1002,11 @@ export type ShoppableItem = {
  * total quietly wrong.
  */
 export async function shoppableItems(limit = 300): Promise<ShoppableItem[]> {
-  return memo(`shoppable:${limit}`, async () => {
+  return memo(`shoppable:${limit}`, () => fromSnapshot(VIEW.shoppable(limit), () => loadShoppable(limit)))
+}
+
+async function loadShoppable(limit: number): Promise<ShoppableItem[]> {
+  {
     const rows = await db
       .select({
         itemId: schema.items.id,
@@ -920,7 +1044,7 @@ export async function shoppableItems(limit = 300): Promise<ShoppableItem[]> {
         price: Number(r.price),
         currency: r.currency,
       }))
-  })
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -977,85 +1101,97 @@ export async function pooledProducts(opts: {
   const page = Math.max(1, opts.page ?? 1)
   const query = (opts.query ?? '').trim().toLowerCase()
 
-  const key = `pooled:${opts.aisle ?? 'all'}:${query}:${page}:${pageSize}`
-  return memo(key, async () => {
-    const rows = await db
-      .select({
-        id: schema.items.id,
-        name: schema.items.canonicalName,
-        categoryId: schema.items.categoryId,
-        unit: schema.priceObservations.normUnit,
-        currency: schema.priceObservations.currency,
-        retailerId: schema.priceObservations.retailerId,
-        value: sql<number>`max(${schema.priceObservations.normValueMin})`,
-        observedAt: sql<string>`max(${schema.priceObservations.observedAt})`,
-      })
-      .from(schema.priceObservations)
-      .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-      .where(and(eq(schema.priceObservations.currency, 'USD'), CURRENT_ERA))
-      /* One row per shop per product: the shop's own latest reading. */
-      .groupBy(schema.items.id, schema.priceObservations.retailerId)
-      .all()
+  const all = await pooledAll()
+  const filtered = all
+    .filter((p) => (opts.aisle && opts.aisle !== 'all' ? aisleFor(p.name) === opts.aisle : true))
+    .filter((p) => (query ? p.name.toLowerCase().includes(query) : true))
 
-    const byItem = new Map<string, typeof rows>()
-    for (const r of rows) {
-      if (!(Number(r.value) > 0)) continue
-      const list = byItem.get(r.id)
-      if (list) list.push(r)
-      else byItem.set(r.id, [r])
-    }
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const current = Math.min(page, pages)
+  return {
+    products: filtered.slice((current - 1) * pageSize, current * pageSize),
+    total: filtered.length,
+    page: current,
+    pages,
+  }
+}
 
-    const all: PooledProduct[] = []
-    for (const [id, list] of byItem) {
-      const values = list.map((r) => Number(r.value)).sort((a, b) => a - b)
-      const mid = Math.floor(values.length / 2)
-      /* Median, not mean: one tuckshop reading well below the supermarkets
-         should not drag the number everybody sees. */
-      const median = values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
-      const first = list[0]
-      all.push({
-        id,
-        name: first.name,
-        categoryId: first.categoryId,
-        unit: first.unit,
-        median,
-        low: values[0],
-        high: values[values.length - 1],
-        currency: 'USD',
-        sources: values.length,
-        observedAt: list.reduce<string | null>(
-          (a, r) => (r.observedAt && (!a || r.observedAt > a) ? r.observedAt : a),
-          null,
-        ),
-      })
-    }
+/**
+ * The whole pooled shelf, in display order. Filtering and paging a list
+ * this size is microseconds, so each search or aisle no longer runs (or
+ * caches) a query of its own.
+ */
+async function pooledAll(): Promise<PooledProduct[]> {
+  return memo('pooled-all', () => fromSnapshot(VIEW.pooled, loadPooledAll))
+}
 
-    const filtered = all
-      /* A till line that lost its name to the pack-size split leaves a
-         stub like "-" behind. It is not a product. */
-      .filter((p) => (p.name.match(/[a-z]/gi)?.length ?? 0) >= 3)
-      .filter((p) => (opts.aisle && opts.aisle !== 'all' ? aisleFor(p.name) === opts.aisle : true))
-      .filter((p) => (query ? p.name.toLowerCase().includes(query) : true))
-      /* Alphabetical order opens a cost-of-living shelf on party
-         balloons and cut roses, because their names begin with digits.
-         Things we recognise as food, cleaning or toiletries — the things
-         a household budget is made of — come first, and the rest of the
-         shop's inventory follows behind them. */
-      .sort((a, b) => {
-        const ra = productKeyFor(a.name) === 'groceries' ? 1 : 0
-        const rb = productKeyFor(b.name) === 'groceries' ? 1 : 0
-        return ra - rb || a.name.localeCompare(b.name)
-      })
+async function loadPooledAll(): Promise<PooledProduct[]> {
+  const rows = await db
+    .select({
+      id: schema.items.id,
+      name: schema.items.canonicalName,
+      categoryId: schema.items.categoryId,
+      unit: schema.priceObservations.normUnit,
+      currency: schema.priceObservations.currency,
+      retailerId: schema.priceObservations.retailerId,
+      value: sql<number>`max(${schema.priceObservations.normValueMin})`,
+      observedAt: sql<string>`max(${schema.priceObservations.observedAt})`,
+    })
+    .from(schema.priceObservations)
+    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
+    .where(and(eq(schema.priceObservations.currency, 'USD'), CURRENT_ERA))
+    /* One row per shop per product: the shop's own latest reading. */
+    .groupBy(schema.items.id, schema.priceObservations.retailerId)
+    .all()
 
-    const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
-    const current = Math.min(page, pages)
-    return {
-      products: filtered.slice((current - 1) * pageSize, current * pageSize),
-      total: filtered.length,
-      page: current,
-      pages,
-    }
-  })
+  const byItem = new Map<string, typeof rows>()
+  for (const r of rows) {
+    if (!(Number(r.value) > 0)) continue
+    const list = byItem.get(r.id)
+    if (list) list.push(r)
+    else byItem.set(r.id, [r])
+  }
+
+  const all: PooledProduct[] = []
+  for (const [id, list] of byItem) {
+    const values = list.map((r) => Number(r.value)).sort((a, b) => a - b)
+    const mid = Math.floor(values.length / 2)
+    /* Median, not mean: one tuckshop reading well below the supermarkets
+       should not drag the number everybody sees. */
+    const median = values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
+    const first = list[0]
+    all.push({
+      id,
+      name: first.name,
+      categoryId: first.categoryId,
+      unit: first.unit,
+      median,
+      low: values[0],
+      high: values[values.length - 1],
+      currency: 'USD',
+      sources: values.length,
+      observedAt: list.reduce<string | null>(
+        (a, r) => (r.observedAt && (!a || r.observedAt > a) ? r.observedAt : a),
+        null,
+      ),
+    })
+  }
+
+  return all
+    /* A till line that lost its name to the pack-size split leaves a
+       stub like "-" behind. It is not a product. */
+    .filter((p) => (p.name.match(/[a-z]/gi)?.length ?? 0) >= 3)
+    /* Alphabetical order opens a cost-of-living shelf on party
+       balloons and cut roses, because their names begin with digits.
+       Things we recognise as food, cleaning or toiletries — the things
+       a household budget is made of — come first, and the rest of the
+       shop's inventory follows behind them. Sorting the whole shelf once
+       and filtering it after keeps that order for every aisle and search. */
+    .sort((a, b) => {
+      const ra = productKeyFor(a.name) === 'groceries' ? 1 : 0
+      const rb = productKeyFor(b.name) === 'groceries' ? 1 : 0
+      return ra - rb || a.name.localeCompare(b.name)
+    })
 }
 
 /** How many products sit in each aisle, for the tab counts. */

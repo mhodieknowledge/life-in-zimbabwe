@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "55fb521c-96f0-472c-8c94-1a19cb2389c2",
+  "id": "7f0fe641-dc32-49f6-9928-82e2c721f951",
   "prevId": "24e6c2a3-840c-4b9c-886c-7476a9d96db2",
   "tables": {
     "ai_queries": {
@@ -1467,25 +1467,6 @@
             "dedupe_hash"
           ],
           "isUnique": false
-        },
-        "idx_obs_current": {
-          "name": "idx_obs_current",
-          "columns": [
-            "category_id",
-            "observed_at",
-            "currency",
-            "confidence",
-            "superseded_by",
-            "item_id",
-            "retailer_id",
-            "norm_value_min",
-            "norm_value_max",
-            "value_min",
-            "value_max",
-            "norm_unit",
-            "raw_unit"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -1635,6 +1616,38 @@
           "isUnique": false
         }
       },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "snapshots": {
+      "name": "snapshots",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

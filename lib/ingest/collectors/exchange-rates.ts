@@ -186,6 +186,7 @@ export async function collectInasiRates(log: (s: string) => void): Promise<numbe
 
   let written = 0
   let skipped = 0
+  const history: (typeof schema.exchangeRates.$inferInsert)[] = []
 
   for (const day of res.data.rates) {
     const at = typeof day.date === 'string' ? day.date.slice(0, 10) : null
@@ -209,20 +210,23 @@ export async function collectInasiRates(log: (s: string) => void): Promise<numbe
       if (Number.isFinite(Number(leg.ask)) && Number(leg.ask) > 0) rows.push({ basis: 'official_ask', rate: Number(leg.ask) })
 
       for (const r of rows) {
-        const ins = await db
-          .insert(schema.exchangeRates)
-          .values({
-            base: 'USD', quote, basis: r.basis, rate: r.rate,
-            observedAt: at, sourceId: 'inasi', fetchId: res.fetchId,
-            qualityFlags: note
-              ? JSON.stringify([{ code: 'restated_source', severity: 'info', message: note }])
-              : null,
-          })
-          .onConflictDoNothing()
-          .run()
-        written += ins.rowsAffected
+        history.push({
+          base: 'USD', quote, basis: r.basis, rate: r.rate,
+          observedAt: at, sourceId: 'inasi', fetchId: res.fetchId,
+          qualityFlags: note
+            ? JSON.stringify([{ code: 'restated_source', severity: 'info', message: note }])
+            : null,
+        })
       }
     }
+  }
+
+  /* The whole history comes back every time, so it goes in as a few
+     multi-row inserts rather than thirteen hundred single ones; the
+     unique index drops the days already held. */
+  for (let i = 0; i < history.length; i += 200) {
+    const ins = await db.insert(schema.exchangeRates).values(history.slice(i, i + 200)).onConflictDoNothing().run()
+    written += ins.rowsAffected
   }
 
   log(`  inasi rates: ${written} written from ${res.data.rates.length} days (${skipped} skipped)`)

@@ -63,7 +63,13 @@ export const exchangeRates = sqliteTable(
   },
   (t) => [
     index('idx_fx_lookup').on(t.base, t.quote, t.basis, t.observedAt),
-    uniqueIndex('uq_fx').on(t.base, t.quote, t.basis, t.retailerId, t.observedAt, t.sourceId),
+    /* One reading per basis, day and source. retailer_id is NULL for
+       every rate that is not a shop's till rate, and SQLite treats NULLs
+       in a unique index as all different — so indexed as the bare column
+       this never matched, and each run of the rates collector stored its
+       whole 270-day history again: about 5,400 duplicate rows a day,
+       which every page then read back. coalesce() makes NULL a value. */
+    uniqueIndex('uq_fx').on(t.base, t.quote, t.basis, sql`coalesce(${t.retailerId}, '')`, t.observedAt, t.sourceId),
   ],
 )
 
@@ -193,14 +199,6 @@ export const priceObservations = sqliteTable(
     index('idx_obs_cat').on(t.categoryId, t.observedAt),
     index('idx_obs_loc').on(t.locationId),
     index('idx_obs_dedupe').on(t.dedupeHash),
-    /* Covering index for the current-price views (a category's shelf,
-       the pooled product list). Everything those queries read is in it,
-       so SQLite never visits the table — about three times faster over a
-       category with a year of daily readings behind it. */
-    index('idx_obs_current').on(
-      t.categoryId, t.observedAt, t.currency, t.confidence, t.supersededBy, t.itemId, t.retailerId,
-      t.normValueMin, t.normValueMax, t.valueMin, t.valueMax, t.normUnit, t.rawUnit,
-    ),
   ],
 )
 
@@ -440,4 +438,20 @@ export const aiQueries = sqliteTable('ai_queries', {
   latencyMs: integer('latency_ms'),
   grounded: integer('grounded', { mode: 'boolean' }),
   createdAt: integer('created_at').notNull().default(now),
+})
+
+/**
+ * Pre-computed views of the price data, one row per view.
+ *
+ * On a hosted database that bills per row scanned, the pooled shelf, a
+ * category's medians and the price movers each read most of the price
+ * table — and serverless instances, each starting cold, would read it
+ * again and again. The collector workflow computes them once per
+ * collection, from its own copy of the data, and stores them here; a
+ * page then reads one row. `value` is gzipped JSON, base64-encoded.
+ */
+export const snapshots = sqliteTable('snapshots', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  computedAt: integer('computed_at').notNull().default(now),
 })
