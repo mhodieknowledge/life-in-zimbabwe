@@ -272,7 +272,7 @@ const INTENTS: Intent[] = [
       return {
         text,
         toolCalls: [{ name: 'get_exchange_rates', args: {}, result: r }],
-        sources: [{ name: 'ZimPriceCheck', url: 'https://zimpricecheck.com/' }],
+        sources: [],
         assumptions: [],
         provider: 'deterministic',
         grounded: true,
@@ -304,7 +304,7 @@ const INTENTS: Intent[] = [
       const text = [
         `**${money(d.total, d.currency)}** for ${d.kwh} units.`,
         '',
-        'ZETDC bills in steps, so the cost per unit rises as you buy more:',
+        'ZESA bills in steps, so the cost per unit rises as you buy more:',
         '',
         ...bandLines,
         ...d.steps.filter((s) => s.band.startsWith('REA') || s.band === 'Subtotal' || s.band === 'Total')

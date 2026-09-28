@@ -31,7 +31,7 @@ async function renderCalculators() {
       href: '/calculators/electricity',
       icon: 'bolt',
       name: 'Electricity bill',
-      hint: 'Stepped ZETDC tariff',
+      hint: 'Stepped ZESA tariff',
       value: tariff ? `${tariff.bands.length}` : null,
       unit: tariff ? 'bands' : 'no tariff',
     },

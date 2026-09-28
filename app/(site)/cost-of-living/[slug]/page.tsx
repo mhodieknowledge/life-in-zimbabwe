@@ -172,7 +172,7 @@ export default async function CategoryPage({
         <section style={{ marginTop: 32 }}>
           <ChartCard title="Current tariff">
             <StepChart
-              title="ZETDC stepped domestic tariff"
+              title="ZESA stepped domestic tariff"
               bands={tariff.bands.map((b) => ({
                 from: b.fromUnits,
                 to: b.toUnits,

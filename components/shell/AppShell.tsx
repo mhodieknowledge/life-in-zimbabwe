@@ -49,6 +49,8 @@ const FOOTER_COLUMNS = [
     links: [
       { href: '/about', label: 'About' },
       { href: '/contribute', label: 'Contribute a price' },
+      { href: '/terms', label: 'Terms of use' },
+      { href: '/privacy', label: 'Privacy policy' },
     ],
   },
 ]

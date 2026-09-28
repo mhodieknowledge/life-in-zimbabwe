@@ -8,7 +8,7 @@ export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'Exchange rates',
-  description: 'The ZiG, the rand and the pula against the US dollar, day by day — the Reserve Bank’s rates and the street’s, as tables or as a graph.',
+  description: 'The ZiG, the rand and the pula against the US dollar, day by day — the official rates and the street’s, as tables or as a graph.',
 }
 
 /**
@@ -110,7 +110,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
   const marketCols = MARKET.filter((c) => windowed.columns.includes(c))
 
   const series: TimeSeries[] = [
-    { id: 'mid', label: quote === 'ZWG' ? 'RBZ mid' : 'Official', color: COLOR.mid, points: pts(windowed.rows, 'mid') },
+    { id: 'mid', label: 'Official', color: COLOR.mid, points: pts(windowed.rows, 'mid') },
     { id: 'interbank', label: 'Business max', color: COLOR.interbank, points: pts(windowed.rows, 'interbank') },
     {
       id: 'informalHigh', label: 'Informal high', color: COLOR.informalHigh,
@@ -164,7 +164,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
             <div key={c} className="liz-fx-now__tile">
               <span className="liz-fx-now__label">
                 <span className="liz-fx-now__swatch" style={{ background: COLOR[c] }} aria-hidden />
-                {c === 'mid' ? (quote === 'ZWG' ? 'RBZ mid' : 'Official') : c === 'bid' ? 'RBZ buying' : c === 'ask' ? 'RBZ selling' : COLUMN_LABEL[c]}
+                {c === 'mid' ? 'Official' : c === 'bid' ? 'Official buying' : c === 'ask' ? 'Official selling' : COLUMN_LABEL[c]}
               </span>
               <span className="liz-fx-now__value num">{meta.symbol} {fmt(l.value, c === 'cash' || c === 'interbank' ? 2 : decimals)}</span>
               <span className="liz-fx-now__meta">
@@ -227,7 +227,7 @@ export default async function RatesPage({ searchParams }: { searchParams: Promis
         <>
           {officialRows.length > 0 && (
             <section className="liz-fx-card">
-              <h2 className="liz-fx-card__title">{quote === 'ZWG' ? 'Reserve Bank of Zimbabwe' : 'Official rate'}</h2>
+              <h2 className="liz-fx-card__title">Official rate</h2>
               <div className="liz-fx-table">
                 <table>
                   <thead>

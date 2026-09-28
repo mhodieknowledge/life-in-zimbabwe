@@ -255,7 +255,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'compute_electricity',
     description:
-      'Cost of a monthly electricity purchase under the stepped ZETDC tariff, including the rural electrification levy. Returns the band-by-band derivation.',
+      'Cost of a monthly electricity purchase under the stepped ZESA tariff, including the rural electrification levy. Returns the band-by-band derivation.',
     schema: z.object({ kwh: z.number().min(0).max(10_000) }),
     run: async (a) => {
       const { kwh } = a as { kwh: number }

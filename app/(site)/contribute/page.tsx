@@ -193,7 +193,7 @@ export default async function ContributePage({
                 <TextInput type="date" name="observedAt" required defaultValue={today} max={today} />
               </Field>
               <Field label="Shop or seller" hint="Optional" span>
-                <TextInput name="retailerName" placeholder="OK Mbare" />
+                <TextInput name="retailerName" placeholder="Shop name" />
               </Field>
             </FieldGrid>
 

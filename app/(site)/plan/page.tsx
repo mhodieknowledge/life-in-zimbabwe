@@ -7,14 +7,14 @@ import {
   suggestionsFor, windowHours, type ClockWindow,
 } from '@/lib/calc/appliances'
 import { NETWORKS, bundlesForNetwork } from '@/lib/calc/mobile'
-import { PRESETS, priceProfile, staplesShelf, kindLabel, lineWants } from '@/lib/calc/preset-baskets'
+import { PRESETS, priceProfile, shelfPage, kindLabel, lineWants } from '@/lib/calc/preset-baskets'
 import {
   readPlan, planParams, toProfile, transportMonthly, isSet,
   one, SECTIONS, SECTION_LINES, countedLines, type PlanState, type SP, type Section,
 } from '@/lib/calc/plan-state'
 import { pickedBasketCost } from '@/lib/calc/basket-pick'
 import { planBudget, conversionRates, todaySnapshot } from '@/lib/home-data'
-import { searchGroceryItems, searchShelf, shelfItemsByIds } from '@/lib/db/queries'
+import { searchGroceryItems, shelfItemsByIds } from '@/lib/db/queries'
 import { productImage } from '@/lib/taxonomy/product-images'
 import { perUnitText } from '@/lib/format'
 import { PageHeader, Button, Icon } from '@/components/ui'
@@ -22,6 +22,7 @@ import { Field, TextInput, CarryForward } from '@/components/form'
 import { Slider } from '@/components/form/Slider'
 import { ApplianceCard } from '@/components/appliance-card'
 import { ProductPick } from '@/components/shop/ProductTile'
+import { ShelfSearch, ShelfMore, SHELF_FORM } from '@/components/shop/Shelf'
 import { RememberSituation } from '@/components/home/RememberSituation'
 import { encodeSituation } from '@/lib/situation'
 
@@ -504,11 +505,13 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
   const chosen = plan.foodItems ?? []
 
   /* Products in their packs: a reader ticks the 2 kg bag of sugar, not
-     sugar in general. A search that finds nothing priced still says
-     which catalogue items it knows, so a gap reads as a gap. */
-  const packs = query.length >= 2 ? await searchShelf(query, 48) : await staplesShelf(48)
-  const shelf: { itemId: string; name: string; pack: string | undefined; perUnit: string | null; price: number | null }[] = packs.length
-    ? packs.map((p) => ({ itemId: p.id, name: p.name, pack: p.pack, perUnit: perUnitText(p.unitPrice, p.unit, p.packQty), price: p.median }))
+     sugar in general. The first page is rendered here and the rest
+     arrives as the reader scrolls (ShelfMore). A search that finds
+     nothing priced still says which catalogue items it knows, so a gap
+     reads as a gap. */
+  const page = await shelfPage(query.length >= 2 ? query : '', 0, SHELF_PAGE)
+  const shelf: { itemId: string; name: string; pack: string | undefined; perUnit: string | null; price: number | null }[] = page.items.length
+    ? page.items.map((p) => ({ itemId: p.id, name: p.name, pack: p.pack, perUnit: perUnitText(p.unitPrice, p.unit, p.packQty), price: p.median }))
     : query.length >= 2
       ? (await searchGroceryItems(query, 12)).map((h) => ({ itemId: h.id, name: h.name, pack: undefined, perUnit: null, price: null }))
       : []
@@ -521,17 +524,13 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
 
   return (
     <Panel plan={plan} title="Add what you buy" crumb="Food" crumbHref={panelHref(plan, 'food')} wide>
-      <form method="get" action="/plan" className="liz-search">
+      <form method="get" action="/plan" className="liz-search liz-search--shelf">
         <CarryForward values={{ ...carry(plan, []), open: 'food', pick: 'manual' }} />
-        <TextInput name="q" type="search" defaultValue={query} placeholder="Search the shelf" />
-        <Button type="submit" variant="tonal" icon="search" ariaLabel="Search" />
+        <ShelfSearch initial={query} />
       </form>
 
-      <form method="get" action="/plan" className="liz-cfg__form">
+      <form method="get" action="/plan" className="liz-cfg__form" id={SHELF_FORM}>
         <CarryForward values={{ ...carry(plan, ['foodItems', 'q_']), open: 'food' }} />
-        {offscreen.map((id) => (
-          <input key={id} type="hidden" name="foodItems" value={id} />
-        ))}
 
         <div className="liz-picks">
           {shelf.map((i) => (
@@ -546,6 +545,14 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
               checked={chosen.includes(i.itemId)}
             />
           ))}
+          <ShelfMore
+            key={query}
+            query={query.length >= 2 ? query : ''}
+            start={page.items.length}
+            more={page.items.length > 0 && page.more}
+            chosen={chosen}
+            offscreen={offscreen}
+          />
         </div>
 
         {shelf.length === 0 && <p className="liz-cfg__note">Nothing on the shelf matches “{query}”.</p>}
@@ -557,6 +564,9 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
     </Panel>
   )
 }
+
+/** The first page of the picker's shelf; the rest loads as the reader scrolls. */
+const SHELF_PAGE = 48
 
 /* ------------------------------------------------------------------ */
 /* Electricity                                                         */

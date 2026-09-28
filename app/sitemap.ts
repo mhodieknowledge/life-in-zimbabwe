@@ -28,6 +28,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/ask', 0.7, 'weekly'],
     ['/contribute', 0.6, 'monthly'],
     ['/about', 0.5, 'monthly'],
+    ['/terms', 0.2, 'yearly'],
+    ['/privacy', 0.2, 'yearly'],
   ] as const
 
   const entries: MetadataRoute.Sitemap = staticPages.map(([path, priority, freq]) => ({

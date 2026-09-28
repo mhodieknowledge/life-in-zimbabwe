@@ -265,7 +265,7 @@ export async function homeStatSlides(): Promise<HomeSlide[]> {
       eyebrow: `ZIMSTAT · ${monthName(pov.period)}`,
       figure: zig(pov.tcpl * 5),
       title: 'The same line for a household of five',
-      sub: r ? `About ${usd((pov.tcpl * 5) / r.rate)} a month, at the Reserve Bank’s rate.` : 'Five times the line for one person.',
+      sub: r ? `About ${usd((pov.tcpl * 5) / r.rate)} a month, at the official rate.` : 'Five times the line for one person.',
     })
   }
 

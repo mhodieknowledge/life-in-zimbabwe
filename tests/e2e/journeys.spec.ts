@@ -22,7 +22,7 @@ const PUBLIC_PAGES = [
   '/baskets/medium-family', '/baskets/survival', '/baskets/premium',
   '/trends', '/data', '/data/currency', '/data/currency?c=zar&view=graph', '/data/currency?c=bwp&range=all',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
-  '/ask', '/contribute', '/about',
+  '/ask', '/contribute', '/about', '/terms', '/privacy',
   // The planner hub, and each panel it opens.
   '/plan', '/plan?open=household', '/plan?open=food', '/plan?open=food&pick=manual',
   '/plan?open=power', '/plan?open=transport', '/plan?open=connect',
@@ -627,6 +627,78 @@ test('the shelf opens on staples, not on the alphabet', async ({ page }) => {
   await page.locator('.liz-search button[type=submit]').click()
   await page.waitForLoadState('domcontentloaded')
   await expect(page.locator('.liz-ptile', { hasText: /matemba/i }).first()).toBeVisible()
+})
+
+test('clearing the shelf search brings the opening shelf back', async ({ page }) => {
+  await open(page, '/plan?adults=2&open=food&pick=manual')
+  const names = page.locator('.liz-ptile__name')
+  const opening = (await names.allInnerTexts()).slice(0, 6)
+
+  /* It searches as you type: no button to press. */
+  await page.locator('input[name=q]').fill('oil')
+  await page.waitForURL(/[?&]q=oil/)
+  await expect.poll(async () => (await names.allInnerTexts()).slice(0, 6).every((n) => /(^|[^a-z0-9])oil/i.test(n))).toBe(true)
+
+  /* Emptying the box is the opening shelf again, not the old results
+     under an empty box. */
+  await page.locator('input[name=q]').fill('')
+  await page.waitForURL((u) => !u.searchParams.has('q'))
+  await expect.poll(async () => (await names.allInnerTexts()).slice(0, 6)).toEqual(opening)
+
+  /* And so does the clear button. */
+  await page.locator('input[name=q]').fill('rice')
+  await page.waitForURL(/[?&]q=rice/)
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await page.waitForURL((u) => !u.searchParams.has('q'))
+  await expect(page.locator('input[name=q]')).toHaveValue('')
+})
+
+test('a ticked product survives a search', async ({ page }) => {
+  await open(page, '/plan?adults=2&open=food&pick=manual')
+  const first = page.locator('.liz-pick input[type=checkbox]').first()
+  const id = await first.getAttribute('value')
+  await first.check({ force: true })
+
+  await page.locator('input[name=q]').fill('sugar')
+  await page.waitForURL(/[?&]q=sugar/)
+  expect(new URL(page.url()).searchParams.get('foodItems')?.split(',')).toContain(id)
+})
+
+test('the shelf keeps loading as the reader scrolls', async ({ page }) => {
+  await open(page, '/plan?adults=2&open=food&pick=manual')
+  const tiles = page.locator('.liz-picks .liz-pick')
+  const before = await tiles.count()
+  expect(before).toBeGreaterThan(20)
+
+  await page.locator('.liz-picks__more').scrollIntoViewIfNeeded()
+  await expect.poll(async () => tiles.count(), { timeout: 15_000 }).toBeGreaterThan(before)
+
+  const second = await tiles.count()
+  await page.locator('.liz-picks__more').scrollIntoViewIfNeeded()
+  await expect.poll(async () => tiles.count(), { timeout: 15_000 }).toBeGreaterThan(second)
+
+  /* Never the same product twice. */
+  const ids = await page.locator('.liz-pick input[type=checkbox]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))
+  expect(new Set(ids).size).toBe(ids.length)
+})
+
+test('the about page says what this is, and the legal pages exist', async ({ page }) => {
+  await open(page, '/about')
+  expect(await page.locator('.liz-about__section').count()).toBeGreaterThanOrEqual(4)
+  expect(await page.locator('.liz-about__tool').count()).toBeGreaterThanOrEqual(4)
+
+  for (const [path, title] of [['/terms', 'Terms of use'], ['/privacy', 'Privacy policy']] as const) {
+    await open(page, path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(page.locator('.liz-footer').locator(`a[href="${path}"]`)).toHaveCount(1)
+  }
+
+  /* Sources are described, not named, apart from the official bodies. */
+  for (const path of ['/about', '/terms', '/privacy', '/data/currency']) {
+    await open(page, path)
+    const body = await page.evaluate(() => document.body.innerText)
+    expect(body, path).not.toMatch(/propertybook|property\.co\.zw|pick n pay|\bspar\b|OK Mart|Reserve Bank|\bRBZ\b|ZETDC|ZimPriceCheck/i)
+  }
 })
 
 test('searching the shelf does not empty the basket already chosen', async ({ page }) => {

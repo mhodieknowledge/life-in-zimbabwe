@@ -6494,3 +6494,170 @@ a.liz-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px;
 }
 .liz-data-market { margin-top: 20px; }
 .liz-st-section { margin-top: 36px; margin-bottom: 14px; }
+
+/* ==========================================================================
+   The basket picker: live search and an endless shelf
+   ========================================================================== */
+
+.liz-search--shelf { padding: 4px 4px 4px 14px; }
+.liz-shelfsearch {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-3);
+}
+.liz-shelfsearch input { flex: 1; min-width: 0; color: var(--text); }
+.liz-shelfsearch__clear,
+.liz-shelfsearch__go {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.liz-shelfsearch__go { background: var(--primary-container); color: var(--on-primary-container); }
+.liz-shelfsearch__clear:hover { background: var(--surface-2); }
+.liz-shelfsearch__clear:focus-visible,
+.liz-shelfsearch__go:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@keyframes liz-spin-icon { to { transform: rotate(360deg); } }
+.liz-spin-icon { animation: liz-spin-icon 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .liz-spin-icon { animation: none; } }
+
+.liz-picks__more {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: center;
+  padding: 18px 0 6px;
+}
+.liz-picks__loading { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+.liz-picks__btn {
+  height: 42px;
+  padding: 0 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  color: var(--primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.liz-picks__btn:hover { background: var(--surface-2); }
+
+/* ==========================================================================
+   About
+   ========================================================================== */
+
+.liz-about__lead {
+  max-width: 62ch;
+  margin-top: 18px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.liz-about__lead--quiet { margin-top: 12px; font-size: 16px; color: var(--text-2); }
+.liz-about__section { margin-top: 48px; }
+.liz-about__h2 {
+  margin-bottom: 16px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.liz-about__intro { max-width: 66ch; margin-bottom: 18px; font-size: 15.5px; line-height: 1.65; color: var(--text-2); }
+
+.liz-about__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.liz-about__icon--quiet { width: 38px; height: 38px; background: var(--surface-2); color: var(--text-2); }
+
+.liz-about__tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.liz-about__tools > li { display: flex; }
+.liz-about__tool {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.liz-about__tool:hover { border-color: var(--primary); box-shadow: var(--elev-1); }
+.liz-about__tool:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-about__tooltitle { margin-top: 10px; font-size: 16px; font-weight: 660; color: var(--text); }
+.liz-about__tooltext { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+
+.liz-about__sources {
+  display: grid;
+  gap: 10px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 760px) { .liz-about__sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.liz-about__source { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; }
+.liz-about__sourcetitle { display: block; font-size: 15.5px; font-weight: 650; color: var(--text); }
+.liz-about__sourcetext { display: block; margin-top: 2px; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+
+.liz-about__principles {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 760px) { .liz-about__principles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.liz-about__principles > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.liz-about__ptitle { font-size: 15.5px; font-weight: 680; color: var(--text); }
+.liz-about__ptext { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+
+.liz-about__legal { display: flex; gap: 10px; margin-top: 28px; font-size: 13.5px; color: var(--text-3); }
+.liz-about__legal a { color: var(--text-2); }
+
+/* ==========================================================================
+   Terms and privacy
+   ========================================================================== */
+
+.liz-legal__updated { margin-top: 6px; font-size: 13.5px; color: var(--text-3); }
+.liz-legal__body { margin-top: 20px; }
+.liz-legal__body ul { margin: 0 0 18px; padding-left: 20px; color: var(--text-2); }
+.liz-legal__body li { margin-bottom: 8px; font-size: 16px; line-height: 1.6; }
+.liz-legal__body strong { color: var(--text); font-weight: 650; }
+.liz-legal__body a { color: var(--primary); }

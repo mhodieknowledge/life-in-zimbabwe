@@ -662,6 +662,51 @@ export async function staplesShelf(limit = 48): Promise<PooledProduct[]> {
   return out.slice(0, limit)
 }
 
+/* The aisles a household shops in. Not the government's fee schedule,
+   the mobile bundles or the pump, which share the pooled shelf. */
+const SHOP_CATEGORIES = new Set([
+  'food-staples', 'food-produce', 'food-protein', 'food-dairy', 'personal-care', 'household-goods', 'alcohol',
+])
+
+/**
+ * The picker's shelf, one page at a time.
+ *
+ * With no search it opens on the staples the baskets are made of and
+ * carries on into the rest of the shop, most widely priced first; with
+ * one it is every priced product whose name has all the words. The
+ * order is fixed for a given search, so pages never repeat or skip.
+ */
+export async function shelfPage(query: string, offset: number, limit: number): Promise<{ items: PooledProduct[]; more: boolean }> {
+  const all = await shopShelf(query)
+  return { items: all.slice(offset, offset + limit), more: offset + limit < all.length }
+}
+
+/**
+ * Whether a product name answers a search: every word of the search
+ * starts a word of the name. "oil" finds "C/OIL" and "COOKING OIL", not
+ * "BOILED RICE"; "rice" finds rice, not "PRICE". Null for a search too
+ * short to mean anything.
+ */
+export function shelfMatcher(query: string): ((name: string) => boolean) | null {
+  const words = query.trim().toLowerCase().split(/\s+/).filter((w) => w.length >= 2).slice(0, 4)
+  if (!words.length) return null
+  const starts = words.map((w) => new RegExp(`(?:^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'))
+  return (name) => starts.every((re) => re.test(name))
+}
+
+async function shopShelf(query: string): Promise<PooledProduct[]> {
+  const { products } = await pooledProducts({ pageSize: 1_000_000 })
+  const shop = products.filter((p) => p.median > 0 && SHOP_CATEGORIES.has(p.categoryId))
+  const byReach = (a: PooledProduct, b: PooledProduct) => b.sources - a.sources || a.name.localeCompare(b.name) || a.packQty - b.packQty
+
+  const match = shelfMatcher(query)
+  if (match) return shop.filter((p) => match(p.name)).sort(byReach)
+
+  const staples = await staplesShelf(Number.MAX_SAFE_INTEGER)
+  const first = new Set(staples.map((p) => p.id))
+  return [...staples, ...shop.filter((p) => !first.has(p.id)).sort(byReach)]
+}
+
 /* ------------------------------------------------------------------ */
 /* The front page's basket                                             */
 /* ------------------------------------------------------------------ */

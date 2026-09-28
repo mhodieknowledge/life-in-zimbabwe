@@ -6,7 +6,7 @@
  * counted in its own word.
  */
 import { describe, it, expect } from 'vitest'
-import { GROUPS, ALL_KINDS, PRESETS, resolveLine } from '../lib/calc/preset-baskets'
+import { GROUPS, ALL_KINDS, PRESETS, resolveLine, shelfMatcher } from '../lib/calc/preset-baskets'
 import { packOf } from '../lib/packs'
 import type { PooledProduct } from '../lib/db/queries'
 
@@ -82,5 +82,19 @@ describe('a stand-in pack', () => {
     expect(tp.wants).toBe('10-roll pack')
     expect(tp.buys).toBe('pack of 9')
     expect(tp.note).toMatch(/^nearest/)
+  })
+})
+
+describe('searching the shelf', () => {
+  it('matches the start of a word, not the middle of one', () => {
+    const oil = shelfMatcher('oil')!
+    expect(oil('RAHA STAR C/OIL')).toBe(true)
+    expect(oil('ROIL COOKING OIL 2LT')).toBe(true)
+    expect(oil('GOLD P BOILED RICE')).toBe(false)
+    const rice = shelfMatcher('white rice')!
+    expect(rice('EKONO WHITE RICE')).toBe(true)
+    expect(rice('WHITE SUGAR')).toBe(false)
+    expect(shelfMatcher('a')).toBeNull()
+    expect(shelfMatcher('c++')!('C++ BOOK')).toBe(true)
   })
 })
