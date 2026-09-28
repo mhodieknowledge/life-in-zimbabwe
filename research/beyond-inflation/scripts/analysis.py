@@ -32,13 +32,12 @@ from scipy import stats as sps  # noqa: E402
 style()
 warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
 
-# Sources as the manuscript names them. Retailers are anonymised in the
-# manuscript (Retailer A-D); the key is kept in the repository.
+# Sources as the manuscript names them.
 SOURCE_LABEL = {
     "zimpricecheck": "Price-monitoring website (secondary)",
-    "tm-picknpay": "Supermarket chain A (online catalogue)",
-    "greens": "Supermarket chain B (online catalogue)",
-    "spar": "Supermarket chain C (online catalogue)",
+    "tm-picknpay": "Pick n Pay (online catalogue)",
+    "greens": "Greens (online catalogue)",
+    "spar": "SPAR (online catalogue)",
     "techzim": "Fuel-price aggregator (secondary)",
     "zinara": "ZINARA toll schedule (official)",
 }
@@ -1253,7 +1252,7 @@ def s11_robustness(rate: pd.DataFrame, stats: pd.DataFrame):
         ("ZWG CPI in US$, May 2024 to Aug 2026", "Median rescaling constant", R["cpi.zwg_in_usd.window_pct"], "Lowest / highest monthly constant", None, "% change"),
         ("Matched items, Jan 2025 to Sep 2026", "All matched items", R["usd.jevons_pct"], "Items with 3+ current products", R["usd.jevons_pct_min3"], "% change"),
         ("USD CPI over the same window", "Jan 2025 base", R["cpi.usd.jan25_to_aug26_pct"], "Dec 2024 base", R["cpi.usd.dec24_to_aug26_pct"], "% change"),
-        ("Pack-size elasticity", "All chains, 5x guard", R["pack.beta"], "Chain A only", R["pack.rob.1"]["beta"], "beta"),
+        ("Pack-size elasticity", "All chains, 5x guard", R["pack.beta"], "Pick n Pay only", R["pack.rob.1"]["beta"], "beta"),
         ("Pack-size elasticity", "Products with two packs", R["pack.rob.4"]["beta"], "Three or more packs", R["pack.rob.5"]["beta"], "beta"),
         ("Medium basket / FPL", "Official rate, middle product", R["basket.medium-family.ratio_to_fpl_official"], "Range over prices x conversions", None, "ratio"),
         ("FPL in US$", "August 2026 line", R["basket.fpl_usd_official"], "September 2026 line (press)", R["basket.sens.sep2026.fpl_usd"], "US$"),

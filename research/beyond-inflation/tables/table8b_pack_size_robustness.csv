@@ -1,6 +1,6 @@
 specification,products,beta,tenfold_pct
 "Base: all chains, span guard 5x",443,-0.15663885491726298,-30.279395314414703
-Supermarket chain A (online catalogue) only,428,-0.161128738914262,-30.996477521230393
+Pick n Pay (online catalogue) only,428,-0.161128738914262,-30.996477521230393
 Span guard 3x (tighter),441,-0.1576151380311869,-30.43594945605328
 Span guard 10x (base sample; looser guard adds nothing),443,-0.15663885491726298,-30.279395314414703
 Products with exactly two packs,380,-0.16450116507641194,-31.530235374120096

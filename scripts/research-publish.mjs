@@ -1,6 +1,6 @@
 /**
  * Publish the research folders as static files for the research site
- * (research.zimindex.africa, and /research on the main site).
+ * (research.zimindex.co.zw, and /research on the main site).
  *
  *   node scripts/research-publish.mjs
  *

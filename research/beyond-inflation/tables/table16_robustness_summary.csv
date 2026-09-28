@@ -2,7 +2,7 @@ estimate,base_specification,base_value,alternative,alternative_value,unit
 "ZWG CPI in US$, May 2024 to Aug 2026",Median rescaling constant,1.818105497643585,Lowest / highest monthly constant,,% change
 "Matched items, Jan 2025 to Sep 2026",All matched items,-5.476716575594276,Items with 3+ current products,-3.9335216378636573,% change
 USD CPI over the same window,Jan 2025 base,3.431129045540615,Dec 2024 base,15.321292810577525,% change
-Pack-size elasticity,"All chains, 5x guard",-0.15663885491726298,Chain A only,-0.161128738914262,beta
+Pack-size elasticity,"All chains, 5x guard",-0.15663885491726298,Pick n Pay only,-0.161128738914262,beta
 Pack-size elasticity,Products with two packs,-0.16450116507641194,Three or more packs,-0.14376272908265383,beta
 Medium basket / FPL,"Official rate, middle product",1.1040148913671743,Range over prices x conversions,,ratio
 FPL in US$,August 2026 line,34.68307445720372,September 2026 line (press),34.72771955393246,US$

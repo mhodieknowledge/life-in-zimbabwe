@@ -135,9 +135,9 @@ def fpl_loss(key):
 
 
 SRC_LABEL = {
-    "tm-picknpay": "Supermarket chain A, online catalogue",
-    "greens": "Supermarket chain B, online catalogue",
-    "spar": "Supermarket chain C, online catalogue",
+    "tm-picknpay": "Pick n Pay, online catalogue",
+    "greens": "Greens, online catalogue",
+    "spar": "SPAR, online catalogue",
     "zimpricecheck": "Price-monitoring website (secondary)",
     "techzim": "Fuel-price series, news website (secondary)",
     "zinara": "ZINARA toll schedule (official)",
@@ -179,7 +179,7 @@ BASIS_NAME = {"official": "Official (RBZ mid)", "interbank_max": "Maximum rate f
 
 def tab_fx():
     t = T("table7_fx_premia")
-    till = {"ok": "retailer 1", "picknpay": "retailer 2", "saimart": "retailer 3"}
+    till = {"ok": "OK Zimbabwe", "picknpay": "Pick n Pay", "saimart": "Sai Mart"}
     rows = [{"Rate": "Official (RBZ mid)", "ZWG per US$": num(R["fx.official.last"], 4), "Difference from official": "—"}]
     for _, r in t.sort_values("rate_median").iterrows():
         name = BASIS_NAME.get(r["basis_id"], r["basis_id"])
@@ -247,7 +247,7 @@ def tab_pack():
 def tab_pack_rob():
     t = T("table8b_pack_size_robustness")
     t = t[~t["specification"].str.contains("looser guard")]
-    rows = [{"Specification": r["specification"].replace("tm-picknpay", "chain A"), "Products": n0(r["products"]), "β": neg(r["beta"], 3),
+    rows = [{"Specification": r["specification"].replace("tm-picknpay", "Pick n Pay"), "Products": n0(r["products"]), "β": neg(r["beta"], 3),
              "Tenfold pack, unit price": pc(r["tenfold_pct"])} for _, r in t.iterrows()]
     return md_table(pd.DataFrame(rows), "lrrr")
 

@@ -1,5 +1,5 @@
 /**
- * The research data site: research.zimindex.africa (and /research here).
+ * The research data site: research.zimindex.co.zw (and /research here).
  *
  * Every file behind a published paper, to open in the browser or
  * download. The files and the manifest listing them are copied into
@@ -14,7 +14,7 @@ import './research.css'
 
 export const dynamic = 'force-static'
 
-const RESEARCH_URL = 'https://research.zimindex.africa'
+const RESEARCH_URL = 'https://research.zimindex.co.zw'
 
 export const metadata: Metadata = {
   title: 'Research data',

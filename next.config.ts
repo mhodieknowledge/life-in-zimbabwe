@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next'
 
-/** Any host starting research. (research.zimindex.africa, or research.localhost to try it). */
+/** Any host starting research. (research.zimindex.co.zw, or research.localhost to try it). */
 const RESEARCH_HOST = 'research\\..+'
 
 const config: NextConfig = {
@@ -47,7 +47,7 @@ const config: NextConfig = {
     ]
   },
   /**
-   * research.zimindex.africa is this app on another hostname: its front
+   * research.zimindex.co.zw is this app on another hostname: its front
    * page is /research, the explorer of published research data. The
    * files themselves are static (public/research/files) and are served
    * at the same paths on either host.
