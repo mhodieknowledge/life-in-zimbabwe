@@ -24,7 +24,7 @@ import { copyDatabase, explainRemoteError } from '../lib/db/copy'
    contributions — stays where it is. */
 const TABLES = [
   'price_observations', 'items', 'categories', 'retailers', 'sources', 'locations',
-  'official_statistics', 'exchange_rates', 'ingestion_runs', 'currency_eras',
+  'official_statistics', 'exchange_rates', 'ingestion_runs', 'currency_eras', 'fetches',
 ]
 
 const url = process.env.TURSO_DATABASE_URL?.trim()

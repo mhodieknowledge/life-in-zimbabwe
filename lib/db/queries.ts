@@ -7,7 +7,8 @@
 import { db, schema } from './index'
 import { and, desc, eq, gte, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import { memo, refCategories, refLocations, refRates, refRetailerNames, refSources } from './reference'
-import { fromSnapshot, sharedCache } from './snapshot'
+import { fromSnapshot, sharedCache, snapshotsEnabled } from './snapshot'
+import { LIVE_PRICE_FLOOR } from '../calc/prices'
 import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 import { aisleFor, type AisleId } from '../taxonomy/aisles'
@@ -31,6 +32,8 @@ export const VIEW = {
   shoppable: (limit: number) => `shoppable:v1:${limit}`,
   priceHealth: 'price-health:v1',
   countFor: (categoryIds: string[]) => `count-for:v1:${categoryIds.join(',')}`,
+  itemCatalogue: 'item-catalogue:v1',
+  sourceCatalogue: 'source-catalogue:v1',
 } as const
 
 /** The most movers any caller asks for; smaller requests are a slice. */
@@ -55,6 +58,8 @@ export async function snapshotJobs(): Promise<[string, () => Promise<unknown>][]
     [VIEW.coverage, loadDataCoverage],
     [VIEW.stores, loadStores],
     [VIEW.priceHealth, loadPriceHealth],
+    [VIEW.itemCatalogue, loadItemCatalogue],
+    [VIEW.sourceCatalogue, loadSourceCatalogue],
     ...SHOPPABLE_LIMITS.map((n): [string, () => Promise<unknown>] => [VIEW.shoppable(n), () => loadShoppable(n)]),
     ...cats.map((c): [string, () => Promise<unknown>] => [VIEW.itemsIn(c.id), () => loadItemsInCategory(c.id)]),
     ...EXPLORE_GROUPS.map((g): [string, () => Promise<unknown>] => [VIEW.countFor(g.categories), () => loadCountForCategories(g.categories)]),
@@ -543,7 +548,45 @@ async function loadDataCoverage() {
   }
 }
 
-export async function sourceCatalogue() {
+/**
+ * Every item, with whether it has a price the pricing engine would quote,
+ * for the assistant's product search. Searching the items table directly
+ * scanned all of it on every search, and the assistant searches on most
+ * questions; on a hosted database this is one pre-computed row instead.
+ */
+export type CatalogueItem = { id: string; name: string; categoryId: string; unit: string; priced: boolean }
+
+async function loadItemCatalogue(): Promise<CatalogueItem[]> {
+  const items = await db
+    .select({ id: schema.items.id, name: schema.items.canonicalName, categoryId: schema.items.categoryId, unit: schema.items.canonicalUnit })
+    .from(schema.items)
+    .all()
+  /* The same floor get_price uses: "has a price" in search and in pricing
+     have to be one question. */
+  const priced = new Set(
+    (await db
+      .selectDistinct({ itemId: schema.priceObservations.itemId })
+      .from(schema.priceObservations)
+      .where(and(gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR), ne(schema.priceObservations.currency, 'ZWL')))
+      .all()).map((r) => r.itemId),
+  )
+  return items.map((i) => ({ ...i, priced: priced.has(i.id) }))
+}
+
+export async function itemCatalogue(): Promise<CatalogueItem[]> {
+  return snapshotsEnabled() ? memo('item-catalogue', () => fromSnapshot(VIEW.itemCatalogue, loadItemCatalogue)) : loadItemCatalogue()
+}
+
+/**
+ * Each source with how much it has given us. Counting by source reads the
+ * whole price table, so on a hosted database it is a pre-computed view,
+ * as of the last collection.
+ */
+export async function sourceCatalogue(): Promise<Awaited<ReturnType<typeof loadSourceCatalogue>>> {
+  return snapshotsEnabled() ? memo('source-catalogue', () => fromSnapshot(VIEW.sourceCatalogue, loadSourceCatalogue)) : loadSourceCatalogue()
+}
+
+async function loadSourceCatalogue() {
   const sources = await db.select().from(schema.sources).all()
   const counts = await db
     .select({ sourceId: schema.priceObservations.sourceId, n: sql<number>`count(*)`, latest: sql<string>`max(${schema.priceObservations.observedAt})` })
@@ -861,14 +904,21 @@ async function loadTrendCandidates(minMonths: number): Promise<{ id: string; nam
 }
 
 /** Canonical names for a set of item ids. */
-export async function itemNames(ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map()
+/* Shared across instances like the views: /trends asks for the same
+   forty names on every visit. Pairs rather than a Map, because the data
+   cache stores JSON. */
+const itemNamePairs = sharedCache('item-names', async (ids: string[]) => {
   const rows = await db
     .select({ id: schema.items.id, name: schema.items.canonicalName })
     .from(schema.items)
     .where(inArray(schema.items.id, ids))
     .all()
-  return new Map(rows.map((r) => [r.id, r.name]))
+  return rows.map((r) => [r.id, r.name] as [string, string])
+})
+
+export async function itemNames(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  return new Map(await itemNamePairs(ids))
 }
 
 /* ------------------------------------------------------------------ */

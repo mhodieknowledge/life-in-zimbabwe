@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { getSeries } from '@/lib/calc/prices'
+import { getSeriesShared } from '@/lib/calc/prices'
 import { headlineInflation, itemNames, priceMovers, trendCandidates, rateSpread } from '@/lib/db/queries'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
 import { fmtMonth, fmtMoney, unitName, fmtDate } from '@/lib/format'
@@ -42,7 +42,7 @@ export default async function TrendsPage({
   const candidates = (await trendCandidates(4)).slice(0, 40)
   const items = await itemNames(candidates.map((c) => c.id))
 
-  const series = await getSeries(selected)
+  const series = await getSeriesShared(selected)
   const item = items.get(selected)
   const inflation = await headlineInflation()
   const movers = await priceMovers(8)

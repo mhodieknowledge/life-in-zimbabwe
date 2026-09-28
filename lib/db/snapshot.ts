@@ -128,14 +128,18 @@ export async function fromSnapshot<T>(key: string, compute: () => Promise<T>): P
  * tables every page leans on — rates, categories, sources — which a cold
  * serverless instance would otherwise read from the database afresh.
  */
-export function sharedCache<T>(name: string, load: () => Promise<T>): () => Promise<T> {
+export function sharedCache<A extends unknown[], T>(
+  name: string,
+  load: (...args: A) => Promise<T>,
+): (...args: A) => Promise<T> {
+  /* The arguments are part of the cache key: one entry per item, say. */
   const cached = unstable_cache(load, ['v1', 'shared', name], { revalidate: 3600, tags: ['data'] })
-  return async () => {
-    if (!snapshotsEnabled()) return load()
+  return async (...args: A) => {
+    if (!snapshotsEnabled()) return load(...args)
     try {
-      return await cached()
+      return await cached(...args)
     } catch (e) {
-      if (/incrementalCache missing/i.test(String(e))) return load()
+      if (/incrementalCache missing/i.test(String(e))) return load(...args)
       throw e
     }
   }

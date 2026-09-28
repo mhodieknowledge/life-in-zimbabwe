@@ -10,7 +10,7 @@
  */
 import { z } from 'zod'
 import { db, schema } from '../db'
-import { like, or, eq, and, gte, inArray, ne, sql } from 'drizzle-orm'
+import { eq, and, gte, sql } from 'drizzle-orm'
 import { getPrice, getSeries, LIVE_PRICE_FLOOR } from '../calc/prices'
 import { computeElectricity, loadElectricityTariff } from '../calc/electricity'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '../calc/vehicle'
@@ -18,7 +18,7 @@ import { computeHouseholdAffordability } from '../calc/household'
 import { loadPovertyLines } from '../calc/affordability'
 import { simulate, type ScenarioDelta } from '../calc/scenario'
 import { archetypeProfile, profileSchema } from '../calc/profile'
-import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice } from '../db/queries'
+import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice, itemCatalogue } from '../db/queries'
 import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
 import { searchWeb, searchProviders } from './search'
 import { convert, RATE_BASES, BASIS_LABELS, type RateBasis } from '../currency'
@@ -84,42 +84,20 @@ export const TOOLS: ToolDef[] = [
       const { query, limit = 10 } = a as { query: string; limit?: number }
       const q = query.trim().toLowerCase()
 
-      const rows = await db
-        .select()
-        .from(schema.items)
-        .where(or(like(schema.items.canonicalName, `%${q}%`), like(schema.items.id, `%${q}%`)))
-        .limit(200)
-        .all()
-
-      /* Which items actually have a price we would quote. This must use the
-         same floor get_price uses, not merely the post-redenomination era:
-         an item whose last observation is from 2024 survives the
-         redenomination test but is refused by the pricing engine, and the
-         assistant then spends every round calling get_price on items
-         search told it were priced. Search's "has a price" and pricing's
-         "has a price" have to be one question. */
-      /* Asked of the matched items only. This used to load every price
-         observation we hold and filter here — a full read of the largest
-         table on every product search, which the assistant runs on most
-         questions, and on a database that bills per row scanned the
-         biggest single drain on the monthly quota. */
-      const priced = new Set(
-        rows.length
-          ? (await db
-              .selectDistinct({ itemId: schema.priceObservations.itemId })
-              .from(schema.priceObservations)
-              .where(and(
-                inArray(schema.priceObservations.itemId, rows.map((r) => r.id)),
-                gte(schema.priceObservations.observedAt, LIVE_PRICE_FLOOR),
-                ne(schema.priceObservations.currency, 'ZWL'),
-              ))
-              .all()).map((o) => o.itemId)
-          : [],
-      )
+      /* The catalogue, searched here: a pre-computed view on a hosted
+         database, rather than a scan of the items table and a look through
+         the matches' observations on every search. Which items have a
+         price uses the same floor get_price does: search's "has a price"
+         and pricing's have to be one question, or the assistant spends
+         every round calling get_price on items search called priced. */
+      const rows = (await itemCatalogue())
+        .filter((r) => r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q))
+        .slice(0, 200)
+      const priced = new Set(rows.filter((r) => r.priced).map((r) => r.id))
 
       const scored = rows
         .map((r) => {
-          const name = r.canonicalName.toLowerCase()
+          const name = r.name.toLowerCase()
           let score = 0
           if (name === q || r.id === q) score += 100
           else if (name.startsWith(q) || r.id.startsWith(q)) score += 60
@@ -129,7 +107,7 @@ export const TOOLS: ToolDef[] = [
           // Traffic-fine rows carry whole statutes as their name, so a
           // common word like "gas" matches deep inside legal text. Penalise
           // length hard enough that a concise catalogue entry always wins.
-          score -= Math.min(80, Math.floor(r.canonicalName.length / 4))
+          score -= Math.min(80, Math.floor(r.name.length / 4))
           return { r, score }
         })
         .sort((a, b) => b.score - a.score)
@@ -138,9 +116,9 @@ export const TOOLS: ToolDef[] = [
       return wrap({
         matches: scored.map(({ r }) => ({
           id: r.id,
-          name: r.canonicalName,
+          name: r.name,
           category: r.categoryId,
-          unit: r.canonicalUnit,
+          unit: r.unit,
           has_current_price: priced.has(r.id),
         })),
         count: scored.length,

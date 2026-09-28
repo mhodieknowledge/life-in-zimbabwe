@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { categoryBySlug, itemsInCategory, categorySummaries } from '@/lib/db/queries'
-import { getSeries } from '@/lib/calc/prices'
+import { getSeriesShared } from '@/lib/calc/prices'
 import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
 import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
@@ -123,7 +123,7 @@ export default async function CategoryPage({
 
   // Trend for the longest series held here.
   const trendItem = allItems.slice().sort((a, b) => b.n - a.n)[0]
-  const series = trendItem ? await getSeries(trendItem.id) : null
+  const series = trendItem ? await getSeriesShared(trendItem.id) : null
   const chartData = (series?.points ?? []).map((s) => ({
     label: fmtMonth(s.period),
     value: s.value,

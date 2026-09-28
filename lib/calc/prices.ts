@@ -8,6 +8,7 @@
  */
 import { db, schema } from '../db'
 import { memoShort, refItem } from '../db/reference'
+import { sharedCache } from '../db/snapshot'
 import { and, desc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm'
 import { freshnessState, representative, type FreshnessState, type Volatility } from '../quality'
 import { tryConvert, REDENOMINATION, type RateBasis } from '../currency'
@@ -261,6 +262,14 @@ export type Series = {
   /** Other (currency, unit) pairs held for this item, not plotted. */
   otherBases: { currency: string; unit: string | null; months: number }[]
 }
+
+/**
+ * An item's whole monthly series, as the pages chart it: shared by every
+ * instance and dropped when a collection lands, like the views. Uncached,
+ * each visit to a category page or /trends read every observation of the
+ * item it charts, the one database read left on those pages.
+ */
+export const getSeriesShared = sharedCache('series', (itemId: string) => getSeries(itemId))
 
 export async function getSeries(
   itemId: string,
