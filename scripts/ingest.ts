@@ -126,7 +126,7 @@ async function runOne(c: Collector) {
   const bulk = await endBulkWrites()
   if (bulk && bulk.queued) {
     written = Math.max(0, written - bulk.queued) + bulk.written
-    log(`  ${bulk.written} new price observations, ${bulk.duplicates} already held`)
+    log(`  ${bulk.written} new price observations, ${bulk.duplicates} already held${bulk.repaired ? `, ${bulk.repaired} re-read with a corrected pack` : ''}`)
     if (bulk.failed) {
       status = 'failed'
       errors++

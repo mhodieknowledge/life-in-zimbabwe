@@ -41,6 +41,11 @@ on:
         required: false
         type: boolean
         default: false
+      reparse_shops:
+        description: 'Clear the online shops'' stored prices and read them again (loses their price history; for a new database)'
+        required: false
+        type: boolean
+        default: false
 
 # Two runs must never overlap: they would race each other's duplicate check.
 concurrency:
@@ -109,6 +114,13 @@ jobs:
         if: steps.plan.outputs.prices == 'true'
         run: npx tsx scripts/seed.ts
 
+      # Opt-in, never scheduled: it deletes the shops' price history, so
+      # it is for a day when there is none worth keeping. The crawl below
+      # then reads the whole catalogue again (scripts/reparse-shops.mts).
+      - name: Clear the shops for a fresh read
+        if: ${{ github.event.inputs.reparse_shops == 'true' }}
+        run: npx tsx scripts/reparse-shops.mts --apply
+
       - name: Run collectors
         run: npx tsx scripts/ingest.ts ${{ steps.plan.outputs.collectors }}
         env:
@@ -116,8 +128,8 @@ jobs:
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
           # The thousand-page shop crawl is the long one: reading all of
           # it takes a quarter of an hour on its own.
-          COLLECTOR_BUDGET_MS: ${{ github.event.inputs.full_catalogue == 'true' && '2400000' || '1200000' }}
-          TM_PAGES_PER_RUN: ${{ github.event.inputs.full_catalogue == 'true' && '1200' || '' }}
+          COLLECTOR_BUDGET_MS: ${{ (github.event.inputs.full_catalogue == 'true' || github.event.inputs.reparse_shops == 'true') && '2400000' || '1200000' }}
+          TM_PAGES_PER_RUN: ${{ (github.event.inputs.full_catalogue == 'true' || github.event.inputs.reparse_shops == 'true') && '1200' || '' }}
 
       # Catalogue cleaning. Opt-in and never on a schedule: these delete and
       # rewrite rows, and a scheduled job that quietly deletes observations

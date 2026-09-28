@@ -23,11 +23,15 @@
  */
 import { fetchJson } from '../fetcher'
 import { resolveItem } from '../items'
+import { splitTillName } from '../till-names'
 import { writeObservation } from '../write'
 import { aisleFor, AISLE_MAP } from '../../taxonomy/aisles'
 import { db, schema as dbSchema } from '../../db'
 import { eq } from 'drizzle-orm'
 import { envInt, envPositiveInt } from '../../env'
+
+/* The till name parser lives in its own module, with its tests. */
+export { splitTillName }
 
 /** A product as this module sees it, whatever shop it came from. */
 type ShopProduct = {
@@ -46,31 +50,6 @@ async function domainFor(categoryId: string): Promise<string | null> {
     domainCache.set(categoryId, c?.domain ?? null)
   }
   return domainCache.get(categoryId) ?? null
-}
-
-/**
- * Pull a pack size out of a till name.
- *
- * Shop catalogues put the size at the end — "RED SEAL ROLLER MEAL 10KG",
- * "SPAR UHT FULL CREAM MILK 1L", "FARAI SANITARY PADS 10S". Without it
- * every row is a nameless "each" and a ten-kilo bag is priced against a
- * single loaf.
- */
-export function splitTillName(raw: string): { name: string; unit: string; quantity: number } {
-  const t = raw.trim().replace(/\s+/g, ' ')
-  const m = t.match(/^(.*?)[\s,]*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|lt|litre|liters?|s|pk|pack)\b\.?$/i)
-  if (!m) return { name: t, unit: 'each', quantity: 1 }
-
-  const [, head, num, rawUnit] = m
-  const n = Number(num.replace(',', '.'))
-  if (!Number.isFinite(n) || n <= 0) return { name: t, unit: 'each', quantity: 1 }
-
-  const u = rawUnit.toLowerCase()
-  /* "10S" and "6 PACK" count things; they are not a weight. */
-  if (u === 's' || u === 'pk' || u === 'pack') return { name: head.trim() || t, unit: 'each', quantity: 1 }
-
-  const unit = u === 'lt' || u === 'litre' || u.startsWith('liter') ? 'l' : u
-  return { name: head.trim() || t, unit, quantity: n }
 }
 
 /**

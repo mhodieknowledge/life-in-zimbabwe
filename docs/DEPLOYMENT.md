@@ -100,7 +100,16 @@ CDN edge nearest them either way.
   - official statistics, fees and fares, every Monday.
 
   After a run that wrote prices it builds the views; after every run it
-  refreshes the site. Collectors write in bulk (`lib/ingest/write.ts`),
+  refreshes the site.
+
+  Run by hand, it has two extra switches. **Full catalogue** reads all of
+  TM Pick n Pay rather than the daily third. **Re-read the shops** clears
+  the online shops' stored prices first and then reads them all again,
+  so that a change to how till names are read (`lib/ingest/till-names.ts`:
+  "4s" is a pack of four, "6X1L" is six litres) applies to the whole
+  shelf at once instead of leaving yesterday's reading beside today's.
+  It costs the shops' price history, so use it only when there is none
+  worth keeping, such as the day a database is moved. Collectors write in bulk (`lib/ingest/write.ts`),
   about eleven times fewer database calls than before, with identical
   results.
 - **Pages:** the front page, `/ask`, `/data`, `/statistics`,

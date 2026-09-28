@@ -66,13 +66,13 @@ export type WriteResult = { written: boolean; reason?: string; flags: QualityFla
  * one at a time and immediate.
  */
 type Pending = { hash: string; values: typeof schema.priceObservations.$inferInsert }
-type Bulk = { pending: Pending[]; queued: number; written: number; duplicates: number; failed: number; error?: string }
+type Bulk = { pending: Pending[]; queued: number; written: number; duplicates: number; repaired: number; failed: number; error?: string }
 
 let bulk: Bulk | null = null
 const FLUSH_AT = 400
 
 export function beginBulkWrites(): void {
-  bulk = { pending: [], queued: 0, written: 0, duplicates: 0, failed: 0 }
+  bulk = { pending: [], queued: 0, written: 0, duplicates: 0, repaired: 0, failed: 0 }
   queueNewItems(true)
 }
 
@@ -102,25 +102,41 @@ async function flushObservations(): Promise<void> {
        naming an item that is not there. */
     await flushNewItems()
 
-    const existing = new Set<string>()
+    const po = schema.priceObservations
+    const existing = new Map<string, { id: number; rawUnit: string; rawQuantity: number | null; normValueMin: number | null; normUnit: string | null }>()
     const hashes = [...new Set(batch.map((p) => p.hash))]
     for (let i = 0; i < hashes.length; i += 400) {
       const rows = await db
-        .select({ hash: schema.priceObservations.dedupeHash })
-        .from(schema.priceObservations)
-        .where(inArray(schema.priceObservations.dedupeHash, hashes.slice(i, i + 400)))
+        .select({ id: po.id, hash: po.dedupeHash, rawUnit: po.rawUnit, rawQuantity: po.rawQuantity, normValueMin: po.normValueMin, normUnit: po.normUnit })
+        .from(po)
+        .where(inArray(po.dedupeHash, hashes.slice(i, i + 400)))
         .all()
-      for (const r of rows) if (r.hash) existing.add(r.hash)
+      for (const r of rows) if (r.hash) existing.set(r.hash, r)
     }
 
     const fresh: Pending['values'][] = []
     for (const p of batch) {
-      if (existing.has(p.hash)) {
+      const had = existing.get(p.hash)
+      if (had) {
         b.duplicates++
+        /* The same reading, but read better: the pack parser learned
+           something ("4s" is four rolls, not one). The stored row takes
+           the new pack and unit price rather than keeping the old
+           mistake alongside the correction. */
+        const v = p.values
+        if (had.id > 0 && (had.rawUnit !== v.rawUnit || had.rawQuantity !== v.rawQuantity || had.normUnit !== (v.normUnit ?? null) || !sameValue(had.normValueMin, v.normValueMin ?? null))) {
+          await db
+            .update(po)
+            .set({ rawUnit: v.rawUnit, rawQuantity: v.rawQuantity, normValueMin: v.normValueMin, normValueMax: v.normValueMax, normUnit: v.normUnit })
+            .where(eq(po.id, had.id))
+            .run()
+          b.repaired++
+          had.id = -1
+        }
         continue
       }
       /* Twice in one batch is a duplicate too. */
-      existing.add(p.hash)
+      existing.set(p.hash, { id: -1, rawUnit: p.values.rawUnit, rawQuantity: p.values.rawQuantity ?? null, normValueMin: p.values.normValueMin ?? null, normUnit: p.values.normUnit ?? null })
       fresh.push(p.values)
     }
 
@@ -132,6 +148,11 @@ async function flushObservations(): Promise<void> {
     b.failed += batch.length
     b.error = e instanceof Error ? e.message : String(e)
   }
+}
+
+function sameValue(a: number | null, b: number | null): boolean {
+  if (a == null || b == null) return a === b
+  return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a))
 }
 
 export async function writeObservation(o: ObservationInput): Promise<WriteResult> {
