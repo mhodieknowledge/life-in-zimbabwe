@@ -30,7 +30,7 @@ No configuration needed: with an empty environment it uses a local SQLite file a
 
 No API keys are required. The AI assistant runs on a deterministic engine when no language-model provider is configured, and answers the core questions with full grounding.
 
-To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**: one server running Docker (Oracle Cloud's Always Free tier is the recommended home), with the site, the collector scheduler and HTTPS in three containers. **[docs/MIGRATION.md](docs/MIGRATION.md)** is the step-by-step move from Vercel + Turso.
+To deploy it, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**: Vercel for the site, Turso for the database and GitHub Actions for the collectors, all on free tiers, with the budget each one allows and how the site stays inside it. **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)** covers running it on a server of your own instead.
 
 To create an administrator for moderation:
 
@@ -63,7 +63,7 @@ Collectors: `exchange-rates`, `zesa-tariff`, `zpc-prices`, `fuel-history`, `zims
 | AI | Provider adapter + deterministic engine | No lock-in; works with zero keys |
 | Auth | Session cookies + scrypt | Accounts exist only for moderation and saved work; browsing is never gated |
 
-Deployment is a single Docker image run as three services (`compose.yaml`): the site, a scheduler that runs the collectors in its own process so a slow source can never block a page render, and Caddy for HTTPS. The database is a SQLite file on the server's disk, backed up nightly.
+In production the site runs on Vercel against Turso. The collectors run in GitHub Actions, so a slow source can never block a page render. After each collection they compute the heavy views once and store them, so a page reads one row rather than scanning the price table. The same code also runs self-hosted, from one Docker image (`compose.yaml`), with the database as a local SQLite file.
 
 ## The rules the code enforces
 

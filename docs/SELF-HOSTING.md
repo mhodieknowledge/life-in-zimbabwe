@@ -1,48 +1,15 @@
-# Moving ZiMINDEX from Vercel + Turso to Oracle Cloud (free)
+# Self-hosting ZiMINDEX on your own server
 
-## Why the site is down
+**This is the alternative, not the main setup.** ZiMINDEX runs on Vercel +
+Turso + GitHub Actions ([DEPLOYMENT.md](DEPLOYMENT.md)). This guide is for
+moving it onto a server of your own later — a small paid VPS, or Oracle
+Cloud's Always Free tier where an account can be opened — with the database
+as a file on the server's disk and no quotas at all. Everything it needs is
+in the repository: `compose.yaml`, `Dockerfile`, `deploy/`, the Deploy and
+Import workflows.
 
-`www.zimindex.co.zw` shows *"Application error: a server-side exception has
-occurred"* because **every database query is being refused**. The collector
-logs in GitHub Actions show Turso's own message:
-
-> `BLOCKED: Operation was blocked: SQL read operations are forbidden (reads are blocked, do you need to upgrade your plan?)`
-
-Turso's free plan allows 500 million *row reads* a month, and it counts every
-row a query **scans**, not the rows it returns. The price table grows by a few
-thousand rows a day, and several code paths read all of it on every request:
-the health check (twice per call, plus a real AI call per probe), the
-assistant's product search (on most questions), and the trends and category
-pages. The quota ran out, and until it resets on **1 October** Turso refuses
-every read. Vercel itself is fine; it cannot serve a page without its
-database.
-
-The code now reads a small fraction of what it did (see "What changed"
-below). The durable fix is to stop renting the database by the row: put the
-site and a plain SQLite file on one server, where a query costs microseconds
-and nothing is metered.
-
-## Where it moves to, and why
-
-**Oracle Cloud "Always Free"**: an ARM virtual machine with **2 CPUs, 12 GB
-RAM and up to 200 GB of disk**, free with no time limit. Pick
-**Johannesburg** as the region, about 1,000 km from Harare.
-
-| | Vercel + Turso (before) | Oracle Always Free (after) |
-|---|---|---|
-| Cost | Free until a quota runs out, then down | Free, and nothing is metered per row or per request |
-| Where it runs | US East (Vercel's default region), a round trip of roughly a quarter-second from Harare | Johannesburg, typically tens of milliseconds from Harare |
-| Cold starts | Yes: a sleeping function takes seconds to wake | None: always on |
-| Database | Across the internet, a round trip per query | A file on the same disk, microseconds per query |
-| Background jobs | Separate (GitHub Actions) | On the same machine (the `scheduler` service) |
-| Deploys | Push to `main` | Push to `main` (the `Deploy` workflow) |
-
-Other free options were ruled out. Render and Koyeb put free apps to sleep
-and have no free disk. Fly.io and Railway no longer have free plans.
-Cloudflare Workers' free plan allows 10 ms of CPU per request, too little to
-render these pages. Google Cloud's free VM has 1 GB of RAM and is only in US
-regions. The setup below is plain Docker, so it runs unchanged on any Linux
-server if you ever move again.
+The steps below use Oracle Cloud as the example. On any other Ubuntu server,
+skip steps 1–2 and start from step 3 with its IP address.
 
 ---
 
@@ -162,8 +129,9 @@ code up, builds it on the server and starts three containers:
 - `caddy`, which serves HTTPS and gets the certificates itself.
 
 After that, every push to `main` deploys automatically in 3–5 minutes, as
-Vercel did. The old collector workflow in GitHub Actions stops running on
-its schedule, because the server does that job now.
+Vercel did. Add the repository variable `COLLECT_IN_ACTIONS` = `false`, so
+the GitHub Actions collector stops running on its schedule: the server does
+that job now.
 
 ## Step 5: Let it fill the database
 
@@ -298,62 +266,3 @@ docker compose run --rm --no-deps scheduler sh -c \
   'cp /data/backups/life-in-zim-YYYY-MM-DD.db /data/life-in-zim.db && rm -f /data/life-in-zim.db-wal /data/life-in-zim.db-shm'
 docker compose up -d
 ```
-
----
-
-## What changed in the code
-
-**The outage**
-- Every page has a proper error screen, with the header, a *Try again*
-  button and a way home, instead of Next's bare "Application error".
-- The front page's cards fail one at a time. If the data is unreachable,
-  the last good version of the page keeps being served.
-- `/api/health` reports the actual reason (for example "reads are blocked")
-  instead of "Failed query". It no longer scans the whole price table,
-  calls the AI model and queries Brave on every probe (that part is now
-  `?deep=1`). It also no longer declares the site down for lacking
-  suburb and rent tables that were deliberately removed on 23 September.
-- The assistant's product search asks about the matched products only,
-  instead of reading every price observation on every question.
-
-**Speed**
-- **Ask**: the page used to run the whole AI answer on the server before it
-  could open (10–45 s on the free models), then the browser asked the same
-  question again. It now opens instantly and asks once. Short questions the
-  rules engine recognises (the home-screen cards, electricity units, fuel
-  prices, exchange rates and conversions between USD, ZiG, rand and pula,
-  what a grocery costs) are answered in well under a second, with the same
-  grounded figures. The question box on the front page moves to the chat
-  without a page load.
-- **The front page** is built once and served from cache instead of rendered
-  for every visitor. The USD/ZiG switches work in the browser, with no
-  server round trip.
-- **Category, trends and product pages**: the per-item medians and price
-  movements now run inside SQLite, with identical results, instead of
-  copying every observation into JavaScript. `/trends` went from 7–10 s to
-  about 70 ms, and a grocery category from 4.4 s to about 60 ms, on a
-  production-sized database of 250,000 prices. A covering index makes the
-  first computation about three times faster.
-- Computed views are kept in memory until the data actually changes. The
-  scheduler tells the site after each collection (`/api/revalidate`), then
-  loads every page once, so no reader waits for a rebuild.
-- Dates are compared in Harare time. Between 22:00 and midnight UTC, the
-  day's tariff and cash rate were being treated as "in the future" and
-  ignored.
-
-**Fixed along the way**
-- CI had failed on every commit for a week: the tests need data and CI had
-  none, and the browser tests pointed at a path that only existed on one
-  machine. CI now collects and caches a small real dataset, and the browser
-  tests start their own server.
-- Stale test and eval expectations were updated to match what the product
-  now correctly does. The test for recognising a refusal also learned the
-  curly apostrophe ("doesn’t hold"), which failed a correct answer.
-- Three real assistant bugs were fixed. Paraffin was answered with the
-  price of petrol. Search checked which matches had a price by reading
-  every observation. And when a free model sent a tool call and a
-  placeholder answer in one reply, the reader was shown the raw protocol
-  text (`{"tool":"get_data_coverage",…}{"answer":"I'll check…"}`).
-- Product images are encoded as WebP only, cached for a week. AVIF was
-  4–6× slower to encode, and a burst of sixty stalled the server for
-  seconds after each deploy.

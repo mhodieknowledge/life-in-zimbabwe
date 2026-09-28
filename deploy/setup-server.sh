@@ -88,5 +88,5 @@ Next:
   2. cp ${APP_DIR}/.env.example ${APP_DIR}/.env and fill it in.
   3. cd ${APP_DIR} && docker compose up -d --build
 
-See docs/MIGRATION.md for the full sequence.
+See docs/SELF-HOSTING.md for the full sequence.
 EOF
