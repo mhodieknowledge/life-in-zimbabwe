@@ -1,8 +1,9 @@
-import { homePower, homeEssentials, todaySnapshot, conversionRates } from '@/lib/home-data'
+import { homePower, homeEssentials, todaySnapshot, conversionRates, familyMonth } from '@/lib/home-data'
 import { Hero } from '@/components/home/Hero'
 import { AskBar } from '@/components/home/AskBar'
 import { BasketCard } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
+import { FamilyMonth } from '@/components/home/FamilyMonth'
 import { MarketCard } from '@/components/home/MarketCard'
 import { AskCards } from '@/components/home/AskCards'
 import { StatCarousel } from '@/components/home/StatCarousel'
@@ -27,10 +28,12 @@ import { soft } from '@/lib/errors'
  * answer. The supporting rows are supporting rows: smaller, quieter,
  * and adding up to the thing above them.
  *
- * There is one button on the page, in the banner. Everything else is a
- * text link inside the card it belongs to — "Edit basket", "Adjust
- * usage" — because a board of cards each shouting its own call to
- * action is a page with no hierarchy at all.
+ * There is one button in the banner, and one in the family-month band
+ * halfway down, which is the sum of the cards around it and the natural
+ * point to start your own. Everything else is a text link inside the
+ * card it belongs to — "View full basket", "Work out my own bill" —
+ * because a board of cards each shouting its own call to action is a
+ * page with no hierarchy at all.
  *
  * And nothing is on screen that we did not observe. A section with no
  * data does not render; a trend arrow with no earlier reading behind it
@@ -73,6 +76,8 @@ export default async function Home() {
     throw new Error('Front page data unavailable')
   }
 
+  const month = familyMonth(basket && basket.lines.length > 0 ? basket : null, power)
+
   return (
     <div className="liz-home">
       <Hero />
@@ -90,6 +95,10 @@ export default async function Home() {
         <MonthCard />
 
         {power && <PowerCard power={power} rate={fx?.government?.rate ?? null} />}
+
+        {/* The two cards above, added up with the rent, halfway down the
+            page: the month a family recognises, before the markets. */}
+        {month && <FamilyMonth month={month} />}
 
         {today && <MarketCard quotes={today.quotes} fuel={today.fuel} />}
 

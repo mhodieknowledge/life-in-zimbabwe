@@ -6135,3 +6135,453 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
 }
 .liz-errorview__link { color: var(--primary); font-weight: 620; }
 .liz-errorview__digest { color: var(--text-3); margin-top: 18px; }
+
+/* ==========================================================================
+   A standard family's month — the band halfway down the front page
+   ========================================================================== */
+
+/* A band, not a card: it is the sum the cards around it are parts of,
+   so it is drawn as the one dark, full-width thing on a light board. */
+.liz-familymonth {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  padding: 24px 18px 20px;
+  color: #fff;
+  background:
+    radial-gradient(110% 130% at 100% 0%, rgb(255 176 0 / 0.20) 0%, transparent 48%),
+    linear-gradient(140deg, #0a1a3f 0%, #0f2f7a 55%, #1459e0 100%);
+  box-shadow: var(--elev-2);
+}
+@media (min-width: 600px) { .liz-familymonth { padding: 32px 32px 26px; } }
+@media (min-width: 1000px) { .liz-board > .liz-familymonth { grid-column: 1 / -1; } }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .liz-familymonth {
+    background:
+      radial-gradient(110% 130% at 100% 0%, rgb(255 176 0 / 0.14) 0%, transparent 48%),
+      linear-gradient(140deg, #0a1430 0%, #102a66 55%, #1848b4 100%);
+  }
+}
+:root[data-theme='dark'] .liz-familymonth {
+  background:
+    radial-gradient(110% 130% at 100% 0%, rgb(255 176 0 / 0.14) 0%, transparent 48%),
+    linear-gradient(140deg, #0a1430 0%, #102a66 55%, #1848b4 100%);
+}
+
+.liz-familymonth__glow {
+  position: absolute;
+  right: -90px;
+  bottom: -140px;
+  z-index: -1;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(108 159 255 / 0.35), transparent 70%);
+  pointer-events: none;
+}
+
+.liz-familymonth__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px 4px 9px;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.12);
+  font-size: 11.5px;
+  font-weight: 680;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.92);
+}
+
+.liz-familymonth__title {
+  margin-top: 14px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: rgb(255 255 255 / 0.9);
+}
+.liz-familymonth__figure {
+  font-size: 46px;
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+@media (min-width: 600px) {
+  .liz-familymonth__title { font-size: 24px; }
+  .liz-familymonth__figure { font-size: 60px; }
+}
+
+.liz-familymonth__sub {
+  margin-top: 10px;
+  max-width: 60ch;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.78);
+}
+
+/* The three parts as one bar, each as wide as its share. */
+.liz-familymonth__bar {
+  display: flex;
+  gap: 3px;
+  height: 12px;
+  margin-top: 22px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.1);
+}
+.liz-familymonth__seg { flex-basis: 0; min-width: 6px; }
+.liz-familymonth__seg--food,
+.liz-familymonth__dot--food { background: #4cc38a; }
+.liz-familymonth__seg--power,
+.liz-familymonth__dot--power { background: #ffc44d; }
+.liz-familymonth__seg--rent,
+.liz-familymonth__dot--rent { background: #b9a6ff; }
+
+.liz-familymonth__parts {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 600px) {
+  .liz-familymonth__parts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+
+/* On a phone a part is a row, name left and figure right; from a
+   tablet up the three stand side by side, figure under the name. */
+.liz-familymonth__link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'dot label usd' 'dot note usd';
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  height: 100%;
+  padding: 11px 14px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 0.08);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease);
+}
+a.liz-familymonth__link:hover { background: rgb(255 255 255 / 0.15); }
+a.liz-familymonth__link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.liz-familymonth__dot { grid-area: dot; width: 10px; height: 10px; border-radius: 50%; }
+.liz-familymonth__label { grid-area: label; font-size: 13.5px; font-weight: 620; color: rgb(255 255 255 / 0.94); }
+.liz-familymonth__note {
+  grid-area: note;
+  overflow: hidden;
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.66);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-familymonth__usd { grid-area: usd; font-size: 20px; font-weight: 720; color: #fff; }
+@media (min-width: 600px) {
+  .liz-familymonth__link {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'dot label' 'usd usd' 'note note';
+    align-content: start;
+    row-gap: 4px;
+    padding: 14px 16px;
+  }
+  .liz-familymonth__usd { margin-top: 2px; font-size: 28px; letter-spacing: -0.02em; }
+}
+
+.liz-familymonth__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+@media (min-width: 800px) {
+  .liz-familymonth__foot { flex-direction: row; align-items: center; gap: 28px; }
+}
+.liz-familymonth__cta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: var(--radius-full);
+  background: #fff;
+  color: #0b2a6b;
+  font-size: 14.5px;
+  font-weight: 680;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+@media (min-width: 800px) { .liz-familymonth__cta { align-self: center; } }
+.liz-familymonth__cta:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgb(0 0 0 / 0.26); }
+.liz-familymonth__cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.liz-familymonth__source {
+  max-width: 70ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.66);
+}
+.liz-familymonth__source a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+
+/* The basket card's way to the whole basket. */
+.liz-more__count { color: var(--text-3); font-weight: 560; }
+.liz-more__count::before { content: '·'; margin-inline: 6px 4px; }
+
+/* ==========================================================================
+   A basket, laid out by aisle — /baskets/<id>
+   ========================================================================== */
+
+main:has(> .liz-basketpage) + .liz-footer { margin-top: 0; }
+
+.liz-basketpage {
+  --canvas: #f7f9fc;
+  --card: #ffffff;
+  --card-border: #e6eaf1;
+  padding-bottom: 64px;
+  background: var(--canvas);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .liz-basketpage {
+    --canvas: #141416;
+    --card: #1d1e21;
+    --card-border: #2d2f34;
+  }
+}
+:root[data-theme='dark'] .liz-basketpage {
+  --canvas: #141416;
+  --card: #1d1e21;
+  --card-border: #2d2f34;
+}
+.liz-basketpage:has(.liz-fx__input[value='zwg']:checked) .liz-money__usd { display: none; }
+.liz-basketpage:has(.liz-fx__input[value='zwg']:checked) .liz-money__zwg { display: inline; }
+
+.liz-bp__crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 20px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.liz-bp__crumbs a { color: var(--text-2); text-decoration: none; }
+.liz-bp__crumbs a:hover { text-decoration: underline; }
+
+.liz-bp__head { display: grid; gap: 16px; margin-top: 14px; }
+@media (min-width: 860px) {
+  .liz-bp__head { grid-template-columns: minmax(0, 1fr) 340px; align-items: end; gap: 32px; }
+}
+.liz-bp__eyebrow {
+  font-size: 12px;
+  font-weight: 680;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.liz-bp__title {
+  margin-top: 6px;
+  font-size: 30px;
+  font-weight: 720;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+@media (min-width: 600px) { .liz-bp__title { font-size: 38px; } }
+.liz-bp__blurb {
+  max-width: 56ch;
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.liz-bp__total {
+  padding: 18px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--elev-1);
+}
+.liz-bp__total-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.liz-bp__total-label { font-size: 13px; font-weight: 620; color: var(--text-2); }
+.liz-bp__figure {
+  margin-top: 8px;
+  font-size: 40px;
+  font-weight: 740;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.liz-bp__meta { margin-top: 6px; font-size: 12.5px; color: var(--text-3); }
+
+/* The five baskets, one tap apart. A rail on a phone, a row above it. */
+.liz-bp__switch {
+  display: flex;
+  gap: 8px;
+  margin: 20px -16px 0;
+  padding: 2px 16px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* Snapping aligns a chip to the padding edge unless told otherwise,
+     which pushed the first chip flush against the screen. */
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+.liz-bp__switch::-webkit-scrollbar { display: none; }
+@media (min-width: 700px) {
+  .liz-bp__switch { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; }
+}
+.liz-bp__chip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 1px;
+  padding: 9px 15px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.liz-bp__chip:hover { border-color: var(--border-strong); }
+.liz-bp__chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-bp__chip-label { font-size: 13.5px; font-weight: 640; white-space: nowrap; }
+.liz-bp__chip-price { font-size: 12.5px; color: var(--text-2); }
+.liz-bp__chip[aria-current='page'] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.liz-bp__chip[aria-current='page'] .liz-bp__chip-price { color: var(--on-primary); opacity: 0.85; }
+
+.liz-bp__actions { display: grid; gap: 10px; margin-top: 16px; }
+@media (min-width: 600px) { .liz-bp__actions { grid-auto-flow: column; justify-content: start; } }
+.liz-bp__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--primary);
+  font-size: 14.5px;
+  font-weight: 640;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease);
+}
+.liz-bp__btn:hover { background: var(--surface-2); }
+.liz-bp__btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-bp__btn--primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.liz-bp__btn--primary:hover { background: var(--primary-hover); }
+
+.liz-bp__missing {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--caution-bg);
+  color: var(--caution);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.liz-bp__missing svg { flex-shrink: 0; margin-top: 1px; }
+
+.liz-bp__group { margin-top: 28px; }
+.liz-bp__group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--card-border);
+}
+.liz-bp__group-title { font-size: 18px; font-weight: 660; color: var(--text); }
+.liz-bp__group-total { font-size: 15px; font-weight: 700; color: var(--text-2); }
+
+/* Two columns on a phone, as asked; more as the screen allows. */
+.liz-bp__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 720px) { .liz-bp__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+@media (min-width: 1080px) { .liz-bp__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.liz-bp__grid > li { display: flex; min-width: 0; }
+
+.liz-bt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: var(--elev-1);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+a.liz-bt:hover { border-color: var(--primary); }
+a.liz-bt:hover .liz-bt__name { color: var(--primary); }
+a.liz-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.liz-bt__media {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.liz-bt__media img { object-fit: contain; padding: 8px; }
+@media (min-width: 720px) { .liz-bt__media { aspect-ratio: auto; height: 140px; } }
+.liz-bt__kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.liz-bt__name {
+  display: -webkit-box;
+  min-height: 2.6em;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 580;
+  line-height: 1.3;
+  color: var(--text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  transition: color var(--dur-fast) var(--ease);
+}
+.liz-bt__buys { font-size: 12.5px; color: var(--text-2); }
+.liz-bt__note { font-size: 11.5px; line-height: 1.35; color: var(--caution); }
+.liz-bt__cost { margin-top: auto; padding-top: 6px; font-size: 17px; font-weight: 720; color: var(--text); }
+/* A line with no price keeps its place in the aisle, but small: it is
+   named so the total is not mistaken for the whole basket, not shown
+   off. */
+.liz-bt--missing { justify-content: center; border-style: dashed; background: transparent; box-shadow: none; }
+.liz-bt--missing .liz-bt__name { display: flex; align-items: center; gap: 5px; min-height: 0; color: var(--text-3); }
+
+.liz-bp__foot {
+  max-width: 70ch;
+  margin-top: 28px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-3);
+}

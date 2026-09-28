@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/site-url'
 import { categorySummaries } from '@/lib/db/queries'
 import { buildSafe } from '@/lib/build-safe'
+import { PRESETS } from '@/lib/calc/preset-baskets'
 
 /* Rebuilt hourly and after each collection run, not per crawler hit. */
 export const revalidate = 3600
@@ -36,6 +37,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: freq as 'daily',
     priority,
   }))
+
+  for (const p of PRESETS) {
+    entries.push({ url: `${BASE}/baskets/${p.id}`, lastModified: now, changeFrequency: 'daily', priority: 0.8 })
+  }
 
   // Only index category pages that actually have current data — an empty
   // page is not worth a crawler's time or a searcher's click.

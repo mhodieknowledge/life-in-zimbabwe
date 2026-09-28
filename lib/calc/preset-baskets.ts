@@ -434,12 +434,22 @@ export function presetForHousehold(people: number): PresetBasket {
     ?? (people < 2 ? families[0] : families[families.length - 1])
 }
 
+/* What a thing counted as it comes is counted in: loaves, heads, bars. */
+const COUNT_WORD: Partial<Record<KindId, [string, string]>> = {
+  bread: ['loaf', 'loaves'],
+  cabbage: ['head', 'heads'],
+  bathSoap: ['bar', 'bars'],
+}
+
+/** "15 loaves", "1 head". */
+function countOf(kind: KindId, n: number): string {
+  const [one, many] = COUNT_WORD[kind] ?? ['item', 'items']
+  return `${n} ${n === 1 ? one : many}`
+}
+
 /** "Mealie-meal", "10 kg" or "2 heads". */
 export function lineWants(line: Line): string {
-  if (!line.size) {
-    const word = line.kind === 'bread' ? 'loaves' : line.kind === 'cabbage' ? 'heads' : line.kind === 'bathSoap' ? 'bars' : 'items'
-    return `${line.count} ${line.count === 1 ? word.replace(/ves$/, 'f').replace(/s$/, '') : word}`
-  }
+  if (!line.size) return countOf(line.kind, line.count)
   const size = line.size.unit === 'count' ? `${line.size.qty}${line.kind === 'eggs' ? '-egg tray' : ' pack'}` : sizeLabel(line.size.qty, line.size.unit)
   return line.count === 1 ? size : `${line.count} × ${size}`
 }
@@ -447,6 +457,21 @@ export function lineWants(line: Line): string {
 export function kindLabel(kind: KindId): string {
   return KINDS[kind].label
 }
+
+/**
+ * The aisles a basket is laid out in, in the order a list is read.
+ * Every kind is in exactly one (tests/preset-baskets.test.ts).
+ */
+export const GROUPS: { id: string; label: string; kinds: KindId[] }[] = [
+  { id: 'staples', label: 'Staples', kinds: ['mealie', 'rice', 'basmati', 'flour', 'pasta', 'bread'] },
+  { id: 'pantry', label: 'Oil, sugar and spreads', kinds: ['oil', 'sugar', 'brownSugar', 'whiteSugar', 'salt', 'tea', 'margarine', 'peanutButter', 'mazoe'] },
+  { id: 'protein', label: 'Meat, fish and beans', kinds: ['chicken', 'beef', 'sausages', 'kapenta', 'sugarBeans', 'soya'] },
+  { id: 'dairy', label: 'Milk and eggs', kinds: ['milk', 'eggs'] },
+  { id: 'veg', label: 'Vegetables', kinds: ['cabbage', 'tomatoes', 'onions', 'potatoes'] },
+  { id: 'home', label: 'Cleaning and toiletries', kinds: ['greenBar', 'washingPowder', 'bathSoap', 'toothpaste', 'toiletPaper'] },
+]
+
+export const ALL_KINDS = Object.keys(KINDS) as KindId[]
 
 /* ------------------------------------------------------------------ */
 /* Resolving a line against the shelf                                  */
@@ -460,8 +485,28 @@ export type ResolvedLine = {
   product: PooledProduct | null
   /** How many of the product's pack make up the line. */
   packs: number
+  /** What is bought, in a shopper's words: "2 × 10 kg", "5 kg", "15 loaves". Empty when unpriced. */
+  buys: string
   /** Said when the shelf could not supply the pack asked for exactly. */
   note: string | null
+}
+
+/**
+ * What is bought, the way it is said at a till.
+ *
+ * A thing counted as it comes is counted in its own word — fifteen
+ * loaves, four heads of cabbage — not as a bare "15", which read as a
+ * price or a pack size. One pack is just the pack: "5 kg", not
+ * "1 × 5 kg".
+ */
+function buysText(line: Line, product: PooledProduct, packs: number): string {
+  if (!line.size) {
+    const words = countOf(line.kind, packs)
+    const unit = product.unit
+    return unit === 'kg' || unit === 'l' ? `${words} of ${sizeLabel(product.packQty, unit)}` : words
+  }
+  if (!product.pack) return countOf(line.kind, packs)
+  return packs === 1 ? product.pack : packsText(packs, product.pack)
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.02 * Math.max(a, b)
@@ -500,6 +545,11 @@ function candidates(shelf: PooledProduct[], kind: Kind): PooledProduct[] {
 }
 
 export function resolveLine(shelf: PooledProduct[], line: Line): ResolvedLine {
+  const r = resolveProduct(shelf, line)
+  return { ...r, buys: r.product ? buysText(line, r.product, r.packs) : '' }
+}
+
+function resolveProduct(shelf: PooledProduct[], line: Line): Omit<ResolvedLine, 'buys'> {
   const kind = KINDS[line.kind] as Kind
   const base = { kind: line.kind, label: kind.label, wants: lineWants(line) }
   const found = candidates(shelf, kind)
@@ -634,7 +684,7 @@ export async function householdBasket(adults: number, children: number): Promise
     .map((l) => ({
       itemId: l.product!.id,
       name: l.product!.name,
-      qty: packsText(l.packs, l.product!.pack),
+      qty: l.buys,
       monthly: Number((l.product!.median * l.packs).toFixed(2)),
     }))
   if (!lines.length) return null
@@ -646,6 +696,86 @@ export async function householdBasket(adults: number, children: number): Promise
     total: Number(lines.reduce((sum, l) => sum + l.monthly, 0).toFixed(2)),
     missing: priced.missing,
     asOf: priced.lines.reduce<string | null>((a, l) => (l.product?.observedAt && (!a || l.product.observedAt > a) ? l.product.observedAt : a), null),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* A basket, laid out by aisle                                         */
+/* ------------------------------------------------------------------ */
+
+export type BasketViewLine = {
+  kind: KindId
+  /** "Mealie-meal". */
+  label: string
+  /** What the basket asks for. */
+  wants: string
+  /** What is bought, as the shelf sells it; empty when unpriced. */
+  buys: string
+  /** Only for a stand-in pack: what was asked for, and what was nearest. */
+  note: string | null
+  product: { id: string; name: string; price: number; sources: number } | null
+  /** The line's cost this month, rounded to the cent; 0 when unpriced. */
+  cost: number
+}
+
+export type BasketView = {
+  id: string
+  label: string
+  blurb: string
+  people: [number, number]
+  /** The sum of the priced lines as shown. */
+  total: number
+  lineCount: number
+  missing: string[]
+  asOf: string | null
+  groups: { id: string; label: string; subtotal: number; lines: BasketViewLine[] }[]
+  /** The products and pack counts, for handing the basket to the planner. */
+  plan: { ids: string[]; quantities: Record<string, number> }
+}
+
+/**
+ * A basket as its own page lays it out: every line, priced, in the
+ * aisles it would be shopped in, with the lines the shelf cannot price
+ * today still in their place, named.
+ */
+export async function basketView(id: string): Promise<BasketView | null> {
+  const preset = presetById(id)
+  if (!preset) return null
+  const priced = await pricePreset(preset)
+
+  const lines: BasketViewLine[] = priced.lines.map((l) => ({
+    kind: l.kind,
+    label: l.label,
+    wants: l.wants,
+    buys: l.buys,
+    /* "as 3 × 1 kg" is already said by what is bought; only a stand-in
+       pack is worth a word of its own. */
+    note: l.note?.startsWith('nearest') ? `${l.wants} asked for; this is the nearest pack` : null,
+    product: l.product
+      ? { id: l.product.id, name: l.product.name, price: Number(l.product.median.toFixed(2)), sources: l.product.sources }
+      : null,
+    cost: l.product ? Number((l.product.median * l.packs).toFixed(2)) : 0,
+  }))
+
+  const groups = GROUPS.map((g) => {
+    const mine = lines.filter((l) => g.kinds.includes(l.kind))
+    return { id: g.id, label: g.label, subtotal: Number(mine.reduce((s, l) => s + l.cost, 0).toFixed(2)), lines: mine }
+  }).filter((g) => g.lines.length > 0)
+
+  const quantities: Record<string, number> = {}
+  for (const l of priced.lines) if (l.product) quantities[l.product.id] = (quantities[l.product.id] ?? 0) + l.packs
+
+  return {
+    id: preset.id,
+    label: `${preset.label} basket`,
+    blurb: preset.blurb,
+    people: preset.people,
+    total: Number(lines.reduce((s, l) => s + l.cost, 0).toFixed(2)),
+    lineCount: lines.length,
+    missing: priced.missing,
+    asOf: priced.lines.reduce<string | null>((a, l) => (l.product?.observedAt && (!a || l.product.observedAt > a) ? l.product.observedAt : a), null),
+    groups,
+    plan: { ids: Object.keys(quantities), quantities },
   }
 }
 

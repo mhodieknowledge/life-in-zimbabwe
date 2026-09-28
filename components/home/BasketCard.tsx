@@ -14,14 +14,16 @@ import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'
  * product names. A full-width row gives the name the space it needs and
  * puts the price where a price belongs, hard right.
  *
- * Height comes back through disclosure instead. Three rows are on
- * screen; the rest are one tap away. Nobody reads thirteen groceries
- * top to bottom, but the dearest three answer "what is this made of"
- * immediately, and the total above them is still the sum of all
- * thirteen rather than of the three you can see.
+ * Three rows are on screen, the dearest three, which answer "what is
+ * this made of" at once; the total above them is still the sum of every
+ * line rather than of the three you can see.
  *
- * The list opens in place with `<details>`, so it needs no JavaScript
- * and no second page.
+ * The rest is on its own page, /baskets/<id>, not opened in place. The
+ * whole basket is twenty-five lines, and unfolding them here turned the
+ * front page into a shopping list three phone-heights long with the
+ * electricity and the markets somewhere underneath it. The page lays
+ * the list out by aisle, and it is where the other baskets and your own
+ * are one tap away.
  */
 const SHOWN = 3
 
@@ -32,7 +34,6 @@ export function BasketCard({ basket, rate }: { basket: HouseholdBasket; rate: nu
      the most work in the figure above them. */
   const ranked = [...basket.lines].sort((a, b) => b.monthly - a.monthly)
   const head = ranked.slice(0, SHOWN)
-  const rest = ranked.slice(SHOWN)
 
   const row = (l: (typeof ranked)[number]) => (
     <li key={l.itemId}>
@@ -70,16 +71,11 @@ export function BasketCard({ basket, rate }: { basket: HouseholdBasket; rate: nu
         </p>
       )}
 
-      {rest.length > 0 && (
-        <details className="liz-more">
-          <summary className="liz-more__open">
-            <span className="liz-more__closed">View all {basket.lines.length} items</span>
-            <span className="liz-more__opened">Show fewer</span>
-            <Icon name="expand_more" size={18} aria-hidden />
-          </summary>
-          <ul className="liz-goods">{rest.map(row)}</ul>
-        </details>
-      )}
+      <Link href={`/baskets/${basket.presetId}`} className="liz-more__link">
+        View full basket
+        {basket.lines.length > SHOWN && <span className="liz-more__count">{basket.lines.length} items</span>}
+        <Icon name="arrow_forward" size={18} aria-hidden />
+      </Link>
     </section>
   )
 }

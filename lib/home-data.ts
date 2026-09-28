@@ -30,7 +30,8 @@ import { dataCoverage, itemNames, officialRateTrend, priceTrend, storeTillRate }
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
-import { householdBasket } from './calc/preset-baskets'
+import { householdBasket, basketView, PRESETS } from './calc/preset-baskets'
+import { FAMILY_RENT } from '../data/reference-rent'
 import { adviseElectricity } from './calc/electricity'
 import type { Lifestyle } from './calc/budget'
 
@@ -198,6 +199,46 @@ export const homeEssentials = unstable_cache(
   [V, 'home:essentials'],
   { revalidate: 6 * 60 * 60, tags: [TAG] },
 )
+
+/**
+ * All five baskets, laid out by aisle, for their own pages.
+ *
+ * Computed together because each page's switcher shows every basket's
+ * total, so one page needs all five anyway; cached once, it is five
+ * pages built from one pass over the shelf.
+ */
+export const basketViews = unstable_cache(
+  async () => (await Promise.all(PRESETS.map((p) => basketView(p.id)))).filter((v): v is NonNullable<typeof v> => v != null),
+  [V, 'baskets:views'],
+  { revalidate: 6 * 60 * 60, tags: [TAG] },
+)
+
+/**
+ * A standard family's month: two adults and two children, fed from the
+ * family basket the front page shows, running the electricity card's
+ * house, and paying the reference rent.
+ *
+ * Built from the two figures the page has already loaded, so the sum
+ * can never disagree with the cards it is the sum of. Every part is
+ * shown beside the total, and the rent says where it came from, because
+ * it is the one part not read off our own data.
+ */
+export function familyMonth(
+  basket: { label: string; total: number; presetId: string } | null,
+  power: { usd: number; kwh: number } | null,
+) {
+  if (!basket || !power) return null
+  const parts = [
+    { id: 'food', label: 'Food and basics', usd: basket.total, note: basket.label },
+    { id: 'power', label: 'Electricity', usd: power.usd, note: `ZESA, ${Math.round(power.kwh)} kWh` },
+    { id: 'rent', label: 'Rent', usd: FAMILY_RENT.monthly, note: FAMILY_RENT.short },
+  ]
+  return {
+    total: Number(parts.reduce((s, p) => s + p.usd, 0).toFixed(2)),
+    parts,
+    basketId: basket.presetId,
+  }
+}
 
 /**
  * What the country costs today: the rate, and a litre of fuel.

@@ -19,6 +19,7 @@ const PUBLIC_PAGES = [
   '/', '/cost-of-living', '/cost-of-living/electricity', '/cost-of-living/fuel',
   '/cost-of-living/food-produce', '/cost-of-living/government-fees',
   '/products', '/products?aisle=staples',
+  '/baskets/medium-family', '/baskets/survival', '/baskets/premium',
   '/trends', '/data', '/data/currency', '/data/currency?c=zar&view=graph', '/data/currency?c=bwp&range=all',
   '/statistics',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
@@ -130,57 +131,134 @@ test('the search bar sits under the banner, not at the foot of the page', async 
   await expect(page.locator('.liz-msg--user').first()).toContainText('What is the cash rate today?')
 })
 
-test('nowhere on the front page is there a city, or a rent', async ({ page }) => {
+test('nowhere on the front page is there a city, or a rent, except the sourced one', async ({ page }) => {
   await open(page, '/')
-  const body = await page.evaluate(() => document.body.innerText)
 
-  /* The one rule this restructure exists to keep. We hold no rent
-     figures for anywhere in Zimbabwe and all but a handful of our price
-     observations were collected nationally, so a figure wearing a city
-     name would be a national number pretending to be a local one. */
-  expect(body).not.toMatch(/\brent\b/i)
-  expect(body).not.toMatch(/\b(Harare|Bulawayo|Mutare|Gweru|Kwekwe|Kadoma|Masvingo|Chitungwiza|Chinhoyi)\b/)
+  /* The rule this layout was built to keep: a figure wearing a city name
+     is a national number pretending to be a local one. The one rent on
+     the page is the family month's, and it is not national: it is the
+     mean of listed asking rents in one city's suburbs, and it says so,
+     with the listings linked. Everywhere else the rule stands. */
+  const elsewhere = await page.evaluate(() => {
+    const band = document.querySelector<HTMLElement>('.liz-familymonth')
+    const shown = band?.style.display ?? ''
+    if (band) band.style.display = 'none'
+    const text = document.body.innerText
+    if (band) band.style.display = shown
+    return text
+  })
+  expect(elsewhere).not.toMatch(/\brent\b/i)
+  expect(elsewhere).not.toMatch(/\b(Harare|Bulawayo|Mutare|Gweru|Kwekwe|Kadoma|Masvingo|Chitungwiza|Chinhoyi)\b/)
   await expect(page.locator('a[href*="/compare"], a[href*="/cities"]')).toHaveCount(0)
+
+  const band = page.locator('.liz-familymonth')
+  await expect(band.locator('.liz-familymonth__source')).toContainText(/asking rent/i)
+  await expect(band.locator('.liz-familymonth__source a[href^="https://www.propertybook.co.zw/"]')).toHaveCount(1)
 })
 
-test('the basket total is the sum of the products under it', async ({ page }) => {
+test('a standard family\'s month is the sum of the parts beside it', async ({ page }) => {
   await open(page, '/')
+  const band = page.locator('.liz-familymonth')
+  await expect(band).toBeVisible()
 
-  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  const figure = (t: string) => Number(t.replace(/[^0-9.]/g, ''))
+  const parts = await band.locator('.liz-familymonth__usd').allInnerTexts()
+  expect(parts).toHaveLength(3)
+  const total = figure(await band.locator('.liz-familymonth__figure').innerText())
+  expect(parts.reduce((s, t) => s + figure(t), 0)).toBe(total)
 
-  /* The card shows three rows and hides the rest behind a disclosure,
-     so the sum has to be taken over the opened list — the figure above
-     is the total of all thirteen, not of the three you can see. */
-  await page.locator('.liz-more__open').click()
-  const costs = await page.locator('.liz-good__cost').allInnerTexts()
-  const sum = costs.reduce((acc, t) => acc + Number(t.replace(/[^0-9.]/g, '')), 0)
-  const total = Number(
-    (await page.locator('.liz-basketcard .liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''),
-  )
-  expect(Math.abs(sum - total)).toBeLessThan(0.05)
+  /* The food part is the basket card's own total, and the electricity
+     part the power card's, in whole dollars: the band adds up the cards
+     around it rather than pricing anything of its own. */
+  const basket = figure(await page.locator('.liz-basketcard .liz-headline__figure .liz-money__usd').innerText())
+  const power = figure(await page.locator('.liz-powercard .liz-headline__figure .liz-money__usd').innerText())
+  expect(figure(await band.locator('[data-part=food] .liz-familymonth__usd').innerText())).toBe(Math.round(basket))
+  expect(figure(await band.locator('[data-part=power] .liz-familymonth__usd').innerText())).toBe(Math.round(power))
+
+  await expect(band.getByRole('link', { name: /work out your own month/i })).toHaveAttribute('href', '/plan')
 })
 
-test('the basket shows three rows and offers the rest', async ({ page }) => {
-  /* Thirteen products is most of a phone spent scrolling past
-     groceries, and two columns bought the height back by truncating
-     every name. Three rows, then a button. */
+test('the basket card shows its three dearest lines and opens the whole basket', async ({ page }) => {
+  /* The whole basket used to unfold in place, which made the front page
+     a shopping list three phone-heights long. Three rows, then a page. */
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
-  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
-
-  const visible = page.locator('.liz-good:visible')
-  expect(await visible.count()).toBe(3)
+  await expect.poll(async () => page.locator('.liz-basketcard .liz-good').count(), { timeout: 30_000 }).toBe(3)
 
   /* The three on show are the three doing the most work in the figure
      above them, so they are the dearest rather than the first. */
-  const shown = await visible.locator('.liz-good__cost').allInnerTexts()
+  const shown = await page.locator('.liz-basketcard .liz-good__cost .liz-money__usd').allInnerTexts()
   const values = shown.map((t) => Number(t.replace(/[^0-9.]/g, '')))
   expect([...values]).toEqual([...values].sort((a, b) => b - a))
 
-  const opener = page.getByRole('group').first()
-  await page.locator('.liz-more__open').click()
-  expect(await page.locator('.liz-good:visible').count()).toBeGreaterThan(3)
-  expect(opener).toBeTruthy()
+  /* Counted things are counted in their own word, not a bare number. */
+  for (const q of await page.locator('.liz-basketcard .liz-good__qty').allInnerTexts()) expect(q).not.toMatch(/^\d+$/)
+
+  const total = await page.locator('.liz-basketcard .liz-headline__figure .liz-money__usd').innerText()
+  await page.getByRole('link', { name: /view full basket/i }).click()
+  await expect(page).toHaveURL(/\/baskets\/medium-family$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Medium family basket')
+  await expect(page.locator('.liz-bp__figure .liz-money__usd')).toHaveText(total)
+})
+
+test('the basket page adds up, aisle by aisle, in two columns on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/baskets/medium-family')
+
+  const money = (t: string) => Number(t.replace(/[^0-9.]/g, ''))
+  const tiles = await page.locator('.liz-bt__cost .liz-money__usd').allInnerTexts()
+  expect(tiles.length).toBeGreaterThan(3)
+  const total = money(await page.locator('.liz-bp__figure .liz-money__usd').innerText())
+  expect(Math.abs(tiles.reduce((s, t) => s + money(t), 0) - total)).toBeLessThan(0.05)
+
+  /* Each aisle's figure is the sum of the tiles under it. */
+  const groups = page.locator('.liz-bp__group')
+  const n = await groups.count()
+  expect(n).toBeGreaterThan(2)
+  for (let i = 0; i < n; i++) {
+    const g = groups.nth(i)
+    const sub = money(await g.locator('.liz-bp__group-total .liz-money__usd').innerText())
+    const sum = (await g.locator('.liz-bt__cost .liz-money__usd').allInnerTexts()).reduce((s, t) => s + money(t), 0)
+    expect(Math.abs(sum - sub)).toBeLessThan(0.05)
+  }
+
+  /* Two tiles to a row on a phone. */
+  const first = (await page.locator('.liz-bt').nth(0).boundingBox())!
+  const second = (await page.locator('.liz-bt').nth(1).boundingBox())!
+  expect(Math.abs(first.y - second.y)).toBeLessThan(2)
+  expect(second.x).toBeGreaterThan(first.x + first.width - 1)
+
+  /* And it does not drag the page sideways. */
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('the five baskets are one tap apart', async ({ page }) => {
+  await open(page, '/baskets/medium-family')
+  const chips = page.locator('.liz-bp__chip')
+  await expect(chips).toHaveCount(5)
+  await expect(page.locator('.liz-bp__chip[aria-current=page]')).toContainText('Medium family')
+
+  await chips.filter({ hasText: 'Small family' }).click()
+  await expect(page).toHaveURL(/\/baskets\/small-family$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Small family basket')
+  await expect(page.locator('.liz-bp__chip[aria-current=page]')).toContainText('Small family')
+
+  await open(page, '/baskets')
+  await expect(page).toHaveURL(/\/baskets\/medium-family$/)
+})
+
+test('a basket goes into the planner, or you build your own', async ({ page }) => {
+  await open(page, '/baskets/medium-family')
+  await expect(page.getByRole('link', { name: /create your own food basket/i })).toHaveAttribute(
+    'href',
+    '/plan?open=food&pick=manual',
+  )
+
+  const lines = await page.locator('a.liz-bt').count()
+  await page.getByRole('link', { name: /use this basket in my month/i }).click()
+  await expect(page).toHaveURL(/\/plan\?.*basketId=medium-family/)
+  await expect(page).toHaveURL(/open=food/)
+  await expect.poll(async () => page.locator('.liz-goods--edit .liz-good').count(), { timeout: 30_000 }).toBe(lines)
 })
 
 test('the appliances read sideways, each with its hours, units and cost', async ({ page }) => {
@@ -211,7 +289,7 @@ test('each card converts at its own rate, and names it', async ({ page }) => {
      on the day this was written. One switch over two different rates
      would be the mistake this platform exists to avoid. */
   await open(page, '/?basket=zwg&power=zwg')
-  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  await expect.poll(async () => page.locator('.liz-basketcard .liz-good').count(), { timeout: 30_000 }).toBe(3)
 
   const basket = page.locator('.liz-basketcard')
   const power = page.locator('.liz-powercard')
@@ -226,14 +304,14 @@ test('each card converts at its own rate, and names it', async ({ page }) => {
   const implied = async (card: typeof basket, usdUrl: string) => {
     const zig = Number((await card.locator('.liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''))
     await open(page, usdUrl)
-    await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+    await expect.poll(async () => page.locator('.liz-basketcard .liz-good').count(), { timeout: 30_000 }).toBe(3)
     const usd = Number((await card.locator('.liz-headline__figure').innerText()).replace(/[^0-9.]/g, ''))
     return zig / usd
   }
 
   const basketRate = await implied(basket, '/?power=zwg')
   await open(page, '/?basket=zwg&power=zwg')
-  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  await expect.poll(async () => page.locator('.liz-basketcard .liz-good').count(), { timeout: 30_000 }).toBe(3)
   const powerRate = await implied(power, '/?basket=zwg')
 
   expect(Math.abs(basketRate - powerRate)).toBeGreaterThan(1)
@@ -241,7 +319,7 @@ test('each card converts at its own rate, and names it', async ({ page }) => {
 
 test('one card can be in ZiG while the other stays in dollars', async ({ page }) => {
   await open(page, '/?basket=zwg')
-  await expect.poll(async () => page.locator('.liz-good').count(), { timeout: 30_000 }).toBeGreaterThan(3)
+  await expect.poll(async () => page.locator('.liz-basketcard .liz-good').count(), { timeout: 30_000 }).toBe(3)
 
   await expect(page.locator('.liz-basketcard .liz-headline__figure')).toContainText(/ZiG/)
   await expect(page.locator('.liz-powercard .liz-headline__figure')).toContainText(/US\$/)
