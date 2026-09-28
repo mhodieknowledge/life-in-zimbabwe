@@ -1,5 +1,8 @@
 import type { NextConfig } from 'next'
 
+/** Any host starting research. (research.zimindex.africa, or research.localhost to try it). */
+const RESEARCH_HOST = 'research\\..+'
+
 const config: NextConfig = {
   serverExternalPackages: ['@libsql/client'],
   images: {
@@ -39,7 +42,22 @@ const config: NextConfig = {
       { source: '/credits', destination: '/about', permanent: true },
       /* Official statistics and market data are one page now. */
       { source: '/statistics', destination: '/data', permanent: true },
+      /* On the research host the explorer is the front page. */
+      { source: '/research', has: [{ type: 'host', value: RESEARCH_HOST }], destination: '/', permanent: false },
     ]
+  },
+  /**
+   * research.zimindex.africa is this app on another hostname: its front
+   * page is /research, the explorer of published research data. The
+   * files themselves are static (public/research/files) and are served
+   * at the same paths on either host.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: '/', has: [{ type: 'host', value: RESEARCH_HOST }], destination: '/research' }],
+      afterFiles: [],
+      fallback: [],
+    }
   },
   async headers() {
     return [

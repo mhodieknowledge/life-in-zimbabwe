@@ -27,3 +27,6 @@ screenshots/
 research/beyond-inflation/manuscript/build/
 research/beyond-inflation/manuscript/title_page.md
 research/**/__pycache__/
+
+# Research data site: copied from research/ by scripts/research-publish.mjs at build time
+public/research/

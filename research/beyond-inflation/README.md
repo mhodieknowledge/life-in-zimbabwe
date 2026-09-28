@@ -54,8 +54,9 @@ the extracts also hold older data, which the analysis leaves out.
 
 ## Data corrections applied (see the paper, Table 2)
 
-- The price-monitoring site's informal range was published upside down on
-  the one day it was read; it is recoded as lower and upper end.
+- The price-monitoring site's informal range was published upside down in
+  the live reading of 28 September 2026 (the "lowest" rate above the
+  "highest"); every day's pair is recoded as a lower and upper end.
 - Outside the window (2019–2022): 238 archived prices from US-dollar
   columns had been stored as ZWL because the historical-tables collector
   read the currency from the cell, not the column header, and 25 rows of a

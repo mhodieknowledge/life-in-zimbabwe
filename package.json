@@ -5,7 +5,8 @@
   "description": "Zimbabwe Cost-of-Living Intelligence Platform",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/research-publish.mjs && next build",
+    "research:publish": "node scripts/research-publish.mjs",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
