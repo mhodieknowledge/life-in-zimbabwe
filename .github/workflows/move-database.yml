@@ -22,6 +22,10 @@ on:
         description: 'If the old database will not give up its data, fill the new one from the sources instead'
         type: boolean
         default: true
+      collectors:
+        description: 'Only these collectors when filling from the sources (space separated, blank for all)'
+        required: false
+        default: ''
 
 # Never alongside a collection.
 concurrency:
@@ -100,11 +104,13 @@ jobs:
           # Reading the whole shop catalogue takes a quarter of an hour.
           COLLECTOR_BUDGET_MS: '2400000'
           TM_PAGES_PER_RUN: '1200'
+          COLLECTORS: ${{ inputs.collectors }}
         run: |
           npx tsx scripts/migrate.mts
           npx tsx scripts/seed.ts
           # One source failing must not cost the rest: what they wrote stays.
-          npx tsx scripts/ingest.ts || echo "::warning::Some collectors failed; everything the others collected is kept."
+          # $COLLECTORS is deliberately unquoted: blank means all of them.
+          npx tsx scripts/ingest.ts $COLLECTORS || echo "::warning::Some collectors failed; everything the others collected is kept."
 
       - name: Create the administrator
         if: ${{ steps.copy.outputs.copied == 'false' && inputs.fallback }}
