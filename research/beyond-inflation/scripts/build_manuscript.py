@@ -41,6 +41,12 @@ def sg(x, d=1):
     return s.replace("-", "−")
 
 
+def words(n):
+    """Whole numbers below ten as words, as in running text."""
+    n = int(n)
+    return ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] if 0 <= n < 10 else f"{n:,}"
+
+
 def pc(x, d=1):
     return sg(x, d) + "%"
 
@@ -318,7 +324,7 @@ def tab_concordance():
 
 
 def title_page():
-    """The author block and declarations (manuscript/title_page.md, kept out of version control). Left out when --blind."""
+    """The author block that fills the manuscript's first page (manuscript/title_page.md, kept out of version control). Left out when --blind."""
     f = MS / "title_page.md"
     if BLIND or not f.exists():
         return ""
@@ -384,6 +390,29 @@ def tab_pdl_monthly():
     rows = [{"Month": month(r["month"]), "FPL, ZWG": num(r["fpl_zwg"], 2), "TCPL, ZWG": num(r["tcpl_zwg"], 2), "Official rate": num(r["official_rate"], 3),
              "FPL, US$": num(r["fpl_usd"], 2), "TCPL, US$": num(r["tcpl_usd"], 2)} for _, r in t.iterrows()]
     return md_table(pd.DataFrame(rows), "lrrrrr")
+
+
+def tab_market_history():
+    t = T("table_market_rates_history")
+
+    def rng(lo, hi):
+        if pd.isna(lo):
+            return "–"
+        return num(lo, 2) if lo == hi else f"{num(lo, 2)}–{num(hi, 2)}"
+
+    def prem(lo, hi):
+        if pd.isna(lo):
+            return "–"
+        return pc(lo, 0) if round(lo) == round(hi) else f"{pc(lo, 0)} to {pc(hi, 0)}"
+
+    def p0(x):
+        return pc(x, 1) if abs(x) < 1 else pc(x, 0)
+
+    rows = [{"Date": f"{pd.Timestamp(r['date']):%d %b %Y}".lstrip("0"), "Official": num(r["official"], 4), "Business max.": num(r["interbank_max"], 2),
+             "Informal": rng(r["informal_lower"], r["informal_upper"]), "Cash": num(r["cash"], 2),
+             "Informal vs official": prem(r["informal_lower_prem_pct"], r["informal_upper_prem_pct"]),
+             "Cash vs official": p0(r["cash_prem_pct"])} for _, r in t.iterrows()]
+    return md_table(pd.DataFrame(rows), "lrrrrrr")
 
 
 FUNCS = {k: v for k, v in globals().items() if callable(v)}
@@ -466,15 +495,6 @@ def main():
     pdf = BUILD / f"{stem}.pdf"
     subprocess.run(["node", str(ROOT / "scripts" / "pdf.mjs"), str(html), str(pdf)], check=True, cwd=ROOT.parents[1])
     print("wrote", pdf)
-    if not BLIND and (MS / "title_page.md").exists():
-        tp = BUILD / "Beyond_Inflation_title_page.md"
-        title = tpl[:tpl.index("{{ title_page() }}")]
-        tp.write_text(render(title + (MS / "title_page.md").read_text().split("```{=openxml}")[0]))
-        pypandoc.convert_file(str(tp), "docx", outputfile=str(tp.with_suffix(".docx")), extra_args=[f"--reference-doc={ref}"])
-        th = tp.with_suffix(".html")
-        pypandoc.convert_file(str(tp), "html5", outputfile=str(th), extra_args=["--standalone", "--embed-resources", f"--css={MS / 'print.css'}", "--metadata", "pagetitle=Title page"])
-        subprocess.run(["node", str(ROOT / "scripts" / "pdf.mjs"), str(th), str(tp.with_suffix(".pdf"))], check=True, cwd=ROOT.parents[1])
-        print("wrote", tp.with_suffix(".docx"), "and .pdf")
     left = re.findall(r"\{\{", text)
     if left:
         raise SystemExit("unfilled template markers remain")

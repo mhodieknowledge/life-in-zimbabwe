@@ -1,6 +1,6 @@
 """
 Beyond Inflation: Measuring the Real Cost of Living in Zimbabwe's
-Multi-Currency Economy, 2019-2026 -- analysis.
+Multi-Currency Economy, May 2024 - September 2026 -- analysis.
 
 Run from the repository root, after export.mts has written data/*.csv:
 
@@ -587,6 +587,126 @@ def s5_fx(fx: pd.DataFrame):
     return t
 
 
+def market_rates_history(fx: pd.DataFrame, rate: pd.DataFrame, stats: pd.DataFrame) -> pd.DataFrame:
+    """
+    The rates people pay, May 2024 - September 2026.
+
+    The price-monitoring website's rates page shows only the current day.
+    The Internet Archive holds copies of it; the platform's fx-archive
+    collector reads each copy and files its rates under the date the page
+    itself prints. Those rows live in the platform database; this sandboxed
+    export could not reach the archive, so they are kept as a source file
+    (sources/zimpricecheck_archived_rates.csv) and joined here to the live
+    reading of the collection date.
+
+    Premiums are measured from the official rate of the same day: before
+    2026 the page's own official figure (the only daily official rate held
+    for those dates), in 2026 the RBZ mid rate.
+    """
+    a = pd.read_csv(SOURCES / "zimpricecheck_archived_rates.csv", dtype={"date": str})
+    f = fx[fx["quote"] == "ZWG"].copy()
+    f["date"] = f["observedAt"].str[:10]
+    rbz = f[(f["basis"] == "official") & (f["sourceId"] == OFFICIAL_SOURCE)].groupby("date")["rate"].mean()
+    a["official"] = [rbz.get(d, np.nan) if d >= "2026" else o for d, o in zip(a["date"], a["official_on_page"])]
+    a["official_source"] = np.where(a["date"] >= "2026", "RBZ mid (mirror)", "monitoring page")
+    live = f[(f["sourceId"] == "zimpricecheck") & f["retailerId"].isna()]
+    d0 = live["date"].max()
+    lv = live[live["date"] == d0].groupby("basis")["rate"].mean()
+    a = pd.concat([a, pd.DataFrame([{
+        "date": d0, "official_on_page": lv.get("official", np.nan), "official": rbz.get(d0, np.nan),
+        "official_source": "RBZ mid (mirror)", "interbank_max": lv.get("interbank_max", np.nan),
+        "informal_low": lv.get("informal_low", np.nan), "informal_high": lv.get("informal_high", np.nan), "cash": lv.get("cash", np.nan),
+    }])], ignore_index=True).sort_values("date").reset_index(drop=True)
+    # The informal pair is sometimes published upside down; use its lower and upper end.
+    a["informal_lower"] = a[["informal_low", "informal_high"]].min(axis=1)
+    a["informal_upper"] = a[["informal_low", "informal_high"]].max(axis=1)
+    a["informal_mid"] = (a["informal_lower"] + a["informal_upper"]) / 2
+    for c in ("interbank_max", "informal_lower", "informal_upper", "informal_mid", "cash"):
+        a[c + "_prem_pct"] = (a[c] / a["official"] - 1) * 100
+    # Check: the page's official figure against the monthly series used for H1.
+    a["monthly_official"] = a["date"].str[:7].map(rate["rate"])
+    a["page_vs_monthly_pct"] = (a["official_on_page"] / a["monthly_official"] - 1) * 100
+    # The FPL of the same month, in US dollars at the official and the informal mid rate.
+    fpl = stats[(stats["series"] == "poverty_fpl") & (stats["measure"] == "level")].groupby("period")["value"].mean()
+    a["fpl_zwg"] = a["date"].str[:7].map(fpl)
+    a["fpl_usd_official"] = a["fpl_zwg"] / a["official"]
+    a["fpl_usd_informal_mid"] = a["fpl_zwg"] / a["informal_mid"]
+    a["fpl_usd_cash"] = a["fpl_zwg"] / a["cash"]
+    save_table(a, "table_market_rates_history")
+
+    put("mkt.n_dates", int(len(a)))
+    put("mkt.n_archived", int(len(a) - 1))
+    put("mkt.first", a["date"].iloc[0])
+    put("mkt.last", a["date"].iloc[-1])
+    inf = a.dropna(subset=["informal_mid"])
+    put("mkt.informal_n", int(len(inf)))
+    put("mkt.informal_first", inf["date"].iloc[0])
+    put("mkt.informal_lower_above_official_n", int((inf["informal_lower_prem_pct"] > 0).sum()))
+    put("mkt.interbank_prem_min", float(a["interbank_max_prem_pct"].min()))
+    put("mkt.interbank_prem_max", float(a["interbank_max_prem_pct"].max()))
+    put("mkt.interbank_prem_to_sep25_n", int((a.loc[a["date"] < "2026", "interbank_max_prem_pct"].round(1) == 2.5).sum()))
+    put("mkt.interbank_prem_pre26_min", float(a.loc[a["date"] < "2026", "interbank_max_prem_pct"].min()))
+    put("mkt.interbank_prem_pre26_max", float(a.loc[a["date"] < "2026", "interbank_max_prem_pct"].max()))
+    put("mkt.interbank_prem_2026_min", float(a.loc[a["date"] >= "2026", "interbank_max_prem_pct"].min()))
+    put("mkt.interbank_prem_2026_max", float(a.loc[a["date"] >= "2026", "interbank_max_prem_pct"].max()))
+    gaps = pd.to_datetime(a["date"]).diff().dt.days
+    i = int(gaps.idxmax())
+    put("mkt.max_gap_days", int(gaps.max()))
+    put("mkt.max_gap_from", a["date"].iloc[i - 1])
+    put("mkt.max_gap_to", a["date"].iloc[i])
+
+    def span(frame: pd.DataFrame, col: str, key: str):
+        put(f"mkt.{key}.min", float(frame[col].min()))
+        put(f"mkt.{key}.max", float(frame[col].max()))
+        put(f"mkt.{key}.median", float(frame[col].median()))
+        put(f"mkt.{key}.n", int(frame[col].notna().sum()))
+
+    pre = a[a["date"] < "2024-09-27"]
+    mid = a[(a["date"] >= "2024-09-27") & (a["date"] < "2026")]
+    y26 = a[a["date"] >= "2026"]
+    span(pre.dropna(subset=["informal_mid"]), "informal_mid_prem_pct", "pre_deval.informal_mid")
+    span(mid, "informal_mid_prem_pct", "oct24_sep25.informal_mid")
+    span(mid[mid["date"] >= "2025"], "informal_mid_prem_pct", "y2025.informal_mid")
+    span(mid[mid["date"] >= "2025"], "informal_lower_prem_pct", "y2025.informal_lower")
+    span(mid[mid["date"] >= "2025"], "informal_upper_prem_pct", "y2025.informal_upper")
+    span(y26, "informal_mid_prem_pct", "y2026.informal_mid")
+    put("mkt.last_archived_2025", mid["date"].iloc[-1])
+    put("mkt.feb26.date", y26["date"].iloc[0])
+    put("mkt.feb26.informal_mid_prem", float(y26["informal_mid_prem_pct"].iloc[0]))
+    put("mkt.sep26.informal_mid_prem", float(y26["informal_mid_prem_pct"].iloc[-1]))
+    cash_hi = a[a["date"] >= "2024-11"]
+    span(cash_hi, "cash_prem_pct", "cash_since_nov24")
+    put("mkt.cash_since_nov24.rate_min", float(cash_hi["cash"].min()))
+    put("mkt.cash_since_nov24.rate_max", float(cash_hi["cash"].max()))
+    span(a[a["date"] < "2024-06"], "cash_prem_pct", "cash_may24")
+    low_cash = a[a["cash_prem_pct"] < 5]
+    put("mkt.cash_near_official_n", int(len(low_cash)))
+    put("mkt.cash_near_official_first", low_cash["date"].min())
+    put("mkt.cash_near_official_last", low_cash["date"].max())
+    put("mkt.cash_near_official_max_prem", float(low_cash["cash_prem_pct"].max()))
+    oct7 = a[a["date"].str.startswith("2024-10")].iloc[0]
+    put("mkt.oct24.date", oct7["date"])
+    put("mkt.oct24.cash_prem", float(oct7["cash_prem_pct"]))
+    # Page official vs monthly series: close except around the devaluation.
+    chk = a.dropna(subset=["page_vs_monthly_pct"])
+    chk = chk[chk["date"] < "2026"]
+    close = chk["page_vs_monthly_pct"].abs() <= 1
+    put("mkt.check.n", int(len(chk)))
+    put("mkt.check.close_n", int(close.sum()))
+    put("mkt.check.close_max_abs", float(chk.loc[close, "page_vs_monthly_pct"].abs().max()))
+    put("mkt.check.far_first", chk.loc[~close, "date"].min())
+    put("mkt.check.far_last", chk.loc[~close, "date"].max())
+    put("mkt.check.far_max_abs", float(chk.loc[~close, "page_vs_monthly_pct"].abs().max()))
+    # The FPL in dollars at the informal rate, 2025 dates.
+    fp = a[(a["date"] >= "2025") & (a["date"] < "2026")].dropna(subset=["fpl_usd_informal_mid"])
+    if len(fp):
+        put("mkt.fpl.y2025.official_min", float(fp["fpl_usd_official"].min()))
+        put("mkt.fpl.y2025.official_max", float(fp["fpl_usd_official"].max()))
+        put("mkt.fpl.y2025.informal_min", float(fp["fpl_usd_informal_mid"].min()))
+        put("mkt.fpl.y2025.informal_max", float(fp["fpl_usd_informal_mid"].max()))
+    return a
+
+
 # =====================================================================
 # 6. Pack size and the price per kilogram or litre
 # =====================================================================
@@ -722,9 +842,9 @@ def s6_pack_size(o: pd.DataFrame, shelf: pd.DataFrame):
     return multi, pair, by_cat, kt
 
 
-def fig2_exchange_rates(fx: pd.DataFrame, rate: pd.DataFrame):
-    """Figure 2: (a) the official ZiG rate, monthly; (b) official and transaction rates on one day."""
-    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 3.6), gridspec_kw={"width_ratios": [1.35, 1]})
+def fig2_exchange_rates(fx: pd.DataFrame, rate: pd.DataFrame, mkt: pd.DataFrame):
+    """Figure 2: (a) the official ZiG rate, monthly, and the rates people pay on each archived date; (b) every rate on one day."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 3.9), gridspec_kw={"width_ratios": [1.45, 1]})
     r = rate.reset_index()
     r["x"] = pd.to_datetime(r["month"] + "-15")
     gm = r[r["source"].str.startswith("World Bank")]
@@ -733,11 +853,18 @@ def fig2_exchange_rates(fx: pd.DataFrame, rate: pd.DataFrame):
     a.scatter(gm["x"], gm["rate"], color=C["blue"], s=14, zorder=3, label="Monthly average: World Bank GEM, rescaled")
     a.scatter(rb["x"], rb["rate"], facecolors="white", edgecolors=C["blue"], s=18, linewidths=1.2, zorder=3, label="Monthly average: RBZ daily rates")
     sh = pd.read_csv(SOURCES / "rbz_official_zwg_rates.csv")
-    a.scatter(pd.to_datetime(sh["date"]), sh["zwg_per_usd_mid"], color=C["orange"], marker="D", s=16, zorder=4, label="RBZ rate sheet, read directly")
+    a.scatter(pd.to_datetime(sh["date"]), sh["zwg_per_usd_mid"], color=INK, marker="D", s=14, zorder=5, label="RBZ rate sheet, read directly")
+    # The rates people pay, on each date the monitoring page was archived (and the collection date).
+    x = pd.to_datetime(mkt["date"])
+    inf = mkt.dropna(subset=["informal_lower"])
+    a.vlines(pd.to_datetime(inf["date"]), inf["informal_lower"], inf["informal_upper"], color=C["orange"], linewidth=2.4, zorder=3,
+             label="Informal market range")
+    a.scatter(x, mkt["cash"], color=C["red"], marker="s", s=14, zorder=4, label="Cash (US$ notes)")
+    a.scatter(x, mkt["interbank_max"], color=C["aqua"], marker="^", s=12, zorder=4, label="Maximum business rate")
     a.axvline(pd.Timestamp("2024-09-27"), color=INK2, linewidth=0.8, linestyle=":")
-    a.set_ylim(0, r["rate"].max() * 1.2)
+    a.set_ylim(0, max(r["rate"].max(), mkt[["informal_upper", "cash"]].max().max()) * 1.12)
     a.set_ylabel("ZWG per US$")
-    a.set_title(f"(a) Official rate, {pd.Timestamp(r['month'].iloc[0] + '-01'):%b %Y} - {pd.Timestamp(r['month'].iloc[-1] + '-01'):%b %Y}", fontsize=9)
+    a.set_title(f"(a) Official rate and the rates people pay, {pd.Timestamp(r['month'].iloc[0] + '-01'):%b %Y} - {pd.Timestamp(r['month'].iloc[-1] + '-01'):%b %Y}", fontsize=8.5)
     date_axis(a, 6)
     h, l = a.get_legend_handles_labels()
     # (b) One day in the ZiG era
@@ -767,14 +894,14 @@ def fig2_exchange_rates(fx: pd.DataFrame, rate: pd.DataFrame):
     b.set_title(f"(b) ZiG, one day: {pd.Timestamp(d0):%d %B %Y}", fontsize=9)
     h, l = a.get_legend_handles_labels()
     fig.suptitle("Figure 2. The official ZiG rate and the rates people pay", fontsize=10, fontweight="bold", y=1.0)
-    fig.tight_layout(rect=(0, 0.13, 1, 1))
-    fig.legend(h, l, loc="lower center", ncol=2, fontsize=6.8, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.11, 1, 1))
+    fig.legend(h, l, loc="lower center", ncol=3, fontsize=6.6, bbox_to_anchor=(0.5, 0.0))
     save_fig(fig, "fig2_exchange_rates",
              "Sources: (a) World Bank Global Economic Monitor, official rate (monthly average), rescaled from pre-ZiG units to ZWG; RBZ daily "
-             "rates via an exchange-rate aggregator (2026); RBZ rate sheets read from the Bank's website. Dotted line: devaluation of "
-             "27 September 2024. (b) RBZ daily rates "
-             "(republished by an exchange-rate aggregator); maximum business, till, informal and cash rates from a price-monitoring website's "
-             "rates page. Transaction rates are held for one day only; no history is available to this study.")
+             "rates via an exchange-rate aggregator (2026); RBZ rate sheets read from the Bank's website. Informal, cash and maximum business "
+             f"rates: a price-monitoring website's rates page on the {len(mkt)} dates it was archived by the Internet Archive or read live "
+             "(Appendix Table C4). Dotted line: devaluation of 27 September 2024. (b) RBZ daily rates (republished by an exchange-rate "
+             "aggregator); the monitoring website's rates page, including three supermarkets' till rates, which are held for this day only.")
 
 
 # =====================================================================
@@ -1150,7 +1277,8 @@ def main():
     s4_official(stats, fx, rate)
     s3_usd_comparison(o, shelf, stats)
     s5_fx(fx)
-    fig2_exchange_rates(fx, rate)
+    mkt = market_rates_history(fx, rate, stats)
+    fig2_exchange_rates(fx, rate, mkt)
     multi, pair, by_cat, kt = s6_pack_size(o, shelf)
     s6b_pack_robustness(multi)
     s7_baskets(lines, shelf, stats, fx)

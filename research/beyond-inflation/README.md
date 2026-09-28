@@ -22,8 +22,8 @@ python3 research/beyond-inflation/scripts/energy.py
 python3 research/beyond-inflation/scripts/analysis.py
 
 # 5. Manuscript (needs pandoc via `pip install pypandoc_binary`; PDF via headless Chromium)
-python3 research/beyond-inflation/scripts/build_manuscript.py            # full
-python3 research/beyond-inflation/scripts/build_manuscript.py --blind    # anonymised
+python3 research/beyond-inflation/scripts/build_manuscript.py            # manuscript, title page first
+python3 research/beyond-inflation/scripts/build_manuscript.py --blind    # optional anonymised copy for blind review
 ```
 
 The extracts in `data/` are those used for the paper (database built on
@@ -43,6 +43,7 @@ The extracts in `data/` are those used for the paper (database built on
 | `sources/wb_gem_DPANUSSPB_ZWE.json` | World Bank GEM monthly official rate (pre-ZiG units), rescaled in `analysis.official_rate_monthly`. |
 | `sources/wdi_PA.NUS.FCRF_ZWE.json` | World Bank annual official rate, used to check the rescaled series. |
 | `sources/rbz_official_zwg_rates.csv` | Four RBZ daily rate sheets read directly, used as checks. |
+| `sources/zimpricecheck_archived_rates.csv` | Maximum business, informal and cash rates from 18 archived copies of the price-monitoring site's rates page (May 2024 – February 2026); joined to the live reading of 28 September 2026 in `analysis.market_rates_history`. |
 | `manuscript/template.md`, `manuscript/print.css` | Manuscript text with its numbers as expressions; print style. |
 
 `manuscript/title_page.md` (author contact details) and `manuscript/build/`
@@ -64,11 +65,16 @@ the extracts also hold older data, which the analysis leaves out.
 
 ## Limits worth knowing before reuse
 
-- Transaction exchange rates (till, informal, cash) exist for one day,
-  28 September 2026.
+- Informal, cash and maximum business rates exist for 19 dates between
+  14 May 2024 and 28 September 2026 (18 archived copies of the monitoring
+  site's page plus the live reading); supermarket till rates for one day,
+  28 September 2026. The archived rates are in the platform database but
+  not in `data/exchange_rates.csv`, because the Internet Archive could not
+  be reached when the extracts were built; they are kept in `sources/`.
 - The official monthly rate before 2026 is the World Bank GEM series
   rescaled by one constant (checked against the 2025 annual rate and four
   RBZ sheets). The RBZ website blocks automated reading; do not script it.
-- The current shelf is 91% one chain's online catalogue; the data are not
-  nationally representative.
+- The current shelf comes from three national chains' online catalogues
+  (one price list per chain, no branch prices), but 91% of its products
+  come from one chain. Tuckshops and informal traders are not covered.
 - Rent is excluded: the platform holds too few listings for an estimate.
