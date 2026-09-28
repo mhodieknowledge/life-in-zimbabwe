@@ -15,6 +15,7 @@ import { aisleFor, type AisleId } from '../taxonomy/aisles'
 import { productKeyFor } from '../taxonomy/product-images'
 import { displayName, packOf, packProductId, splitPackProductId, type Pack } from '../packs'
 import { EXPLORE_GROUPS } from '../taxonomy'
+import { RETAILERS } from '../../data/reference'
 
 /**
  * Views read from pre-computed snapshots on a hosted database
@@ -78,12 +79,18 @@ export type RateSnapshot = {
   flags: { code: string; severity: string; message: string }[]
 }
 
+/* Whose till rates count as a shop's rate: supermarkets and markets.
+   The rate feed also carries an internet provider's, which is a
+   broadband bill's rate, not a shop's. */
+const TILL_RATE_SHOPS = new Set(RETAILERS.filter((r) => r.kind === 'supermarket' || r.kind === 'market').map((r) => r.id))
+
 export async function latestRates(): Promise<RateSnapshot[]> {
   const rows = [...(await refRates())].sort((a, b) => b.observedAt.localeCompare(a.observedAt))
   const retailers = (await refRetailerNames())
 
   const seen = new Map<string, RateSnapshot>()
   for (const r of rows) {
+    if (r.retailerId && !TILL_RATE_SHOPS.has(r.retailerId)) continue
     const key = `${r.basis}|${r.retailerId ?? ''}`
     if (seen.has(key)) continue
     seen.set(key, {

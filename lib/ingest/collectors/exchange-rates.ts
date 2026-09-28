@@ -34,7 +34,6 @@ const RETAILER_ALIASES: Record<string, string> = {
   'pick n pay': 'picknpay',
   'pick n pay zimbabwe': 'picknpay',
   'sai mart': 'saimart',
-  'liquid home': 'liquid',
   choppies: 'choppies',
   'bon marche': 'bonmarche',
 }

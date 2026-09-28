@@ -15,12 +15,12 @@ import { Icon } from '@/components/ui'
  * "what is rent in Harare?" here would be advertising a refusal.
  */
 const QUESTIONS = [
-  { q: 'What does a loaf of bread cost?', icon: 'grocery' },
-  { q: 'How much is 300 units of electricity?', icon: 'bolt' },
-  { q: 'What is the cash rate today?', icon: 'currency_exchange' },
-  { q: 'What does a family of four spend on food?', icon: 'shopping_basket' },
-  { q: 'How much is a litre of diesel?', icon: 'local_gas_station' },
-  { q: 'What is 500 rand worth in US dollars?', icon: 'swap_horiz' },
+  'What does a loaf of bread cost?',
+  'How much is 300 units of electricity?',
+  'What is the cash rate today?',
+  'What does a family of four spend on food?',
+  'How much is a litre of diesel?',
+  'What is 500 rand worth in US dollars?',
 ]
 
 export function AskCards() {
@@ -29,12 +29,9 @@ export function AskCards() {
       <h2 className="liz-faq__title">Questions people ask</h2>
 
       <ul className="liz-faq__list">
-        {QUESTIONS.map(({ q, icon }) => (
+        {QUESTIONS.map((q) => (
           <li key={q}>
             <Link href={`/ask?q=${encodeURIComponent(q)}`} className="liz-faq__card">
-              <span className="liz-faq__icon" aria-hidden>
-                <Icon name={icon} size={18} />
-              </span>
               <span className="liz-faq__q">{q}</span>
               <Icon name="arrow_outward" size={16} aria-hidden />
             </Link>
