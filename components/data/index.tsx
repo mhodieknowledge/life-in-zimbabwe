@@ -242,6 +242,7 @@ export function CategoryTile({
 export function PriceRow({
   name,
   unit,
+  pack,
   price,
   range,
   meta,
@@ -251,6 +252,12 @@ export function PriceRow({
 }: {
   name: string
   unit?: string | null
+  /**
+   * The pack the price is for, as a shelf label reads: "2 kg", "375 ml".
+   * Empty for a single thing. Given instead of `unit`: a shopper buys
+   * the bag, not the kilogram.
+   */
+  pack?: string | null
   price: string
   range?: string | null
   meta?: string[]
@@ -275,10 +282,18 @@ export function PriceRow({
         <p className="t-body clamp-2" style={{ fontWeight: 550 }} title={name}>
           {name}
         </p>
-        {unit && (
-          <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>
-            per {unit}
-          </p>
+        {pack !== undefined ? (
+          pack && (
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>
+              {pack}
+            </p>
+          )
+        ) : (
+          unit && (
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>
+              per {unit}
+            </p>
+          )
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
           {status && <StatusChip status={status} />}

@@ -282,8 +282,9 @@ export default async function CategoryPage({
             <PriceList>
               {sideItems.map((i) => (
                 <PriceRow
-                  key={i.id}
+                  key={i.key ?? i.id}
                   name={i.name}
+                  pack={i.pack}
                   unit={i.unit ? unitName(i.unit) : null}
                   price={fmtMoney(i.median, i.currency)}
                   range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
@@ -320,9 +321,10 @@ export default async function CategoryPage({
                   <PriceList>
                     {bundles.map((i) => (
                       <PriceRow
-                        key={i.id}
+                        key={i.key ?? i.id}
                         name={i.name}
-                        unit={i.unit ? unitName(i.unit) : null}
+                        pack={i.pack}
+                  unit={i.unit ? unitName(i.unit) : null}
                         price={fmtMoney(i.median, i.currency)}
                         range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}
                         meta={[]}
@@ -361,8 +363,9 @@ export default async function CategoryPage({
             <PriceList>
               {items.map((i) => (
                 <PriceRow
-                  key={i.id}
+                  key={i.key ?? i.id}
                   name={i.name}
+                  pack={i.pack}
                   unit={i.unit ? unitName(i.unit) : null}
                   price={fmtMoney(i.median, i.currency)}
                   range={i.min !== i.max ? `${fmtMoney(i.min, i.currency)} – ${fmtMoney(i.max, i.currency)}` : null}

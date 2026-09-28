@@ -15,6 +15,8 @@ import { productImage } from '@/lib/taxonomy/product-images'
 export function ProductTile({
   name,
   unit,
+  pack,
+  perUnit,
   price,
   range,
   basis,
@@ -23,6 +25,14 @@ export function ProductTile({
 }: {
   name: string
   unit?: string | null
+  /**
+   * The pack the price is for, as the shelf label reads it: "2 kg",
+   * "pack of 4". Empty for a single thing. Given instead of `unit`,
+   * because a shopper buys the bag, not the kilogram.
+   */
+  pack?: string | null
+  /** The price per kilogram or litre, already formatted, for comparing packs. */
+  perUnit?: string | null
   /** Already formatted: the tile does no arithmetic and no rounding. */
   price: string | null
   /** The spread, where the shops disagree about what this costs. */
@@ -56,7 +66,7 @@ export function ProductTile({
       </div>
       <div className="liz-ptile__body">
         <span className="liz-ptile__name">{name}</span>
-        {unit && <span className="liz-ptile__unit">per {unit}</span>}
+        <PackLine pack={pack} unit={unit} perUnit={perUnit} />
         <div className="liz-ptile__prices">
           <span className="liz-ptile__usd num">{price ?? '—'}</span>
           {range && <span className="liz-ptile__zwg num">{range}</span>}
@@ -90,6 +100,8 @@ export function ProductTile({
 export function ProductPick({
   name,
   unit,
+  pack,
+  perUnit,
   price,
   currency = 'US$',
   inputName,
@@ -98,6 +110,8 @@ export function ProductPick({
 }: {
   name: string
   unit?: string | null
+  pack?: string | null
+  perUnit?: string | null
   price: number | null
   currency?: string
   inputName: string
@@ -115,7 +129,7 @@ export function ProductPick({
       </span>
       <span className="liz-ptile__body">
         <span className="liz-ptile__name">{name}</span>
-        {unit && <span className="liz-ptile__unit">per {unit}</span>}
+        <PackLine pack={pack} unit={unit} perUnit={perUnit} />
         <span className="liz-ptile__prices">
           {price != null ? (
             <span className="liz-ptile__usd num">{currency}{price.toFixed(2)}</span>
@@ -125,5 +139,18 @@ export function ProductPick({
         </span>
       </span>
     </label>
+  )
+}
+
+/** "2 kg · US$1.45/kg": the pack, then what it works out at, for comparing. */
+function PackLine({ pack, unit, perUnit }: { pack?: string | null; unit?: string | null; perUnit?: string | null }) {
+  if (pack === undefined) return unit ? <span className="liz-ptile__unit">per {unit}</span> : null
+  if (!pack && !perUnit) return null
+  return (
+    <span className="liz-ptile__unit">
+      {pack}
+      {pack && perUnit ? ' · ' : ''}
+      {perUnit}
+    </span>
   )
 }

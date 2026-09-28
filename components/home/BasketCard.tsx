@@ -2,7 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
 import { productImage } from '@/lib/taxonomy/product-images'
-import type { StaplesBasket } from '@/lib/calc/staples'
+import type { HouseholdBasket } from '@/lib/calc/preset-baskets'
 import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'
 
 /**
@@ -25,7 +25,7 @@ import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'
  */
 const SHOWN = 3
 
-export function BasketCard({ basket, rate }: { basket: StaplesBasket; rate: number | null }) {
+export function BasketCard({ basket, rate }: { basket: HouseholdBasket; rate: number | null }) {
   const show = (v: number) => <MoneyFigure usd={v} rate={rate} />
 
   /* Dearest first. The three rows on show should be the three doing
@@ -42,10 +42,7 @@ export function BasketCard({ basket, rate }: { basket: StaplesBasket; rate: numb
         </span>
         <span className="liz-good__text">
           <span className="liz-good__name">{l.name}</span>
-          <span className="liz-good__qty">
-            {l.quantity}
-            {l.unit === 'count' ? '' : ` ${l.unit}`}
-          </span>
+          <span className="liz-good__qty">{l.qty}</span>
         </span>
         <span className="liz-good__cost num">{show(l.monthly)}</span>
       </Link>
@@ -55,7 +52,7 @@ export function BasketCard({ basket, rate }: { basket: StaplesBasket; rate: numb
   return (
     <section className="liz-card liz-basketcard" id="basket">
       <header className="liz-card__head">
-        <h2 className="liz-card__title">Basic food basket</h2>
+        <h2 className="liz-card__title">{basket.label}</h2>
         <CurrencyToggle name="basket" disabled={rate == null} />
       </header>
 

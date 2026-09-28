@@ -13,6 +13,7 @@ import { REDENOMINATION, type RateBasis } from '../currency'
 import { freshnessState, type Volatility } from '../quality'
 import { aisleFor, type AisleId } from '../taxonomy/aisles'
 import { productKeyFor } from '../taxonomy/product-images'
+import { displayName, packOf, packProductId, splitPackProductId, type Pack } from '../packs'
 import { EXPLORE_GROUPS } from '../taxonomy'
 
 /**
@@ -22,8 +23,8 @@ import { EXPLORE_GROUPS } from '../taxonomy'
  * view live once and stores it under the new key.
  */
 export const VIEW = {
-  pooled: 'pooled:v1',
-  itemsIn: (categoryId: string) => `items-in:v1:${categoryId}`,
+  pooled: 'pooled:v2',
+  itemsIn: (categoryId: string) => `items-in:v2:${categoryId}`,
   categories: 'category-summaries:v1',
   movers: 'movers:v1',
   trendCandidates: (minMonths: number) => `trend-candidates:v1:${minMonths}`,
@@ -263,6 +264,13 @@ export async function categoryBySlug(slug: string) {
 
 export type ItemSummary = {
   id: string
+  /**
+   * Unique per row where one item is listed once per pack: `item@pack`.
+   * `id` stays the item's, for links and lookups by item.
+   */
+  key?: string
+  /** The pack the prices are for, "2 kg"; "" for a single thing. Only on pack rows. */
+  pack?: string
   name: string
   categoryId: string
   unit: string | null
@@ -405,7 +413,103 @@ export async function itemsInCategory(categoryId: string, limit = 60): Promise<I
 
 async function loadItemsInCategory(categoryId: string): Promise<ItemSummary[]> {
   const ids = [categoryId, ...(await refCategories()).filter((c) => c.parentId === categoryId).map((c) => c.id)]
-  return summariseInSql(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)), ITEMS_KEPT)
+  return summarisePacksInSql(and(CURRENT_ERA, inArray(schema.priceObservations.categoryId, ids)), ITEMS_KEPT)
+}
+
+type PackSummaryRow = {
+  id: string
+  name: string | null
+  categoryId: string
+  normUnit: string | null
+  rawUnit: string
+  rawQuantity: number | null
+  packQty: number | null
+  currency: string
+  median: number
+  min: number
+  max: number
+  n: number
+  observedAt: string
+  retailers: number
+}
+
+/**
+ * Like summariseInSql, one row per item *and pack*, priced by the pack.
+ *
+ * A category page is a price list, and a price list reads the way the
+ * shelf does: sugar, 2 kg, US$2.90; sugar, 1 kg, US$1.50. Not sugar at
+ * US$1.45 a kilogram, which is a number no shop has on its label. The
+ * pack is the pack price over the unit price, as on the shelf
+ * (lib/packs.ts); a reading with no unit price is its own pack, "as
+ * sold". Otherwise the rules are summariseInSql's: the median is the
+ * upper middle, and unit, currency and category are the newest reading's.
+ */
+async function summarisePacksInSql(where: SQL | undefined, limit: number): Promise<ItemSummary[]> {
+  const po = schema.priceObservations
+  const rows = await db.all<PackSummaryRow>(sql`
+    WITH f AS (
+      SELECT ${po.id} AS id, ${po.itemId} AS item_id, ${schema.items.canonicalName} AS item_name,
+             ${po.categoryId} AS category_id, ${po.retailerId} AS retailer_id, ${po.currency} AS currency,
+             ${po.normUnit} AS norm_unit, ${po.rawUnit} AS raw_unit, ${po.rawQuantity} AS raw_quantity,
+             ${po.observedAt} AS observed_at, (${po.valueMin} + ${po.valueMax}) / 2.0 AS val,
+             CASE WHEN ${po.normValueMin} > 0 AND ${po.normUnit} IS NOT NULL
+                  THEN round(${po.valueMin} / ${po.normValueMin}, 4) END AS pack_qty
+      FROM ${po}
+      INNER JOIN ${schema.items} ON ${schema.items.id} = ${po.itemId}
+      WHERE ${where}
+    ),
+    k AS (
+      SELECT f.*, coalesce(norm_unit, raw_unit) || ':' || coalesce(pack_qty, raw_quantity) AS pk FROM f
+    ),
+    g AS (
+      SELECT item_id, pk, count(*) AS n, count(DISTINCT nullif(retailer_id, '')) AS retailers
+      FROM k GROUP BY item_id, pk
+    ),
+    r AS (
+      SELECT k.*, g.n, g.retailers,
+             row_number() OVER (PARTITION BY k.item_id, k.pk ORDER BY val) AS rn_val,
+             row_number() OVER (PARTITION BY k.item_id, k.pk ORDER BY observed_at DESC, id DESC) AS rn_new
+      FROM k JOIN g ON g.item_id = k.item_id AND g.pk = k.pk
+    )
+    SELECT item_id AS id, max(item_name) AS name,
+           max(n) AS n, max(retailers) AS retailers,
+           min(val) AS min, max(val) AS max,
+           max(CASE WHEN rn_val = n / 2 + 1 THEN val END) AS median,
+           max(CASE WHEN rn_new = 1 THEN category_id END) AS categoryId,
+           max(CASE WHEN rn_new = 1 THEN norm_unit END) AS normUnit,
+           max(CASE WHEN rn_new = 1 THEN raw_unit END) AS rawUnit,
+           max(CASE WHEN rn_new = 1 THEN raw_quantity END) AS rawQuantity,
+           max(CASE WHEN rn_new = 1 THEN pack_qty END) AS packQty,
+           max(CASE WHEN rn_new = 1 THEN currency END) AS currency,
+           max(observed_at) AS observedAt
+    FROM r
+    GROUP BY item_id, pk
+  `)
+
+  const out: ItemSummary[] = []
+  for (const r of rows) {
+    if (!r.name) continue
+    const pack = r.packQty != null && r.normUnit
+      ? packOf(Number(r.packQty), r.normUnit, { rawUnit: r.rawUnit, name: r.name })
+      : { key: `x-${r.rawUnit.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Number(r.rawQuantity ?? 1)}`, label: `${r.rawUnit} (as sold)` }
+    out.push({
+      id: r.id,
+      key: packProductId(r.id, pack.key),
+      pack: pack.label,
+      name: displayName(r.name),
+      categoryId: r.categoryId,
+      unit: r.normUnit ?? `${r.rawUnit} (as sold)`,
+      median: Number(r.median),
+      min: Number(r.min),
+      max: Number(r.max),
+      currency: r.currency,
+      n: Number(r.n),
+      observedAt: r.observedAt,
+      retailers: Number(r.retailers),
+    })
+  }
+
+  return out.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, limit)
 }
 
 /**
@@ -916,9 +1020,17 @@ const itemNamePairs = sharedCache('item-names', async (ids: string[]) => {
   return rows.map((r) => [r.id, r.name] as [string, string])
 })
 
+/** Names by id. A product in a pack (`item@2kg`) is named by its item. */
 export async function itemNames(ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
-  return new Map(await itemNamePairs(ids))
+  const itemIds = [...new Set(ids.map((id) => splitPackProductId(id).itemId))]
+  const names = new Map(await itemNamePairs(itemIds))
+  const out = new Map<string, string>()
+  for (const id of ids) {
+    const name = names.get(splitPackProductId(id).itemId)
+    if (name) out.set(id, displayName(name))
+  }
+  return out
 }
 
 /* ------------------------------------------------------------------ */
@@ -1102,14 +1214,29 @@ async function loadShoppable(limit: number): Promise<ShoppableItem[]> {
 /* ------------------------------------------------------------------ */
 
 export type PooledProduct = {
+  /**
+   * The product in one pack, `item@pack`: 2 kg and 1 kg of the same sugar
+   * are two products, because they are two things on the shelf with two
+   * prices.
+   */
   id: string
+  itemId: string
+  /** Fit to print: the shop's bookkeeping taken out (lib/packs.ts). */
   name: string
   categoryId: string
+  /** The pack as a shelf label reads it: "2 kg", "pack of 4", "" for one of it. */
+  pack: string
+  packKey: string
+  /** How much is in the pack, in `unit`. */
+  packQty: number
+  /** The base unit a pack is measured in: kg, l or count. */
   unit: string | null
-  /** The middle of every current reading, whoever took it. */
+  /** The pack price: the middle of what the shops charge for this pack. */
   median: number
   low: number
   high: number
+  /** The median per unit (per kg, per litre, each), for comparing packs. */
+  unitPrice: number
   currency: string
   /**
    * How many shops priced it.
@@ -1119,6 +1246,8 @@ export type PooledProduct = {
    * is not a median.
    */
   sources: number
+  /** Where those readings came from, for citing them. */
+  sourceIds: string[]
   /** The most recent of those readings. */
   observedAt: string | null
 }
@@ -1175,55 +1304,115 @@ async function pooledAll(): Promise<PooledProduct[]> {
   return memo('pooled-all', () => fromSnapshot(VIEW.pooled, loadPooledAll))
 }
 
-async function loadPooledAll(): Promise<PooledProduct[]> {
-  const rows = await db
-    .select({
-      id: schema.items.id,
-      name: schema.items.canonicalName,
-      categoryId: schema.items.categoryId,
-      unit: schema.priceObservations.normUnit,
-      currency: schema.priceObservations.currency,
-      retailerId: schema.priceObservations.retailerId,
-      value: sql<number>`max(${schema.priceObservations.normValueMin})`,
-      observedAt: sql<string>`max(${schema.priceObservations.observedAt})`,
-    })
-    .from(schema.priceObservations)
-    .innerJoin(schema.items, eq(schema.items.id, schema.priceObservations.itemId))
-    .where(and(eq(schema.priceObservations.currency, 'USD'), CURRENT_ERA))
-    /* One row per shop per product: the shop's own latest reading. */
-    .groupBy(schema.items.id, schema.priceObservations.retailerId)
-    .all()
+/* A pack a shop has stopped reading is a pack it stopped selling, or one
+   an older parser misread: either way not on today's shelf. Measured
+   against the same shop's newest reading of the same product, because
+   the catalogue is crawled a third a day and a product's own date moves
+   only when the shop touches it. */
+const PACK_CURRENT_DAYS = 30
 
-  const byItem = new Map<string, typeof rows>()
+type PackRow = {
+  itemId: string
+  name: string
+  categoryId: string
+  retailerId: string | null
+  sourceId: string
+  value: number
+  packQty: number | null
+  normUnit: string | null
+  rawUnit: string
+  rawQuantity: number | null
+  observedAt: string
+}
+
+async function loadPooledAll(): Promise<PooledProduct[]> {
+  const po = schema.priceObservations
+  /* Each shop's latest price for each product in each pack. The pack is
+     the pack price over the unit price: 2.85 for the bag at 1.425 a
+     kilogram is a 2 kg bag (lib/packs.ts). */
+  const rows = await db.all<PackRow>(sql`
+    WITH f AS (
+      SELECT ${po.id} AS id, ${po.itemId} AS item_id, ${schema.items.canonicalName} AS name,
+             ${schema.items.categoryId} AS category_id, ${po.retailerId} AS retailer_id, ${po.sourceId} AS source_id,
+             ${po.valueMin} AS value, ${po.normUnit} AS norm_unit, ${po.rawUnit} AS raw_unit,
+             ${po.rawQuantity} AS raw_quantity, ${po.observedAt} AS observed_at,
+             CASE WHEN ${po.normValueMin} > 0 AND ${po.normUnit} IS NOT NULL
+                  THEN ${po.valueMin} / ${po.normValueMin} END AS pack_qty
+      FROM ${po}
+      INNER JOIN ${schema.items} ON ${schema.items.id} = ${po.itemId}
+      WHERE ${po.currency} = 'USD' AND ${po.valueMin} > 0 AND ${CURRENT_ERA}
+    ),
+    r AS (
+      SELECT f.*, row_number() OVER (
+        PARTITION BY item_id, coalesce(retailer_id, ''), coalesce(norm_unit, raw_unit), round(coalesce(pack_qty, raw_quantity), 3)
+        ORDER BY observed_at DESC, id DESC
+      ) AS rn
+      FROM f
+    )
+    SELECT item_id AS itemId, name, category_id AS categoryId, retailer_id AS retailerId, source_id AS sourceId, value,
+           pack_qty AS packQty, norm_unit AS normUnit, raw_unit AS rawUnit, raw_quantity AS rawQuantity,
+           observed_at AS observedAt
+    FROM r WHERE rn = 1
+  `)
+
+  /* The newest reading of each product at each shop, for the currency
+     test above. */
+  const newest = new Map<string, string>()
+  for (const r of rows) {
+    const k = `${r.itemId}|${r.retailerId ?? ''}`
+    if (!newest.has(k) || r.observedAt > newest.get(k)!) newest.set(k, r.observedAt)
+  }
+  const cutoff = (d: string) => new Date(Date.parse(d) - PACK_CURRENT_DAYS * 86_400_000).toISOString().slice(0, 10)
+
+  const byPack = new Map<string, { row: PackRow; pack: Pack; values: number[]; sourceIds: Set<string>; observedAt: string }>()
   for (const r of rows) {
     if (!(Number(r.value) > 0)) continue
-    const list = byItem.get(r.id)
-    if (list) list.push(r)
-    else byItem.set(r.id, [r])
+    if (r.observedAt < cutoff(newest.get(`${r.itemId}|${r.retailerId ?? ''}`)!)) continue
+
+    const pack: Pack = r.packQty != null && r.normUnit
+      ? packOf(Number(r.packQty), r.normUnit, { rawUnit: r.rawUnit, name: r.name })
+      : { key: `x-${r.rawUnit.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Number(r.rawQuantity ?? 1)}`, qty: Number(r.rawQuantity ?? 1), unit: r.rawUnit, label: r.rawUnit }
+    const id = packProductId(r.itemId, pack.key)
+    const at = byPack.get(id)
+    if (at) {
+      at.values.push(Number(r.value))
+      at.sourceIds.add(r.sourceId)
+      if (r.observedAt > at.observedAt) {
+        /* The label is the newest reading's: a market's word for its
+           measure can change between reports. */
+        at.observedAt = r.observedAt
+        at.row = r
+        at.pack = pack
+      }
+    } else {
+      byPack.set(id, { row: r, pack, values: [Number(r.value)], sourceIds: new Set([r.sourceId]), observedAt: r.observedAt })
+    }
   }
 
   const all: PooledProduct[] = []
-  for (const [id, list] of byItem) {
-    const values = list.map((r) => Number(r.value)).sort((a, b) => a - b)
+  for (const [id, { row, pack, values, sourceIds, observedAt }] of byPack) {
+    values.sort((a, b) => a - b)
     const mid = Math.floor(values.length / 2)
     /* Median, not mean: one tuckshop reading well below the supermarkets
        should not drag the number everybody sees. */
     const median = values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
-    const first = list[0]
     all.push({
       id,
-      name: first.name,
-      categoryId: first.categoryId,
-      unit: first.unit,
+      itemId: row.itemId,
+      name: displayName(row.name),
+      categoryId: row.categoryId,
+      pack: pack.label,
+      packKey: pack.key,
+      packQty: pack.qty,
+      unit: row.normUnit,
       median,
       low: values[0],
       high: values[values.length - 1],
+      unitPrice: pack.qty > 0 && row.normUnit ? median / pack.qty : median,
       currency: 'USD',
       sources: values.length,
-      observedAt: list.reduce<string | null>(
-        (a, r) => (r.observedAt && (!a || r.observedAt > a) ? r.observedAt : a),
-        null,
-      ),
+      sourceIds: [...sourceIds],
+      observedAt,
     })
   }
 
@@ -1236,12 +1425,66 @@ async function loadPooledAll(): Promise<PooledProduct[]> {
        Things we recognise as food, cleaning or toiletries — the things
        a household budget is made of — come first, and the rest of the
        shop's inventory follows behind them. Sorting the whole shelf once
-       and filtering it after keeps that order for every aisle and search. */
+       and filtering it after keeps that order for every aisle and search.
+       One product's packs sit together, smallest first. */
     .sort((a, b) => {
       const ra = productKeyFor(a.name) === 'groceries' ? 1 : 0
       const rb = productKeyFor(b.name) === 'groceries' ? 1 : 0
-      return ra - rb || a.name.localeCompare(b.name)
+      return ra - rb || a.name.localeCompare(b.name) || a.packQty - b.packQty
     })
+}
+
+/**
+ * The shelf, searched: every word, in any order, because the shelf
+ * labels things noun-first and people type them adjective-first.
+ */
+export async function searchShelf(query: string, limit = 48): Promise<PooledProduct[]> {
+  const words = query.trim().toLowerCase().split(/\s+/).filter((w) => w.length >= 2).slice(0, 4)
+  if (!words.length) return []
+  const all = await pooledAll()
+  const out: PooledProduct[] = []
+  for (const p of all) {
+    const name = p.name.toLowerCase()
+    if (words.every((w) => name.includes(w))) out.push(p)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+/**
+ * The chosen products a basket names, in the order chosen: the shape a
+ * basket is priced from. Ids the shelf cannot price are left out, and
+ * the caller names them.
+ */
+export async function shelfItemsByIds(ids: string[]): Promise<{ id: string; name: string; unit: string | null }[]> {
+  const found = await pooledByIds(ids)
+  return ids.flatMap((id) => {
+    const p = found.get(id)
+    return p ? [{ id, name: p.name, unit: p.unit }] : []
+  })
+}
+
+/** The shelf's products in these packs, by id; a bare item id means its most-priced pack. */
+export async function pooledByIds(ids: string[]): Promise<Map<string, PooledProduct>> {
+  const out = new Map<string, PooledProduct>()
+  if (!ids.length) return out
+  const all = await pooledAll()
+  const byId = new Map(all.map((p) => [p.id, p]))
+  const byItem = new Map<string, PooledProduct[]>()
+  for (const p of all) byItem.set(p.itemId, [...(byItem.get(p.itemId) ?? []), p])
+  for (const id of ids) {
+    const exact = byId.get(id)
+    if (exact) { out.set(id, exact); continue }
+    const { itemId, key } = splitPackProductId(id)
+    if (key) continue
+    /* An older link names the item alone. Its most widely priced pack is
+       the one it meant, as far as anyone can tell. And an item the till
+       parser has since renamed ("ALPHA ROLLER MEAL 1X" is now "ALPHA
+       ROLLER MEAL") is found under its new name. */
+    const packs = byItem.get(itemId) ?? byItem.get(itemId.replace(/-1x1?$/, ''))
+    if (packs?.length) out.set(id, packs.slice().sort((a, b) => b.sources - a.sources || a.packQty - b.packQty)[0])
+  }
+  return out
 }
 
 /** How many products sit in each aisle, for the tab counts. */
@@ -1254,6 +1497,36 @@ export async function aisleCounts(): Promise<Record<string, number>> {
       out[a] = (out[a] ?? 0) + 1
     }
     return out
+  })
+}
+
+/**
+ * The packs a kind of thing is usually sold in, and what each costs:
+ * sugar in 2 kg for about US$2.90 and in 1 kg for about US$1.50. The
+ * commonest packs first, by how many products come in them.
+ */
+export async function genericPacks(
+  key: string,
+  unit: 'kg' | 'l' | 'count',
+  top = 3,
+): Promise<{ pack: string; typical: number; products: number }[]> {
+  return memo(`generic-packs:${key}:${unit}:${top}`, async () => {
+    const groups = new Map<string, { pack: string; qty: number; prices: number[] }>()
+    for (const p of await pooledAll()) {
+      if (p.unit !== unit || productKeyFor(p.name) !== key) continue
+      const g = groups.get(p.packKey)
+      if (g) g.prices.push(p.median)
+      else groups.set(p.packKey, { pack: p.pack, qty: p.packQty, prices: [p.median] })
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.prices.length - a.prices.length || a.qty - b.qty)
+      .slice(0, top)
+      .map((g) => {
+        const v = g.prices.sort((a, b) => a - b)
+        const mid = Math.floor(v.length / 2)
+        const typical = v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2
+        return { pack: g.pack, typical: Number(typical.toFixed(2)), products: v.length }
+      })
   })
 }
 
@@ -1281,7 +1554,7 @@ export async function genericPrice(
     const { products } = await pooledProducts({ pageSize: 100000 })
     const values = products
       .filter((p) => p.unit === unit && productKeyFor(p.name) === key)
-      .map((p) => p.median)
+      .map((p) => p.unitPrice)
       .filter((v) => v > 0)
       .sort((a, b) => a - b)
 

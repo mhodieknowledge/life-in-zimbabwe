@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Card, Button, Icon } from '@/components/ui'
+import { packsText } from '@/lib/packs'
 
 /**
  * What is in the basket, and what it would cost for a month.
@@ -31,6 +32,8 @@ export function BasketPanel({
     name: string
     quantity: number
     unit: 'kg' | 'l' | 'count'
+    /** The pack each of `quantity` is: "2 kg", "" for one of it. */
+    pack: string
     unitPrice: number
     monthly: number
     mine: boolean
@@ -69,8 +72,8 @@ export function BasketPanel({
               <div style={{ minWidth: 0 }}>
                 <span className="liz-basket__name">{l.name}</span>
                 <span className="liz-basket__qty">
-                  {l.quantity}{l.unit === 'count' ? '' : ` ${l.unit}`} a month
-                  {l.mine ? ' · yours' : ''} · {money(l.unitPrice)} each
+                  {packsText(l.quantity, l.pack)} a month
+                  {l.mine ? ' · yours' : ''} · {money(l.unitPrice)} {l.pack ? 'a pack' : 'each'}
                 </span>
               </div>
               <span className="liz-basket__cost num">{money(l.monthly)}</span>

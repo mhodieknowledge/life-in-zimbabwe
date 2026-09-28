@@ -75,3 +75,19 @@ export function unitName(unit: string | null | undefined): string {
   if (!unit) return 'unit'
   return UNIT_NAMES[unit] ?? unit
 }
+
+/**
+ * What a pack works out at per kilogram, litre or piece: "US$1.45/kg".
+ *
+ * Shown small beside a pack price so a 1 kg and a 2 kg bag can be
+ * compared. Nothing when the pack already is one of the unit, where it
+ * would only repeat the price.
+ */
+export function perUnitText(unitPrice: number, unit: string | null, packQty: number, currency = 'USD'): string | null {
+  if (!(unitPrice > 0) || !unit || Math.abs(packQty - 1) < 1e-9) return null
+  const money = fmtMoney(unitPrice, currency, { decimals: unitPrice < 0.1 ? 3 : 2 })
+  if (unit === 'kg') return `${money}/kg`
+  if (unit === 'l') return `${money}/L`
+  if (unit === 'count') return `${money} each`
+  return null
+}

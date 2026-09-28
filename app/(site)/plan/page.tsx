@@ -7,15 +7,16 @@ import {
   suggestionsFor, windowHours, type ClockWindow,
 } from '@/lib/calc/appliances'
 import { NETWORKS, bundlesForNetwork } from '@/lib/calc/mobile'
-import { PRESETS, priceProfile, staplesShelf } from '@/lib/calc/preset-baskets'
+import { PRESETS, priceProfile, staplesShelf, kindLabel, lineWants } from '@/lib/calc/preset-baskets'
 import {
   readPlan, planParams, toProfile, transportMonthly, isSet,
   one, SECTIONS, SECTION_LINES, countedLines, type PlanState, type SP, type Section,
 } from '@/lib/calc/plan-state'
 import { pickedBasketCost } from '@/lib/calc/basket-pick'
 import { planBudget, conversionRates, todaySnapshot } from '@/lib/home-data'
-import { searchGroceryItems, groceryItemsByIds } from '@/lib/db/queries'
+import { searchGroceryItems, searchShelf, shelfItemsByIds } from '@/lib/db/queries'
 import { productImage } from '@/lib/taxonomy/product-images'
+import { perUnitText } from '@/lib/format'
 import { PageHeader, Button, Icon } from '@/components/ui'
 import { Field, TextInput, CarryForward } from '@/components/form'
 import { Slider } from '@/components/form/Slider'
@@ -345,7 +346,7 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
 
   const items = plan.foodItems ?? []
   const [resolved, presets] = await Promise.all([
-    items.length ? groceryItemsByIds(items) : Promise.resolve([]),
+    items.length ? shelfItemsByIds(items) : Promise.resolve([]),
     Promise.all(
       PRESETS.map(async (p) => ({ preset: p, out: await priceProfile(p, plan.adults, plan.children) })),
     ),
@@ -375,7 +376,7 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
             <li key={preset.id}>
               <Link
                 href={`/plan?${(() => {
-                  const q = planParams({ ...plan, foodItems: out.ids, quantities: {}, basketId: preset.id })
+                  const q = planParams({ ...plan, foodItems: out.ids, quantities: out.quantities, basketId: preset.id })
                   q.set('open', 'food')
                   return q.toString()
                 })()}`}
@@ -390,10 +391,10 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
                     "cou choice oldfshnd brown sugar 500" says nothing
                     about that and takes three lines to say it. */}
                 <span className="liz-preset__items">
-                  {preset.kinds.slice(0, 5).join(', ')}
-                  {preset.kinds.length > 5 && `, and ${preset.kinds.length - 5} more`}
+                  {preset.blurb}
                   {' · '}
-                  {out.ids.length} items
+                  {preset.lines.slice(0, 4).map((l) => `${kindLabel(l.kind).toLowerCase()} ${lineWants(l)}`).join(', ')}
+                  {preset.lines.length > 4 && `, and ${preset.lines.length - 4} more`}
                 </span>
               </Link>
             </li>
@@ -458,7 +459,7 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
                       aria-label={`How much ${l.name} a month`}
                     />
                     <span className="liz-good__qty">
-                      {l.unit === 'count' ? 'packs' : l.unit} at {usd(l.unitPrice)}
+                      {l.pack ? `× ${l.pack}` : ''} at {usd(l.unitPrice)}
                     </span>
                   </span>
                 </span>
@@ -500,13 +501,15 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
   const query = (one(sp, 'q') ?? '').trim()
   const chosen = plan.foodItems ?? []
 
-  const shelf = query.length >= 2
-    ? (await searchGroceryItems(query, 48)).map((h) => ({
-        itemId: h.id, name: h.name, unit: h.unit, price: h.median,
-      }))
-    : (await staplesShelf(48)).map((i) => ({
-        itemId: i.itemId, name: i.name, unit: i.unit, price: i.price,
-      }))
+  /* Products in their packs: a reader ticks the 2 kg bag of sugar, not
+     sugar in general. A search that finds nothing priced still says
+     which catalogue items it knows, so a gap reads as a gap. */
+  const packs = query.length >= 2 ? await searchShelf(query, 48) : await staplesShelf(48)
+  const shelf: { itemId: string; name: string; pack: string | undefined; perUnit: string | null; price: number | null }[] = packs.length
+    ? packs.map((p) => ({ itemId: p.id, name: p.name, pack: p.pack, perUnit: perUnitText(p.unitPrice, p.unit, p.packQty), price: p.median }))
+    : query.length >= 2
+      ? (await searchGroceryItems(query, 12)).map((h) => ({ itemId: h.id, name: h.name, pack: undefined, perUnit: null, price: null }))
+      : []
 
   /* Anything already chosen that this page is not showing has to travel
      as a hidden field, or a search for "rice" quietly deletes the other
@@ -533,7 +536,8 @@ async function ShelfPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
             <ProductPick
               key={i.itemId}
               name={i.name}
-              unit={i.unit}
+              pack={i.pack}
+              perUnit={i.perUnit}
               price={i.price}
               inputName="foodItems"
               value={i.itemId}

@@ -30,7 +30,7 @@ import { dataCoverage, itemNames, officialRateTrend, priceTrend, storeTillRate }
 import { computeBudget, type Budget, type BudgetProfile } from './calc/budget'
 import { foodBasketCost } from './calc/basket'
 import { essentialsCost } from './calc/essentials'
-import { essentialsBasket } from './calc/staples'
+import { householdBasket } from './calc/preset-baskets'
 import { adviseElectricity } from './calc/electricity'
 import type { Lifestyle } from './calc/budget'
 
@@ -60,7 +60,7 @@ const TAG = 'home'
  * minutes of NaN after every deploy is five minutes too many. Including
  * a generation in every key means new code never reads an old shape.
  */
-const V = 'v2'
+const V = 'v3'
 
 const cached = <A extends unknown[], R>(name: string, fn: (...a: A) => Promise<R>) =>
   unstable_cache(fn, [V, name], { revalidate: TTL, tags: [TAG] })
@@ -192,9 +192,9 @@ export async function planBudget(p: BudgetProfile): Promise<Budget> {
   return homeBudget(p)
 }
 
-/** The curated essentials basket, priced. */
+/** The family basket for the household, priced by the pack. */
 export const homeEssentials = unstable_cache(
-  async (adults: number, children: number) => essentialsBasket(adults, children),
+  async (adults: number, children: number) => householdBasket(adults, children),
   [V, 'home:essentials'],
   { revalidate: 6 * 60 * 60, tags: [TAG] },
 )

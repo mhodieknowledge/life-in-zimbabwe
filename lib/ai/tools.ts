@@ -12,13 +12,14 @@ import { z } from 'zod'
 import { db, schema } from '../db'
 import { eq, and, gte, sql } from 'drizzle-orm'
 import { getPrice, getSeries, LIVE_PRICE_FLOOR } from '../calc/prices'
+import { kindFor, kindPrices } from '../calc/preset-baskets'
 import { computeElectricity, loadElectricityTariff } from '../calc/electricity'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '../calc/vehicle'
 import { computeHouseholdAffordability } from '../calc/household'
 import { loadPovertyLines } from '../calc/affordability'
 import { simulate, type ScenarioDelta } from '../calc/scenario'
 import { archetypeProfile, profileSchema } from '../calc/profile'
-import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice, itemCatalogue } from '../db/queries'
+import { latestRates, rateSpread, headlineInflation, provincialInflation, sourceCatalogue, dataCoverage, genericPrice, genericPacks, itemCatalogue } from '../db/queries'
 import { PRODUCT_KEYS, productKeyFor } from '../taxonomy/product-images'
 import { searchWeb, searchProviders } from './search'
 import { convert, RATE_BASES, BASIS_LABELS, type RateBasis } from '../currency'
@@ -445,6 +446,26 @@ export const TOOLS: ToolDef[] = [
     run: async (a) => {
       const { item, unit } = a as { item: string; unit?: 'kg' | 'l' | 'count' }
 
+      /* An everyday thing the baskets know is priced from the products the
+         baskets use, and in the packs it is sold in. */
+      const kind = kindFor(item)
+      const k = kind ? await kindPrices(kind) : null
+      if (k && (!unit || unit === k.unit)) {
+        return wrap({
+          item: k.label.toLowerCase(),
+          typical: k.typical,
+          usual_low: k.low,
+          usual_high: k.high,
+          products_pooled: k.products,
+          unit: k.unit,
+          currency: 'USD',
+          common_packs: k.packs,
+          basis:
+            'Shelf price pooled across every supermarket we track. "typical", usual_low and usual_high are per unit (per kg, per litre, or per item); common_packs gives the usual packs and what each typically costs, which is how a shopper thinks of the price. Lead with the commonest pack.',
+          as_of: todayISO(),
+        })
+      }
+
       /* The shopper's word is mapped through the same classifier the shelf
          uses, so "mealie meal", "maize meal" and "roller meal" all reach
          the one pooled figure the site displays. */
@@ -456,13 +477,18 @@ export const TOOLS: ToolDef[] = [
         return { ok: false, error: `"${item}" is not a grocery we pool a price for. Try search_items for a specific product.` }
       }
 
-      /* Try the unit asked for, then the other two: whether a loaf is held
-         by count and cooking oil by litre is our business, not the
-         caller's. */
-      const order: ('kg' | 'l' | 'count')[] = unit ? [unit, 'count', 'kg', 'l'] : ['count', 'kg', 'l']
-      for (const u of [...new Set(order)]) {
-        const p = await genericPrice(key, u)
-        if (p) {
+      /* The unit asked for, or else the one most of the shelf is sold in:
+         whether a loaf is held by count and cooking oil by litre is our
+         business, not the caller's. Taking the first unit that had any
+         product quoted cooking oil "an item" off two gift hampers, when
+         twenty-odd bottles were priced by the litre. */
+      const units: ('kg' | 'l' | 'count')[] = ['count', 'kg', 'l']
+      const held = (await Promise.all(units.map(async (u) => ({ u, p: await genericPrice(key, u) }))))
+        .filter((x): x is { u: 'kg' | 'l' | 'count'; p: NonNullable<typeof x.p> } => x.p != null)
+        .sort((a, b) => (a.u === unit ? -1 : b.u === unit ? 1 : 0) || b.p.n - a.p.n)
+      for (const { u, p } of held) {
+        {
+          const packs = await genericPacks(key, u)
           return wrap({
             item: key.replace(/-/g, ' '),
             typical: Number(p.median.toFixed(2)),
@@ -473,8 +499,10 @@ export const TOOLS: ToolDef[] = [
             products_pooled: p.n,
             unit: u,
             currency: p.currency,
+            /* What a shopper actually pays: the packs it comes in. */
+            common_packs: packs.map((k) => ({ pack: k.pack || 'single', typical: k.typical, products: k.products })),
             basis:
-              'Shelf price pooled across every supermarket we track. "typical" is the median product; usual_low and usual_high are the middle half of the shelf. The cheapest and dearest packets differ mostly by pack size, so quote the typical figure unless asked for the spread.',
+              'Shelf price pooled across every supermarket we track. "typical", usual_low and usual_high are per unit (per kg, per litre, or per item); common_packs gives the usual packs and what each typically costs, which is how a shopper thinks of the price. Lead with the commonest pack.',
             as_of: todayISO(),
           })
         }

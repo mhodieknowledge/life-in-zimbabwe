@@ -558,12 +558,25 @@ const INTENTS: Intent[] = [
         const d = shop.data as {
           item: string; typical: number; usual_low: number; usual_high: number
           products_pooled: number; unit: string; currency: string; as_of: string
+          common_packs?: { pack: string; typical: number; products: number }[]
         }
+        const name = d.item.charAt(0).toUpperCase() + d.item.slice(1)
+        /* "Eggs cost", "sugar costs". */
+        const costs = /[^s]s$/i.test(d.item) ? 'cost' : 'costs'
+        const perUnit = d.unit === 'count' ? 'an item' : `per ${unitName(d.unit)}`
+        /* The pack first: "a 2 kg pack of sugar is about US$2.90" is the
+           price a shopper recognises; per kilogram is for comparing. */
+        const packs = (d.common_packs ?? []).filter((k) => k.pack && k.pack !== 'single')
+        const lead = packs.length
+          ? `**${name}** typically ${costs} **${money(packs[0].typical, d.currency)}** for ${packs[0].pack}${
+              packs[1] ? `, or ${money(packs[1].typical, d.currency)} for ${packs[1].pack}` : ''
+            }, in the shops we track. That works out at about ${money(d.typical, d.currency)} ${perUnit}.`
+          : `**${name}** typically ${costs} **${money(d.typical, d.currency)}** ${perUnit} in the shops we track.`
         return {
           text: [
-            `**${d.item.charAt(0).toUpperCase() + d.item.slice(1)}** typically costs **${money(d.typical, d.currency)}** ${d.unit === 'count' ? 'an item' : `per ${unitName(d.unit)}`} in the shops we track.`,
+            lead,
             d.usual_low !== d.usual_high
-              ? `Most of the shelf sits between ${money(d.usual_low, d.currency)} and ${money(d.usual_high, d.currency)}, across ${d.products_pooled} product${d.products_pooled === 1 ? '' : 's'}.`
+              ? `Most of the shelf sits between ${money(d.usual_low, d.currency)} and ${money(d.usual_high, d.currency)} ${perUnit}, across ${d.products_pooled} product${d.products_pooled === 1 ? '' : 's'}.`
               : '',
             `Prices as of ${d.as_of}.`,
           ].filter(Boolean).join(' '),

@@ -74,7 +74,9 @@ test('the homepage is a board of cards, each one leading with its figure', async
      and what is left is what the data can actually support. */
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/intelligence layer/i)
 
-  for (const card of ['Basic food basket', 'Typical month of electricity', 'Market overview']) {
+  /* The basket is one of the family baskets, sized for the household the
+     front page prices (two adults, two children). */
+  for (const card of ['Medium family basket', 'Typical month of electricity', 'Market overview']) {
     await expect(page.getByRole('heading', { name: card, exact: true })).toBeVisible()
   }
 
@@ -522,8 +524,10 @@ test('an item can be taken out of the basket, and a quantity corrected', async (
   await expect(qty).toHaveValue('')
   expect(await qty.getAttribute('placeholder')).toMatch(/^\d/)
 
+  /* In packs: three of whatever the first line's pack is, which is
+     more than a household of two gets through by our reckoning. */
   const before = await page.locator('.liz-cfg__figure').innerText()
-  await qty.fill('1')
+  await qty.fill('3')
   await page.locator('button[type=submit]').first().click()
   await page.waitForURL(/q_/)
   await open(page, page.url().replace(/\/plan\?/, '/plan?open=food&'))

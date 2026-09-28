@@ -27,7 +27,7 @@ import { computeMobile, bundlesForNetwork, pickBundle, type Network } from './mo
 import { foodBasketCost } from './basket'
 import { essentialsCost } from './essentials'
 import { pickedBasketCost } from './basket-pick'
-import { groceryItemsByIds, itemNames } from '../db/queries'
+import { shelfItemsByIds, itemNames } from '../db/queries'
 import {
   type Confidence, type Range, gradeConfidence, bandAround, sumRanges,
   roundRange, roundSensibly, weakest, ZERO_RANGE,
@@ -334,7 +334,7 @@ async function foodCategory(p: BudgetProfile, currency: string): Promise<BudgetC
      * told "none of the chosen items have a current price", which was
      * both wrong and the exact opposite of what the search had just
      * shown them. */
-    const resolved = await groceryItemsByIds(p.foodItems)
+    const resolved = await shelfItemsByIds(p.foodItems)
     const chosen = resolved.map((i) => ({ itemId: i.id, name: i.name, unit: i.unit }))
 
     /* Ids `groceryItemsByIds` did not return.

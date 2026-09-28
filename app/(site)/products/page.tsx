@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { pooledProducts, aisleCounts, searchGroceryItems, groceryItemsByIds, itemNames } from '@/lib/db/queries'
+import { pooledProducts, aisleCounts, searchGroceryItems, shelfItemsByIds, itemNames } from '@/lib/db/queries'
 import { readBasket, toggled, basketParams, basketToPlanHref, type BasketState } from '@/lib/basket'
 import { pickedBasketCost } from '@/lib/calc/basket-pick'
 import { AISLES } from '@/lib/taxonomy/aisles'
-import { fmtMoney, unitName, relativeAge } from '@/lib/format'
+import { fmtMoney, perUnitText, relativeAge } from '@/lib/format'
 import { ageDays } from '@/lib/quality'
 import { PageHeader, SectionHeader, Card, Icon, Button, EmptyState, Chip } from '@/components/ui'
 import { ProductTile } from '@/components/shop/ProductTile'
@@ -84,7 +84,7 @@ export default async function ProductsPage({
   const people = Math.max(1, Math.min(12, Number(one('adults') ?? 2) || 2))
   const kids = Math.max(0, Math.min(12, Number(one('children') ?? 0) || 0))
 
-  const basketItems = basket?.items.length ? await groceryItemsByIds(basket.items) : []
+  const basketItems = basket?.items.length ? await shelfItemsByIds(basket.items) : []
   const priced = basket?.items.length
     ? await pickedBasketCost(
         basketItems.map((i) => ({ itemId: i.id, name: i.name, unit: i.unit })),
@@ -185,7 +185,8 @@ export default async function ProductsPage({
                 <ProductTile
                   key={p.id}
                   name={p.name}
-                  unit={p.unit ? unitName(p.unit) : null}
+                  pack={p.pack}
+                  perUnit={perUnitText(p.unitPrice, p.unit, p.packQty)}
                   price={fmtMoney(p.median, 'USD')}
                   /* Where shops disagree, say so — a single figure would
                      claim a precision the market does not have. */

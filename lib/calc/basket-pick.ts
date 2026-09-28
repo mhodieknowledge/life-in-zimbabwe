@@ -12,7 +12,10 @@
  * come from the aisle and the unit, and are stated on screen rather than
  * hidden.
  */
-import { getPrice, warmPrices } from './prices'
+import { pooledByIds } from '../db/queries'
+import { refSources } from '../db/reference'
+import { tryConvert } from '../currency'
+import { todayISO } from '../today'
 import { aisleFor, type AisleId } from '../taxonomy/aisles'
 import type { SourceRef } from './types'
 
@@ -47,11 +50,17 @@ const HOUSEHOLD_SHARE: Partial<Record<AisleId, number>> = {
 }
 
 export type PickedLine = {
+  /** The product in its pack, `item@pack`, or an older link's item id. */
   itemId: string
   name: string
   aisle: AisleId
+  /** How many packs. */
   quantity: number
+  /** The base unit the pack is measured in. */
   unit: 'kg' | 'l' | 'count'
+  /** The pack, as the shelf label reads: "2 kg", "pack of 4", "" for one of it. */
+  pack: string
+  /** The price of one pack. */
   unitPrice: number
   monthly: number
   /** True when the quantity is the shopper's own rather than derived. */
@@ -74,7 +83,11 @@ function unitOf(raw: string | null): 'kg' | 'l' | 'count' {
 }
 
 /**
- * Price a chosen basket.
+ * Price a chosen basket, by the pack.
+ *
+ * A basket is bought in packs: a 10 kg bag of mealie-meal, not 12.8 kg
+ * of it. Each line is a whole number of the product's pack at what the
+ * shops charge for that pack, so the figure is what the till would say.
  *
  * `items` carries the name and unit alongside the id so the caller does
  * not have to look them up twice — the picker already has them.
@@ -85,7 +98,7 @@ export async function pickedBasketCost(
   children: number,
   currency = 'USD',
   /**
-   * Quantities the shopper set themselves, by item id.
+   * How many packs the shopper said, by id.
    *
    * The derived figure is a decent guess at what a household gets
    * through and a poor one for anybody who buys differently — nobody
@@ -101,7 +114,10 @@ export async function pickedBasketCost(
   const eaters = adults + children * 0.6
   const people = adults + children
 
-  await warmPrices(items.map((i) => i.itemId), { currentEraOnly: true, minConfidence: 0.01 })
+  const [shelf, refs] = await Promise.all([pooledByIds(items.map((i) => i.itemId)), refSources()])
+  const refById = new Map(refs.map((s) => [s.id, s]))
+  const rate = currency === 'USD' ? 1 : (await tryConvert(1, 'USD', currency, 'official', todayISO()))?.value ?? null
+  if (rate == null) return null
 
   const lines: PickedLine[] = []
   const unpriced: string[] = []
@@ -111,37 +127,40 @@ export async function pickedBasketCost(
   let asOf: string | null = null
 
   for (const item of items) {
-    const aisle = aisleFor(item.name)
-    const unit = unitOf(item.unit)
+    const p = shelf.get(item.itemId)
+    if (!p || !(p.median > 0)) { unpriced.push(item.name); continue }
 
-    const hit = await getPrice(item.itemId, {
-      currency,
-      currentEraOnly: true,
-      unit,
-      minConfidence: 0.01,
-    })
-    if (!hit || hit.n <= 0) { unpriced.push(item.name); continue }
+    const aisle = aisleFor(p.name)
+    const unit = unitOf(p.unit)
+    const packQty = p.packQty > 0 ? p.packQty : 1
 
     const per = PER_PERSON[aisle][unit] ?? 1
     const scaleBy = HOUSEHOLD_SHARE[aisle] != null ? people : eaters
-    const derived = Number((per * scaleBy + (HOUSEHOLD_SHARE[aisle] ?? 0)).toFixed(2))
-    const chosen = quantities[item.itemId]
-    const mine = Number.isFinite(chosen) && chosen > 0
-    const quantity = mine ? Number(chosen.toFixed(2)) : derived
-    const monthly = quantity * hit.median
+    const needed = per * scaleBy + (HOUSEHOLD_SHARE[aisle] ?? 0)
+    const derived = Math.max(1, Math.round(needed / packQty))
+
+    const said = quantities[item.itemId]
+    const mine = Number.isFinite(said) && said > 0
+    const quantity = mine ? Number(said.toFixed(2)) : derived
+    const packPrice = p.median * rate
+    const monthly = quantity * packPrice
 
     typical += monthly
-    observations += hit.n
-    if (!asOf || hit.observedAt > asOf) asOf = hit.observedAt
-    for (const s of hit.sources) sources.set(s.id, s)
+    observations += p.sources
+    if (p.observedAt && (!asOf || p.observedAt > asOf)) asOf = p.observedAt
+    for (const id of p.sourceIds) {
+      const s = refById.get(id)
+      sources.set(id, s ? { id: s.id, name: s.name, url: s.homepageUrl, kind: s.kind } : { id, name: id, kind: 'unknown' })
+    }
 
     lines.push({
       itemId: item.itemId,
-      name: item.name,
+      name: p.name,
       aisle,
       quantity,
       unit,
-      unitPrice: hit.median,
+      pack: p.pack,
+      unitPrice: Number(packPrice.toFixed(2)),
       monthly: Number(monthly.toFixed(2)),
       mine,
     })
