@@ -465,6 +465,11 @@ export type ResolvedLine = {
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.02 * Math.max(a, b)
+/* Ten 1 kg bags make a 10 kg one; twenty 500 g packets do not make a
+   bag of mealie-meal anyone buys. */
+const MAX_MAKE_UP = 10
+/* How far a stand-in pack may be from the one asked for, either way. */
+const MAX_NEAREST = 2.5
 
 /**
  * The typical product of a group: the lower of the two middles, so
@@ -520,7 +525,7 @@ export function resolveLine(shelf: PooledProduct[], line: Line): ResolvedLine {
      largest such pack, because buying a 10 kg bag as ten 1 kg ones is
      not what anybody does. */
   const divides = sameUnit
-    .filter((p) => p.packQty < want.qty && near(Math.round(want.qty / p.packQty) * p.packQty, want.qty))
+    .filter((p) => p.packQty < want.qty && want.qty / p.packQty <= MAX_MAKE_UP && near(Math.round(want.qty / p.packQty) * p.packQty, want.qty))
     .sort((a, b) => b.packQty - a.packQty)
   if (divides.length) {
     const size = divides[0].packQty
@@ -529,10 +534,15 @@ export function resolveLine(shelf: PooledProduct[], line: Line): ResolvedLine {
     return { ...base, product: pick, packs, note: `as ${packsText(packs, pick.pack)}` }
   }
 
-  /* The nearest pack on the shelf, as many as come closest. */
-  if (!sameUnit.length) return { ...base, product: null, packs: 0, note: null }
-  const nearest = sameUnit.slice().sort((a, b) => Math.abs(Math.log(a.packQty / want.qty)) - Math.abs(Math.log(b.packQty / want.qty)))[0]
-  const pick = middle(sameUnit.filter((p) => p.packQty === nearest.packQty))
+  /* The nearest pack on the shelf, as many as come closest, if it is
+     near enough to stand for what was asked: a 9-roll pack for a
+     10-roll one, not a 20 kg market bucket for a 500 g bag. Nothing
+     near enough, and the line is named as unpriced rather than priced
+     as something else. */
+  const close = sameUnit.filter((p) => Math.max(p.packQty / want.qty, want.qty / p.packQty) <= MAX_NEAREST)
+  if (!close.length) return { ...base, product: null, packs: 0, note: null }
+  const nearest = close.slice().sort((a, b) => Math.abs(Math.log(a.packQty / want.qty)) - Math.abs(Math.log(b.packQty / want.qty)))[0]
+  const pick = middle(close.filter((p) => p.packQty === nearest.packQty))
   const packs = Math.max(1, Math.round((want.qty * line.count) / pick.packQty))
   return { ...base, product: pick, packs, note: `nearest on the shelf: ${packsText(packs, pick.pack)}` }
 }

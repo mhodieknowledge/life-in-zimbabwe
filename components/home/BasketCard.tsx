@@ -60,6 +60,16 @@ export function BasketCard({ basket, rate }: { basket: HouseholdBasket; rate: nu
 
       <ul className="liz-goods">{head.map(row)}</ul>
 
+      {/* Named, not dropped: a line the shelf cannot price today is not
+          in the figure above, and the figure should not pass for the
+          whole basket. */}
+      {basket.missing.length > 0 && (
+        <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 8 }}>
+          No current price for {basket.missing.slice(0, 4).join(', ').toLowerCase()}
+          {basket.missing.length > 4 ? ` and ${basket.missing.length - 4} more` : ''}, so not in this total.
+        </p>
+      )}
+
       {rest.length > 0 && (
         <details className="liz-more">
           <summary className="liz-more__open">

@@ -395,6 +395,10 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
                   {' · '}
                   {preset.lines.slice(0, 4).map((l) => `${kindLabel(l.kind).toLowerCase()} ${lineWants(l)}`).join(', ')}
                   {preset.lines.length > 4 && `, and ${preset.lines.length - 4} more`}
+                  {(() => {
+                    const gaps = out.lines.filter((l) => !l.product).length
+                    return gaps ? ` · ${gaps} not priced today` : ''
+                  })()}
                 </span>
               </Link>
             </li>
