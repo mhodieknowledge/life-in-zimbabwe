@@ -4130,10 +4130,18 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
     gap: 16px;
     padding-top: 34px;
   }
-  .liz-board > .liz-basketcard { grid-column: 1; grid-row: 1; }
-  .liz-board > .liz-monthcard { grid-column: 1; grid-row: 2; }
+  .liz-board > .liz-basketcard {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The two columns end level: the basket's way to the whole list sits
+     at the foot of its card, beside the foot of "Your month". */
+  .liz-board > .liz-basketcard > .liz-more__link { margin-top: auto; }
   .liz-board > .liz-powercard { grid-column: 2; grid-row: 1; }
-  .liz-board > .liz-market { grid-column: 2; grid-row: 2; }
+  .liz-board > .liz-monthcard { grid-column: 2; grid-row: 2; }
   .liz-board > .liz-zimstat { grid-column: 1 / -1; }
 }
 

@@ -76,7 +76,7 @@ test('the homepage is a board of cards, each one leading with its figure', async
 
   /* The basket is one of the family baskets, sized for the household the
      front page prices (two adults, two children). */
-  for (const card of ['Medium family basket', 'Typical month of electricity', 'Market overview']) {
+  for (const card of ['Medium family basket', 'Typical month of electricity']) {
     await expect(page.getByRole('heading', { name: card, exact: true })).toBeVisible()
   }
 
@@ -124,7 +124,7 @@ test('there is one button below the banner, and it is not on a card', async ({ p
 
   /* The way out of a card is a link, not a button. */
   await expect(page.getByRole('link', { name: /work out my own bill/i })).toBeVisible()
-  await expect(page.getByRole('link', { name: /all rates/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /view full basket/i })).toBeVisible()
 })
 
 test('the search bar sits under the banner, not at the foot of the page', async ({ page }) => {
@@ -352,7 +352,7 @@ test('one card can be in ZiG while the other stays in dollars', async ({ page })
 })
 
 test('market overview carries all three currencies the feed publishes', async ({ page }) => {
-  await open(page, '/')
+  await open(page, '/data')
 
   const market = page.locator('.liz-market')
   await expect(market).toBeVisible()
@@ -375,7 +375,7 @@ test('market overview carries all three currencies the feed publishes', async ({
 
 test('the market card is a table: a row per currency, the rate and its change across', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await open(page, '/')
+  await open(page, '/data')
 
   const rates = page.locator('.liz-market .liz-mtable--rates')
   expect(await rates.locator('thead th').allInnerTexts()).toEqual(['Currency', 'Rate', 'Change'])
@@ -390,7 +390,7 @@ test('the market card is a table: a row per currency, the rate and its change ac
 })
 
 test('every rate on the board is an official one, quoted per US dollar', async ({ page }) => {
-  await open(page, '/')
+  await open(page, '/data')
 
   /* Three currencies against one base. Mixing a USD/ZWG rate with a
      ZAR/ZWG cross would put three numbers under one heading that cannot
@@ -401,7 +401,7 @@ test('every rate on the board is an official one, quoted per US dollar', async (
 })
 
 test('a change is a signed percentage, green up and red down, and only where there is an earlier reading', async ({ page }) => {
-  await open(page, '/')
+  await open(page, '/data')
 
   const cells = page.locator('.liz-market .liz-change')
   expect(await cells.count()).toBeGreaterThan(0)

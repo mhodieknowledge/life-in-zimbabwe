@@ -5,7 +5,6 @@ import { AskBar } from '@/components/home/AskBar'
 import { BasketCard } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
 import { FamilyMonth } from '@/components/home/FamilyMonth'
-import { MarketCard } from '@/components/home/MarketCard'
 import { AskCards } from '@/components/home/AskCards'
 import { StatCarousel } from '@/components/home/StatCarousel'
 import { MonthCard, FxFromUrl } from '@/components/home/Remembered'
@@ -102,7 +101,6 @@ export default async function Home() {
             page: the month a family recognises, before the markets. */}
         {month && <FamilyMonth month={month} />}
 
-        {today && <MarketCard quotes={today.quotes} fuel={today.fuel} />}
 
         <AskCards />
 
