@@ -4,7 +4,7 @@
  * Usage: npm run ingest -- [collector ...]
  * With no arguments, runs every registered collector.
  */
-import { db, schema } from '../lib/db'
+import { db, schema, queryStats } from '../lib/db'
 import { eq } from 'drizzle-orm'
 import { collectExchangeRates, probeRbz } from '../lib/ingest/collectors/exchange-rates'
 import { collectZesaTariff } from '../lib/ingest/collectors/zpc-tariffs'
@@ -18,6 +18,8 @@ import { collectFxArchive } from '../lib/ingest/collectors/fx-archive'
 import { collectZpcTables } from '../lib/ingest/collectors/zpc-tables'
 import { collectTmPickNPay, collectGreens, collectSpar } from '../lib/ingest/collectors/online-shops'
 import { envPositiveInt } from '../lib/env'
+import { beginBulkWrites, endBulkWrites } from '../lib/ingest/write'
+import { preloadItems } from '../lib/ingest/items'
 
 type Collector = {
   name: string
@@ -92,6 +94,9 @@ async function runOne(c: Collector) {
   let errors = 0
 
   let timer: ReturnType<typeof setTimeout> | undefined
+  /* INGEST_BULK=0 writes one row at a time, as the website does — for
+     comparing the two, or ruling bulk mode out when chasing a problem. */
+  if (process.env.INGEST_BULK !== '0') beginBulkWrites()
   try {
     written = await Promise.race([
       c.run(log),
@@ -99,7 +104,6 @@ async function runOne(c: Collector) {
         timer = setTimeout(() => reject(new CollectorTimeout(COLLECTOR_BUDGET_MS)), COLLECTOR_BUDGET_MS)
       }),
     ])
-    if (written === 0) { status = 'partial'; log('  no new rows written (data may be unchanged)') }
   } catch (e) {
     if (e instanceof CollectorTimeout) {
       /* Not a failure of the data, a failure to finish in time. Anything
@@ -115,6 +119,21 @@ async function runOne(c: Collector) {
   } finally {
     if (timer) clearTimeout(timer)
   }
+
+  /* Price observations were queued; write the rest now and count what was
+     actually new. The collector's own figure counted each queued row as
+     written, duplicates included. */
+  const bulk = await endBulkWrites()
+  if (bulk && bulk.queued) {
+    written = Math.max(0, written - bulk.queued) + bulk.written
+    log(`  ${bulk.written} new price observations, ${bulk.duplicates} already held`)
+    if (bulk.failed) {
+      status = 'failed'
+      errors++
+      log(`  FAILED writing ${bulk.failed} observations: ${bulk.error}`)
+    }
+  }
+  if (status === 'success' && written === 0) { status = 'partial'; log('  no new rows written (data may be unchanged)') }
 
   await db.update(schema.ingestionRuns)
     .set({
@@ -142,11 +161,15 @@ async function main() {
     process.exit(1)
   }
 
+  /* The catalogue by slug, once, so resolving a name is not a round trip. */
+  await preloadItems()
+
   const results: string[] = []
   for (const c of list) results.push(await runOne(c))
 
   const failed = results.filter((r) => r === 'failed').length
   console.log(`\n${list.length - failed}/${list.length} collectors succeeded`)
+  if (queryStats.enabled) console.log(`${queryStats.statements} database statements`)
 
   /* An abandoned collector may still have a fetch in flight, which would
      hold the event loop open long after the work is done. Exiting

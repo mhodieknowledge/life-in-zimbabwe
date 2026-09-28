@@ -6,7 +6,7 @@
  * collector can bypass the quality layer.
  */
 import { db, schema } from '../db'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import {
   computeConfidence, dedupeHash, validate, ageDays,
   type Method, type QualityFlag, type SourceKind, type Volatility,
@@ -47,6 +47,80 @@ export type ObservationInput = {
 }
 
 export type WriteResult = { written: boolean; reason?: string; flags: QualityFlag[] }
+
+/* ------------------------------------------------------------------ */
+/* Bulk mode, for collection runs                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One observation at a time is two round trips to the database — look for
+ * a duplicate, then insert — and a collection writes thousands. Against a
+ * hosted database that was most of a thirty-minute shop crawl, and GitHub
+ * gives a private repository two thousand minutes a month for everything.
+ *
+ * In bulk mode (scripts/ingest.ts turns it on for each collector) rows are
+ * queued. Every few hundred, one indexed query finds which of the queued
+ * hashes already exist — anywhere, whatever the source, exactly as the
+ * single-row check does — and the rest go in as one multi-row insert.
+ * The website's own writes, a moderator approving a contribution, stay
+ * one at a time and immediate.
+ */
+type Pending = { hash: string; values: typeof schema.priceObservations.$inferInsert }
+type Bulk = { pending: Pending[]; queued: number; written: number; duplicates: number; failed: number; error?: string }
+
+let bulk: Bulk | null = null
+const FLUSH_AT = 400
+
+export function beginBulkWrites(): void {
+  bulk = { pending: [], queued: 0, written: 0, duplicates: 0, failed: 0 }
+}
+
+/** Write what is queued and leave bulk mode. Returns what actually happened. */
+export async function endBulkWrites(): Promise<Omit<Bulk, 'pending'> | null> {
+  if (!bulk) return null
+  await flushObservations()
+  const { pending: _pending, ...stats } = bulk
+  bulk = null
+  return stats
+}
+
+async function flushObservations(): Promise<void> {
+  const b = bulk
+  if (!b || !b.pending.length) return
+  const batch = b.pending.splice(0)
+
+  try {
+    const existing = new Set<string>()
+    const hashes = [...new Set(batch.map((p) => p.hash))]
+    for (let i = 0; i < hashes.length; i += 400) {
+      const rows = await db
+        .select({ hash: schema.priceObservations.dedupeHash })
+        .from(schema.priceObservations)
+        .where(inArray(schema.priceObservations.dedupeHash, hashes.slice(i, i + 400)))
+        .all()
+      for (const r of rows) if (r.hash) existing.add(r.hash)
+    }
+
+    const fresh: Pending['values'][] = []
+    for (const p of batch) {
+      if (existing.has(p.hash)) {
+        b.duplicates++
+        continue
+      }
+      /* Twice in one batch is a duplicate too. */
+      existing.add(p.hash)
+      fresh.push(p.values)
+    }
+
+    for (let i = 0; i < fresh.length; i += 100) {
+      await db.insert(schema.priceObservations).values(fresh.slice(i, i + 100)).run()
+      b.written += Math.min(100, fresh.length - i)
+    }
+  } catch (e) {
+    b.failed += batch.length
+    b.error = e instanceof Error ? e.message : String(e)
+  }
+}
 
 export async function writeObservation(o: ObservationInput): Promise<WriteResult> {
   const rawQuantity = o.rawQuantity ?? 1
@@ -101,13 +175,7 @@ export async function writeObservation(o: ObservationInput): Promise<WriteResult
     observedAt: o.observedAt, value: o.valueMin, currency: o.currency,
   })
 
-  const dup = await db.select({ id: schema.priceObservations.id })
-    .from(schema.priceObservations)
-    .where(eq(schema.priceObservations.dedupeHash, hash))
-    .get()
-  if (dup) return { written: false, reason: 'duplicate', flags }
-
-  await db.insert(schema.priceObservations).values({
+  const values: Pending['values'] = {
     itemId: o.itemId,
     categoryId: o.categoryId,
     retailerId: o.retailerId ?? null,
@@ -128,7 +196,24 @@ export async function writeObservation(o: ObservationInput): Promise<WriteResult
     qualityFlags: flags.length ? JSON.stringify(flags) : null,
     dedupeHash: hash,
     note: o.note ?? null,
-  }).run()
+  }
+
+  if (bulk) {
+    /* Queued. Whether it was new is settled at the flush, which is what
+       the run records; the collector's own count is provisional. */
+    bulk.pending.push({ hash, values })
+    bulk.queued++
+    if (bulk.pending.length >= FLUSH_AT) await flushObservations()
+    return { written: true, reason: 'queued', flags }
+  }
+
+  const dup = await db.select({ id: schema.priceObservations.id })
+    .from(schema.priceObservations)
+    .where(eq(schema.priceObservations.dedupeHash, hash))
+    .get()
+  if (dup) return { written: false, reason: 'duplicate', flags }
+
+  await db.insert(schema.priceObservations).values(values).run()
 
   return { written: true, flags }
 }

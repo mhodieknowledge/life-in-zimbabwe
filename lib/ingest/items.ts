@@ -63,6 +63,20 @@ export type ResolvedItem = { id: string; categoryId: string; canonicalUnit: stri
 
 const cache = new Map<string, ResolvedItem>()
 
+/* Every item, by slug, read once per collection run instead of once per
+   name: a shop crawl resolves thousands of names, and each lookup was a
+   round trip to the database. */
+let bySlug: Map<string, ResolvedItem> | null = null
+
+export async function preloadItems(): Promise<number> {
+  const rows = await db
+    .select({ id: schema.items.id, slug: schema.items.slug, categoryId: schema.items.categoryId, canonicalUnit: schema.items.canonicalUnit })
+    .from(schema.items)
+    .all()
+  bySlug = new Map(rows.map((r) => [r.slug, { id: r.id, categoryId: r.categoryId, canonicalUnit: r.canonicalUnit }]))
+  return rows.length
+}
+
 export async function resolveItem(rawName: string, categoryId: string, unitHint?: string): Promise<ResolvedItem> {
   const clean = canonicalise(rawName)
   const slug = slugify(clean || rawName)
@@ -85,7 +99,14 @@ export async function resolveItem(rawName: string, categoryId: string, unitHint?
   const hit = cache.get(cacheKey)
   if (hit) return hit
 
-  const existing = await db.select().from(schema.items).where(eq(schema.items.slug, canonical)).get()
+  const known = bySlug?.get(canonical)
+  if (known) {
+    cache.set(cacheKey, known)
+    return known
+  }
+
+  /* Preloaded, and not in it: new, so there is nothing to look up. */
+  const existing = bySlug ? undefined : await db.select().from(schema.items).where(eq(schema.items.slug, canonical)).get()
   if (existing) {
     const r = { id: existing.id, categoryId: existing.categoryId, canonicalUnit: existing.canonicalUnit }
     cache.set(cacheKey, r)
@@ -119,6 +140,7 @@ export async function resolveItem(rawName: string, categoryId: string, unitHint?
 
   const r = { id: canonical, categoryId, canonicalUnit }
   cache.set(cacheKey, r)
+  bySlug?.set(canonical, r)
   return r
 }
 
