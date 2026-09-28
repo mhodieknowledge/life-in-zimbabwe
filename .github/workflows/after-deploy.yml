@@ -1,0 +1,28 @@
+name: Refresh after deploy
+
+# Vercel pre-renders the data pages while building. If the database was
+# unreachable at that moment they were built as holding pages
+# (lib/build-safe.tsx); this rebuilds them from real data as soon as the
+# production deployment is live, instead of leaving them for up to an hour.
+#
+# Triggered by the deployment status Vercel reports to GitHub. Needs the
+# REVALIDATE_SECRET secret (the same value as in Vercel) and, optionally,
+# the SITE_URL variable.
+on:
+  deployment_status:
+
+jobs:
+  refresh:
+    if: ${{ github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/refresh-site.sh
+          sparse-checkout-cone-mode: false
+      - name: Refresh the site
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: bash scripts/refresh-site.sh

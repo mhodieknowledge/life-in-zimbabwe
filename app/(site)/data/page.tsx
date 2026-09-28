@@ -6,12 +6,13 @@ import { fmtMoney } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Chip, Button, Disclosure } from '@/components/ui'
 import { MetricWidget, KeyValue, StatusChip } from '@/components/data'
 import { BarList, ChartCard } from '@/components/charts'
+import { buildSafe, DataPending } from '@/lib/build-safe'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
    run at most daily, so serving a five-minute-old page costs nothing in
    accuracy and turns every navigation from a round trip to the database
    into a static serve. */
-export const revalidate = 300
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'Official statistics',
@@ -19,6 +20,10 @@ export const metadata: Metadata = {
 }
 
 export default async function DataPage() {
+  return buildSafe(renderDataPage, () => <DataPending title="Market data" />)
+}
+
+async function renderDataPage() {
   const inflation = await headlineInflation()
   const zwg = await provincialInflation('ZWG')
   const usd = await provincialInflation('USD')

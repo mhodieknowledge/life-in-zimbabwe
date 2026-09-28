@@ -46,11 +46,11 @@ import { soft } from '@/lib/errors'
  * The two personal touches — the remembered household and the currency
  * switches — now happen in the browser, so the page can be static.
  *
- * Five minutes is the ceiling on staleness; in practice the collector
- * scheduler revalidates the page the moment new data lands, and a
- * failed rebuild leaves the last good page in place.
+ * The hour is only a backstop: the collectors revalidate the page the
+ * moment new data lands, and a failed rebuild leaves the last good page
+ * in place.
  */
-export const revalidate = 300
+export const revalidate = 3600
 
 export default async function Home() {
   /* Each card is independent. One card's data failing costs that card,

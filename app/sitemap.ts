@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/site-url'
 import { categorySummaries } from '@/lib/db/queries'
+import { buildSafe } from '@/lib/build-safe'
 
 /* Rebuilt hourly and after each collection run, not per crawler hit. */
 export const revalidate = 3600
@@ -38,7 +39,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Only index category pages that actually have current data — an empty
   // page is not worth a crawler's time or a searcher's click.
-  for (const c of await categorySummaries()) {
+  /* During a build with the database unreachable, the sitemap goes out
+     with the fixed pages and gains the categories on its next rebuild. */
+  const categories = await buildSafe(() => categorySummaries(), () => [])
+  for (const c of categories) {
     if (c.currentCount === 0) continue
     entries.push({
       url: `${BASE}/cost-of-living/${c.slug}`,

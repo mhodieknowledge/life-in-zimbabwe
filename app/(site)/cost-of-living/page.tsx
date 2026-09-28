@@ -4,12 +4,13 @@ import { EXPLORE_GROUPS, categoryIcon, categorySubtitle } from '@/lib/taxonomy'
 import { relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Icon, Chip } from '@/components/ui'
 import { CategoryTile, StatusChip, freshnessToStatus } from '@/components/data'
+import { buildSafe, DataPending } from '@/lib/build-safe'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
    run at most daily, so serving a five-minute-old page costs nothing in
    accuracy and turns every navigation from a round trip to the database
    into a static serve. */
-export const revalidate = 300
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'Explore prices',
@@ -17,6 +18,10 @@ export const metadata: Metadata = {
 }
 
 export default async function ExplorePage() {
+  return buildSafe(renderExplorePage, () => <DataPending title="Cost of living" />)
+}
+
+async function renderExplorePage() {
   const cats = await categorySummaries()
   const inflation = await headlineInflation()
   const weighted = inflation.find((i) => i.series === 'cpi_weighted')

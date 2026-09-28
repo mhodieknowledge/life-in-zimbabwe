@@ -1,24 +1,30 @@
 name: Collect prices
 
-# Collectors run here rather than in the web process, so a slow government
-# PDF can never block a page render, and so the app host does not need a
-# background worker.
+# Collectors run here rather than on Vercel, so a slow government PDF can
+# never hold up a page, then build the pre-computed views the site reads
+# (scripts/build-snapshots.mts) and tell the site new data has landed.
 #
-# ONLY for a hosted (Turso) database. On a self-hosted server the database
-# is a file on the server's own disk, which Actions cannot reach; the
-# `scheduler` service in compose.yaml runs these same collectors on the
-# same timetable there. So the timetable here is off unless the repository
-# variable COLLECT_IN_ACTIONS is set to `true`. Running it by hand always
-# works.
+# Sized for a private repository's 2,000 free Actions minutes a month.
+# Collectors write in bulk (lib/ingest/write.ts), which took a statistics
+# run from about 25 minutes to about 3, and the slow-moving sources run
+# weekly rather than daily. About 15 minutes a day in all.
+#
+# Needs these repository settings (Settings → Secrets and variables → Actions):
+#   secrets    TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, REVALIDATE_SECRET
+#   variables  SITE_URL (https://www.zimindex.co.zw), INGEST_USER_AGENT
+#
+# Set the variable COLLECT_IN_ACTIONS to `false` to stop the timetable —
+# for a self-hosted server, whose own scheduler collects instead. Running
+# it by hand always works.
 on:
   schedule:
-    # Fast-moving and cheap: exchange rates and the electricity tariff.
+    # Exchange rates and the electricity tariff, four times a day.
     - cron: '17 */6 * * *'
-    # The shops. A full TM Pick n Pay crawl is about a thousand pages, so
-    # it gets its own slot rather than riding along with the quick ones.
+    # The shops, and the aggregator's daily prices.
     - cron: '10 3 * * *'
-    # Slow-moving: official statistics, fuel history, statutory fees.
-    - cron: '43 4 * * *'
+    # Slow-moving: official statistics, fuel history, statutory fees, fares.
+    # They change monthly at most; weekly is plenty.
+    - cron: '43 4 * * 1'
   workflow_dispatch:
     inputs:
       collectors:
@@ -31,18 +37,21 @@ on:
         type: boolean
         default: false
 
-# Two scheduled runs must never overlap: writeObservation checks for a
-# duplicate and then inserts, and concurrent runs would race that gap.
+# Two runs must never overlap: they would race each other's duplicate check.
 concurrency:
   group: ingest
   cancel-in-progress: false
 
 jobs:
   collect:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.COLLECT_IN_ACTIONS == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.COLLECT_IN_ACTIONS != 'false' }}
     runs-on: ubuntu-latest
-    # The long one is the thousand-page shop crawl.
-    timeout-minutes: 90
+    # The ceiling, not the expectation: a day's run is a few minutes.
+    timeout-minutes: 45
+
+    env:
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
 
     steps:
       - uses: actions/checkout@v4
@@ -52,11 +61,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
 
       # Fetched documents are cached so an unchanged source is not
-      # downloaded again. This is a courtesy to the source operators as
-      # much as a speed measure.
+      # downloaded again — a courtesy to the source operators as much as
+      # a speed measure.
       - name: Restore fetch cache
         uses: actions/cache@v4
         with:
@@ -64,67 +73,65 @@ jobs:
           key: ingest-cache-${{ github.run_id }}
           restore-keys: ingest-cache-
 
-      - name: Apply migrations
-        run: npx tsx scripts/migrate.mts
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-
-      - name: Seed reference data
-        run: npx tsx scripts/seed.ts
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-
-      - name: Run collectors
+      - name: Decide what runs
+        id: plan
         run: |
           if [ -n "${{ github.event.inputs.collectors }}" ]; then
-            npx tsx scripts/ingest.ts ${{ github.event.inputs.collectors }}
+            list="${{ github.event.inputs.collectors }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            list=""
           elif [ "${{ github.event.schedule }}" = "10 3 * * *" ]; then
-            npx tsx scripts/ingest.ts tm-picknpay greens spar
-          elif [ "${{ github.event.schedule }}" = "43 4 * * *" ]; then
-            npx tsx scripts/ingest.ts zimstat zimstat-history fx-archive fuel-history zpc-prices zpc-tables gov-bills fares
+            list="tm-picknpay greens spar zpc-prices fuel-history"
+          elif [ "${{ github.event.schedule }}" = "43 4 * * 1" ]; then
+            list="zimstat zimstat-history fx-archive zpc-tables gov-bills fares"
           else
-            npx tsx scripts/ingest.ts exchange-rates zesa-tariff
+            list="exchange-rates zesa-tariff"
           fi
+          echo "collectors=$list" >> "$GITHUB_OUTPUT"
+          # Rates alone change no price, so the views need no rebuild and
+          # the reference data no reseed.
+          if [ "$list" = "exchange-rates zesa-tariff" ]; then
+            echo "prices=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "prices=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Collectors: ${list:-all}"
+
+      - name: Apply migrations
+        run: npx tsx scripts/migrate.mts
+
+      - name: Seed reference data
+        if: steps.plan.outputs.prices == 'true'
+        run: npx tsx scripts/seed.ts
+
+      - name: Run collectors
+        run: npx tsx scripts/ingest.ts ${{ steps.plan.outputs.collectors }}
         env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
-          # The eight-minute default was set against a local file
-          # database. Writing the same crawl to Turso goes over the
-          # network for every row, and TM Pick n Pay — about a thousand
-          # pages — was abandoned mid-crawl on every production run,
-          # which is why the live catalogue held 1,234 items where this
-          # machine held ten thousand. The job's own ceiling is the real
-          # guard against a runaway.
-          COLLECTOR_BUDGET_MS: '2700000'
+          # The thousand-page shop crawl is the long one.
+          COLLECTOR_BUDGET_MS: '1200000'
 
-      # Catalogue cleaning. Deliberately opt-in and never on a schedule:
-      # these delete and rewrite rows, and a scheduled job that quietly
-      # deletes observations is how real data goes missing. resolveItem
-      # refuses the junk at the source now, so this only has to clear what
-      # got in before that.
+      # Catalogue cleaning. Opt-in and never on a schedule: these delete and
+      # rewrite rows, and a scheduled job that quietly deletes observations
+      # is how real data goes missing.
       - name: Clean the catalogue
         if: ${{ github.event.inputs.maintenance == 'true' }}
         run: |
           npx tsx scripts/prune-junk.ts --apply
           npx tsx scripts/merge-items.ts --apply
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
 
-      # Tell the site the data changed, so pages rebuild now rather than
-      # when their timers lapse. Skipped unless both are configured.
+      # The heavy views, computed here from a copy of the data so the site
+      # reads one row per view instead of scanning the price table.
+      - name: Build the site's views
+        if: ${{ always() && steps.plan.outputs.prices == 'true' }}
+        run: node --import tsx scripts/build-snapshots.mts
+
+      # Pages rebuild now rather than when their hourly timers lapse, and
+      # the first reader after a collection gets a page already built.
       - name: Refresh the site
         if: ${{ always() }}
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
-        run: |
-          if [ -z "$SITE_URL" ] || [ -z "$REVALIDATE_SECRET" ]; then
-            echo "SITE_URL or REVALIDATE_SECRET not set; pages will refresh on their own timers."
-            exit 0
-          fi
-          curl -fsS -X POST -H "authorization: Bearer $REVALIDATE_SECRET" "$SITE_URL/api/revalidate" || true
+        run: bash scripts/refresh-site.sh

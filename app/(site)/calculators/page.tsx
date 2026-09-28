@@ -4,12 +4,13 @@ import { getPrice } from '@/lib/calc/prices'
 import { rateSpread } from '@/lib/db/queries'
 import { fmtMoney } from '@/lib/format'
 import { PageHeader, Card, Icon, Chip } from '@/components/ui'
+import { buildSafe, DataPending } from '@/lib/build-safe'
 
 /* Cached and revalidated rather than rebuilt per request. Collectors
    run at most daily, so serving a five-minute-old page costs nothing in
    accuracy and turns every navigation from a round trip to the database
    into a static serve. */
-export const revalidate = 300
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: 'Calculators',
@@ -17,6 +18,10 @@ export const metadata: Metadata = {
 }
 
 export default async function Calculators() {
+  return buildSafe(renderCalculators, () => <DataPending title="Calculators" />)
+}
+
+async function renderCalculators() {
   const tariff = await loadElectricityTariff()
   const petrol = await getPrice('petrol', { currency: 'USD', currentEraOnly: true })
   const spread = await rateSpread()

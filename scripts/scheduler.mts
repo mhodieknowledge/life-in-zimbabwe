@@ -1,9 +1,10 @@
 /**
  * The collector scheduler, for a self-hosted server.
  *
- * On Vercel the collectors ran in GitHub Actions against Turso. On a
+ * On Vercel the collectors run in GitHub Actions against Turso. On a
  * server with the database on its own disk they run here instead, beside
- * the site, on the same timetable `.github/workflows/ingest.yml` used:
+ * the site, on the timetable the workflow used before it was trimmed to
+ * fit GitHub's free minutes (a server has no such limit):
  *
  *   every 6 hours at :17   exchange rates and the ZESA tariff
  *   daily 03:10 UTC        the shops (the thousand-page crawl)

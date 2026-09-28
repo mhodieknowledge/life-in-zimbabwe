@@ -6,6 +6,7 @@ import {
 } from '@/lib/stats'
 import { PageHeader, Icon } from '@/components/ui'
 import { TimeChart, ColumnChart } from '@/components/charts/TimeChart'
+import { buildSafe, DataPending } from '@/lib/build-safe'
 
 export const revalidate = 3600
 
@@ -40,6 +41,10 @@ const zig = (v: number) => `ZiG ${v.toLocaleString('en-GB', { minimumFractionDig
 const usd = (v: number) => `US$${v.toFixed(2)}`
 
 export default async function StatisticsPage() {
+  return buildSafe(renderStatisticsPage, () => <DataPending title="Official statistics" />)
+}
+
+async function renderStatisticsPage() {
   const s = await statistics()
 
   const usdNow = latestWith(s.cpi.cpi_usd, 'yoy')
