@@ -1,0 +1,2 @@
+id,providerId,service,name,currency,levyPct,levyName,validFrom,validTo,sourceId,fetchId,confidence,notes
+zetdc-domestic-2026-09-28,zetdc-r,electricity,ZETDC domestic stepped tariff,USD,0.06,REA,2026-09-28,,zimpricecheck,5,0.9,ZERA-approved tariff for ZETDC domestic supply. Priced in USD per kWh with a levy applied on top of every band. Domestic customers are billed in ZiG at the prevailing rate; only exporters and large industrial users are billed directly in USD.

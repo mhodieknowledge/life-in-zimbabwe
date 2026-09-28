@@ -1,0 +1,46 @@
+id,collector,startedAt,finishedAt,status,observationsWritten,errors,log
+1,exchange-rates,1790615358,1790615365,success,1359,0,"  rbz.co.zw: unavailable to automated collection (bot protection). Official rate sourced indirectly and corroborated.
+  zimpricecheck: parsed 8 rate bases (observed 2026-09-28)
+  ⚠ source inconsistency: informal_low (33) > informal_high (30) — ingested as published and flagged
+  er-api: official USD/ZWG 26.6294 (2026-09-28)
+  inasi rates: 1350 written from 270 days (0 skipped)"
+2,zesa-tariff,1790615365,1790615365,success,7,0,"  zesa tariff 2026-09-28: 6 bands, levy 6% REA"
+3,zpc-prices,1790615365,1790615379,success,988,0,"  Supermarket groceries: 218 written, 0 skipped/duplicate, 0 flagged
+  Chicken & poultry: 34 written, 0 skipped/duplicate, 0 flagged
+  Mbare Musika produce: 62 written, 0 skipped/duplicate, 0 flagged
+  Fuel prices: 2 written, 0 skipped/duplicate, 0 flagged
+  LP gas prices: 2 written, 0 skipped/duplicate, 0 flagged
+  Alcoholic drinks: 144 written, 0 skipped/duplicate, 0 flagged
+  Vehicle licence fees: 2 written, 12 skipped/duplicate, 0 flagged
+  CVR vehicle registration fees: 24 written, 0 skipped/duplicate, 0 flagged
+  VID inspection fees: 21 written, 0 skipped/duplicate, 0 flagged
+  Passport & certificate fees: 44 written, 0 skipped/duplicate, 0 flagged
+  National ID fees: 14 written, 0 skipped/duplicate, 0 flagged
+  ZBC licence fees: 8 written, 0 skipped/duplicate, 0 flagged
+  Traffic fines: 383 written, 1 skipped/duplicate, 0 flagged
+  Econet bundles: 62 written, 2 skipped/duplicate, 0 flagged
+  988 new price observations, 32 already held"
+4,tm-picknpay,1790615379,1790615969,success,10635,0,"  TM Pick n Pay: 10653 products across 1066 pages; reading 1066 from page 1
+  TM Pick n Pay: 10651 written, 2 skipped/duplicate
+  10635 new price observations, 16 already held, 2 re-read with a corrected pack"
+5,greens,1790615969,1790615974,success,199,0,"  Greens: 199 products read
+  Greens: 199 written, 0 skipped/duplicate
+  199 new price observations, 0 already held"
+6,spar,1790615974,1790616142,success,65,0,"  SPAR: 65 priced products found across 400 of 10918 products asked about
+  SPAR: 65 written, 0 skipped/duplicate
+  65 new price observations, 0 already held"
+7,fuel-history,1790616142,1790616143,success,64,0,"  techzim: 28 monthly points
+  techzim current block dated 2026-03-18 (195 days old) — recorded at its true observation date, not as today's price
+  zimpricecheck: recent ZERA changes ingested
+  64 new price observations, 0 already held"
+8,gov-bills,1790616143,1790616147,success,24,0,"  ZINARA tolls: 24 written, 4 skipped
+  24 new price observations, 0 already held"
+9,fares,1790616147,1790616149,success,34,0,"  Fares: 34 written, 0 skipped
+  34 new price observations, 0 already held"
+10,zimstat,1790616149,1790616155,success,54,0,"  zimstat: 1 candidate release(s)
+  2026-08: 6 headline, 40 provincial, 2 poverty rows"
+11,zimstat-history,1790616155,1790616265,success,336,0,"  106 release(s) checked, 1119 figures read, 336 new"
+12,fx-archive,1790616265,1790616265,partial,0,0,"  archive index unavailable: HTTP 403
+  no new rows written (data may be unchanged)"
+13,zpc-tables,1790616265,1790616481,success,7724,0,"  213 tables read, 7801 observations, 106 skipped (uncategorised or undated)
+  7724 new price observations, 77 already held"

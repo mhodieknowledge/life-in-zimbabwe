@@ -1,0 +1,118 @@
+preset,group,kind,label,wants,productName,pack,packs,price,cost,cost_p25,cost_p75,groupN,kcal
+survival,staples,mealie,Mealie-meal,10 kg,CHIBATAURA ROLLER MEAL,10 kg,1,5.65,5.65,5.5,6.2,16,36200.0
+survival,pantry,oil,Cooking oil,2 L,RAHA STAR C/OIL,2 L,1,3.49,3.49,3.4,3.6,10,16290.351999999999
+survival,pantry,brownSugar,Brown sugar,2 kg,Huletts Brown Sugar,2 kg,1,2.9000000000000004,2.9,2.9000000000000004,2.9000000000000004,1,7600.0
+survival,staples,rice,Rice,2 kg,COOKMORE PREMIUM THAI RICE,2 kg,1,2.45,2.45,2.15,2.9,24,7300.0
+survival,pantry,salt,Salt,500 g,CEREBOS SALT IODATED SEA POLY,500 g,1,0.9,0.9,0.75,1.6,5,0.0
+survival,pantry,tea,Tea leaves,250 g,STELLA TEA LEAVES,250 g,1,2.0,2.0,1.9,2.7,8,0.0
+survival,protein,sugarBeans,Sugar beans,500 g,GRAND SUGAR BEANS,500 g,1,1.4,1.4,1.3,1.4,7,1675.0
+survival,protein,soya,Soya chunks,2 × 500 g,JASBRO FOODS SOYA CHUNKS,500 g,2,1.8,3.6,3.6,3.9,4,3280.0
+survival,veg,cabbage,Cabbage,2 heads,Cabbage,head,2,0.85,1.7,1.7,2.6,2,454.0
+survival,veg,tomatoes,Tomatoes,2 kg,Tomatoes,1 kg,2,1.0699999999999998,2.14,2.1399999999999997,3.58,2,360.0
+survival,veg,onions,Onions,2 kg,ONIONS POCKET,2 kg,1,5.5,5.5,5.5,5.5,1,800.0
+survival,home,greenBar,Green bar laundry soap,1 kg,Zimbrite Laundry Bar Soap Wrapped,1 kg,1,1.5,1.5,1.4,1.6,5,
+survival,home,bathSoap,Bath soap,2 bars,PROTEX NOURISHING SOAP,150 g,2,1.45,2.9,2.9,3.2,17,
+survival,home,toiletPaper,Toilet paper,4-roll pack,SMILEX PREMIUM TOILET ROLL 2PLY,pack of 4,1,1.7,1.7,1.2,2.7,9,
+small-family,staples,mealie,Mealie-meal,10 kg,CHIBATAURA ROLLER MEAL,10 kg,1,5.65,5.65,5.5,6.2,16,36200.0
+small-family,pantry,oil,Cooking oil,2 L,RAHA STAR C/OIL,2 L,1,3.49,3.49,3.4,3.6,10,16290.351999999999
+small-family,pantry,brownSugar,Brown sugar,2 kg,Huletts Brown Sugar,2 kg,1,2.9000000000000004,2.9,2.9000000000000004,2.9000000000000004,1,7600.0
+small-family,staples,rice,Rice,5 kg,JASBRO P/B RICE,5 kg,1,5.6,5.6,5.35,5.7,14,18250.0
+small-family,staples,flour,Self-raising flour,2 kg,BAKERS PRIDE S/R FLOUR,2 kg,1,2.1,2.1,2.05,2.15,9,7080.0
+small-family,pantry,salt,Salt,1 kg,EKONO FINE SALT,1 kg,1,0.55,0.55,0.5,0.65,9,0.0
+small-family,pantry,tea,Tea leaves,250 g,STELLA TEA LEAVES,250 g,1,2.0,2.0,1.9,2.7,8,0.0
+small-family,dairy,milk,Long-life milk,3 × 1 L,PARMALAT UHT MILK,1 L,3,1.2,3.6,3.5999999999999996,3.5999999999999996,1,1887.2789999999995
+small-family,staples,bread,Bread,10 loaves,Brown Bread,,10,1.0,10.0,10.0,10.0,24,18620.0
+small-family,pantry,margarine,Margarine,500 g,Buttercup Margarine Brick,500 g,1,2.5,2.5,1.95,3.0,12,3595.0
+small-family,protein,sugarBeans,Sugar beans,1 kg,GRAND SUGAR BEANS,500 g,2,1.4,2.8,2.6,2.8,7,3350.0
+small-family,protein,soya,Soya chunks,2 × 500 g,JASBRO FOODS SOYA CHUNKS,500 g,2,1.8,3.6,3.6,3.9,4,3280.0
+small-family,protein,kapenta,Matemba (kapenta),500 g,MESO KAPENTA,500 g,1,10.25,10.25,8.9,10.5,5,1450.0
+small-family,protein,chicken,Mixed chicken portions,2 kg,BABA JOHN CHICKEN MIXED PORTION,2 kg,1,8.1,8.1,8.0,8.3,8,4300.0
+small-family,dairy,eggs,Eggs,30-egg tray,GREENS STD EGGS,30 eggs,1,4.99,4.99,4.99,5.6,4,2145.0
+small-family,veg,tomatoes,Tomatoes,3 kg,Tomatoes,1 kg,3,1.0699999999999998,3.21,3.2099999999999995,5.37,2,540.0
+small-family,veg,onions,Onions,3 kg,ONION LOCAL,1 kg,3,2.7,8.1,8.100000000000001,8.100000000000001,3,1200.0
+small-family,veg,cabbage,Cabbage,2 heads,Cabbage,head,2,0.85,1.7,1.7,2.6,2,454.0
+small-family,home,greenBar,Green bar laundry soap,1 kg,Zimbrite Laundry Bar Soap Wrapped,1 kg,1,1.5,1.5,1.4,1.6,5,
+small-family,home,washingPowder,Washing powder,1 kg,SURF H/WASHING POWDER,1 kg,1,3.3,3.3,3.0,3.5,5,
+small-family,home,bathSoap,Bath soap,3 bars,PROTEX NOURISHING SOAP,150 g,3,1.45,4.35,4.35,4.800000000000001,17,
+small-family,home,toothpaste,Toothpaste,100 ml,AQUAFRESH FRESH&MINTY T/PAST,100 ml,1,1.99,1.99,1.99,1.99,7,
+small-family,home,toiletPaper,Toilet paper,10-roll pack,DINU B/ROOM TISSU WHTE/R 200 SHT,pack of 9,1,6.65,6.65,6.65,9.8,4,
+medium-family,staples,mealie,Mealie-meal,2 × 10 kg,CHIBATAURA ROLLER MEAL,10 kg,2,5.65,11.3,11.0,12.4,16,72400.0
+medium-family,pantry,oil,Cooking oil,2 × 2 L,RAHA STAR C/OIL,2 L,2,3.49,6.98,6.8,7.2,10,32580.703999999998
+medium-family,pantry,brownSugar,Brown sugar,2 × 2 kg,Huletts Brown Sugar,2 kg,2,2.9000000000000004,5.8,5.800000000000001,5.800000000000001,1,15200.0
+medium-family,staples,rice,Rice,5 kg,JASBRO P/B RICE,5 kg,1,5.6,5.6,5.35,5.7,14,18250.0
+medium-family,staples,flour,Self-raising flour,2 × 2 kg,BAKERS PRIDE S/R FLOUR,2 kg,2,2.1,4.2,4.1,4.3,9,14160.0
+medium-family,pantry,salt,Salt,1 kg,EKONO FINE SALT,1 kg,1,0.55,0.55,0.5,0.65,9,0.0
+medium-family,pantry,tea,Tea leaves,250 g,STELLA TEA LEAVES,250 g,1,2.0,2.0,1.9,2.7,8,0.0
+medium-family,dairy,milk,Long-life milk,6 × 1 L,PARMALAT UHT MILK,1 L,6,1.2,7.2,7.199999999999999,7.199999999999999,1,3774.557999999999
+medium-family,staples,bread,Bread,15 loaves,Brown Bread,,15,1.0,15.0,15.0,15.0,24,27930.0
+medium-family,pantry,margarine,Margarine,500 g,Buttercup Margarine Brick,500 g,1,2.5,2.5,1.95,3.0,12,3595.0
+medium-family,pantry,peanutButter,Peanut butter,375 ml,NUTRIE PEANUT BUTTER,375 ml,1,2.3,2.3,2.0,2.35,8,2445.44625
+medium-family,protein,sugarBeans,Sugar beans,2 kg,GRAND SUGAR BEANS,500 g,4,1.4,5.6,5.2,5.6,7,6700.0
+medium-family,protein,soya,Soya chunks,2 × 500 g,JASBRO FOODS SOYA CHUNKS,500 g,2,1.8,3.6,3.6,3.9,4,3280.0
+medium-family,protein,kapenta,Matemba (kapenta),500 g,MESO KAPENTA,500 g,1,10.25,10.25,8.9,10.5,5,1450.0
+medium-family,protein,chicken,Mixed chicken portions,5 kg,IRVINES MIXED PORTIONS,5 kg,1,22.0,22.0,22.0,24.0,2,10750.0
+medium-family,dairy,eggs,Eggs,2 × 30-egg tray,GREENS STD EGGS,30 eggs,2,4.99,9.98,9.98,11.2,4,4290.0
+medium-family,veg,tomatoes,Tomatoes,3 kg,Tomatoes,1 kg,3,1.0699999999999998,3.21,3.2099999999999995,5.37,2,540.0
+medium-family,veg,onions,Onions,3 kg,ONION LOCAL,1 kg,3,2.7,8.1,8.100000000000001,8.100000000000001,3,1200.0
+medium-family,veg,cabbage,Cabbage,4 heads,Cabbage,head,4,0.85,3.4,3.4,5.2,2,908.0
+medium-family,veg,potatoes,Potatoes,10 kg,POTATOES POCKET,10 kg,1,6.6,6.6,6.6,8.99,2,7700.0
+medium-family,home,greenBar,Green bar laundry soap,2 × 1 kg,Zimbrite Laundry Bar Soap Wrapped,1 kg,2,1.5,3.0,2.8,3.2,5,
+medium-family,home,washingPowder,Washing powder,2 kg,SUNLIGHT WASHING POWDER REGULAR,2 kg,1,5.5,5.5,4.95,6.25,15,
+medium-family,home,bathSoap,Bath soap,4 bars,PROTEX NOURISHING SOAP,150 g,4,1.45,5.8,5.8,6.4,17,
+medium-family,home,toothpaste,Toothpaste,2 × 100 ml,AQUAFRESH FRESH&MINTY T/PAST,100 ml,2,1.99,3.98,3.98,3.98,7,
+medium-family,home,toiletPaper,Toilet paper,10-roll pack,DINU B/ROOM TISSU WHTE/R 200 SHT,pack of 9,1,6.65,6.65,6.65,9.8,4,
+large-family,staples,mealie,Mealie-meal,3 × 10 kg,CHIBATAURA ROLLER MEAL,10 kg,3,5.65,16.95,16.5,18.6,16,108600.0
+large-family,pantry,oil,Cooking oil,3 × 2 L,RAHA STAR C/OIL,2 L,3,3.49,10.47,10.2,10.8,10,48871.056
+large-family,pantry,brownSugar,Brown sugar,3 × 2 kg,Huletts Brown Sugar,2 kg,3,2.9000000000000004,8.7,8.700000000000001,8.700000000000001,1,22800.0
+large-family,pantry,whiteSugar,White sugar,2 kg,Gold Star White Sugar,2 kg,1,2.95,2.95,2.95,2.95,2,7740.0
+large-family,staples,rice,Rice,2 × 5 kg,JASBRO P/B RICE,5 kg,2,5.6,11.2,10.7,11.4,14,36500.0
+large-family,staples,flour,Self-raising flour,4 × 2 kg,BAKERS PRIDE S/R FLOUR,2 kg,4,2.1,8.4,8.2,8.6,9,28320.0
+large-family,pantry,salt,Salt,2 × 1 kg,EKONO FINE SALT,1 kg,2,0.55,1.1,1.0,1.3,9,0.0
+large-family,pantry,tea,Tea leaves,2 × 250 g,STELLA TEA LEAVES,250 g,2,2.0,4.0,3.8,5.4,8,0.0
+large-family,dairy,milk,Long-life milk,12 × 1 L,PARMALAT UHT MILK,1 L,12,1.2,14.4,14.399999999999999,14.399999999999999,1,7549.115999999998
+large-family,staples,bread,Bread,30 loaves,Brown Bread,,30,1.0,30.0,30.0,30.0,24,55860.0
+large-family,pantry,margarine,Margarine,2 × 500 g,Buttercup Margarine Brick,500 g,2,2.5,5.0,3.9,6.0,12,7190.0
+large-family,pantry,peanutButter,Peanut butter,2 × 375 ml,NUTRIE PEANUT BUTTER,375 ml,2,2.3,4.6,4.0,4.7,8,4890.8925
+large-family,protein,sugarBeans,Sugar beans,2 × 2 kg,GRAND SUGAR BEANS,500 g,8,1.4,11.2,10.4,11.2,7,13400.0
+large-family,protein,soya,Soya chunks,4 × 500 g,JASBRO FOODS SOYA CHUNKS,500 g,4,1.8,7.2,7.2,7.8,4,6560.0
+large-family,protein,kapenta,Matemba (kapenta),2 × 500 g,MESO KAPENTA,500 g,2,10.25,20.5,17.8,21.0,5,2900.0
+large-family,protein,chicken,Mixed chicken portions,2 × 5 kg,IRVINES MIXED PORTIONS,5 kg,2,22.0,44.0,44.0,48.0,2,21500.0
+large-family,protein,beef,Beef (stewing),5 kg,SUPER BRISKET,1 kg,5,7.99,39.95,39.95,69.95,2,12650.0
+large-family,dairy,eggs,Eggs,3 × 30-egg tray,GREENS STD EGGS,30 eggs,3,4.99,14.97,14.97,16.799999999999997,4,6435.0
+large-family,veg,tomatoes,Tomatoes,5 kg,Tomatoes,1 kg,5,1.0699999999999998,5.35,5.35,8.95,2,900.0
+large-family,veg,onions,Onions,5 kg,ONION LOCAL,1 kg,5,2.7,13.5,13.5,13.5,3,2000.0
+large-family,veg,cabbage,Cabbage,6 heads,Cabbage,head,6,0.85,5.1,5.1,7.800000000000001,2,1362.0
+large-family,veg,potatoes,Potatoes,15 kg,Medium Potatoes,"pocket, 15 kg",1,6.0,6.0,6.0,7.0,3,11550.0
+large-family,home,greenBar,Green bar laundry soap,3 × 1 kg,Zimbrite Laundry Bar Soap Wrapped,1 kg,3,1.5,4.5,4.199999999999999,4.800000000000001,5,
+large-family,home,washingPowder,Washing powder,2 × 2 kg,SUNLIGHT WASHING POWDER REGULAR,2 kg,2,5.5,11.0,9.9,12.5,15,
+large-family,home,bathSoap,Bath soap,8 bars,PROTEX NOURISHING SOAP,150 g,8,1.45,11.6,11.6,12.8,17,
+large-family,home,toothpaste,Toothpaste,3 × 100 ml,AQUAFRESH FRESH&MINTY T/PAST,100 ml,3,1.99,5.97,5.97,5.97,7,
+large-family,home,toiletPaper,Toilet paper,2 × 10-roll pack,DINU B/ROOM TISSU WHTE/R 200 SHT,pack of 9,2,6.65,13.3,13.3,19.6,4,
+premium,staples,mealie,Mealie-meal,2 × 10 kg,CHIBATAURA ROLLER MEAL,10 kg,2,5.65,11.3,11.0,12.4,16,72400.0
+premium,pantry,oil,Cooking oil,2 × 2 L,RAHA STAR C/OIL,2 L,2,3.49,6.98,6.8,7.2,10,32580.703999999998
+premium,pantry,brownSugar,Brown sugar,2 × 2 kg,Huletts Brown Sugar,2 kg,2,2.9000000000000004,5.8,5.800000000000001,5.800000000000001,1,15200.0
+premium,staples,basmati,Basmati rice,5 kg,NUR JAHAN BASMATI RICE,5 kg,1,13.9,13.9,13.9,31.0,3,18250.0
+premium,staples,flour,Self-raising flour,2 × 2 kg,BAKERS PRIDE S/R FLOUR,2 kg,2,2.1,4.2,4.1,4.3,9,14160.0
+premium,pantry,salt,Salt,1 kg,EKONO FINE SALT,1 kg,1,0.55,0.55,0.5,0.65,9,0.0
+premium,pantry,tea,Tea leaves,250 g,STELLA TEA LEAVES,250 g,1,2.0,2.0,1.9,2.7,8,0.0
+premium,dairy,milk,Long-life milk,6 × 1 L,PARMALAT UHT MILK,1 L,6,1.2,7.2,7.199999999999999,7.199999999999999,1,3774.557999999999
+premium,staples,bread,Bread,15 loaves,Brown Bread,,15,1.0,15.0,15.0,15.0,24,27930.0
+premium,pantry,margarine,Margarine,2 × 500 g,Buttercup Margarine Brick,500 g,2,2.5,5.0,3.9,6.0,12,7190.0
+premium,pantry,peanutButter,Peanut butter,2 × 375 ml,NUTRIE PEANUT BUTTER,375 ml,2,2.3,4.6,4.0,4.7,8,4890.8925
+premium,protein,sugarBeans,Sugar beans,2 kg,GRAND SUGAR BEANS,500 g,4,1.4,5.6,5.2,5.6,7,6700.0
+premium,protein,kapenta,Matemba (kapenta),500 g,MESO KAPENTA,500 g,1,10.25,10.25,8.9,10.5,5,1450.0
+premium,protein,chicken,Mixed chicken portions,5 kg,IRVINES MIXED PORTIONS,5 kg,1,22.0,22.0,22.0,24.0,2,10750.0
+premium,protein,beef,Beef (stewing),3 kg,SUPER BRISKET,1 kg,3,7.99,23.97,23.97,41.97,2,7590.0
+premium,protein,sausages,Sausages,2 kg,COUNTRY B/WORS,1 kg,2,8.83,17.66,17.66,18.0,3,6640.0
+premium,dairy,eggs,Eggs,2 × 30-egg tray,GREENS STD EGGS,30 eggs,2,4.99,9.98,9.98,11.2,4,4290.0
+premium,veg,tomatoes,Tomatoes,3 kg,Tomatoes,1 kg,3,1.0699999999999998,3.21,3.2099999999999995,5.37,2,540.0
+premium,veg,onions,Onions,3 kg,ONION LOCAL,1 kg,3,2.7,8.1,8.100000000000001,8.100000000000001,3,1200.0
+premium,veg,cabbage,Cabbage,4 heads,Cabbage,head,4,0.85,3.4,3.4,5.2,2,908.0
+premium,veg,potatoes,Potatoes,10 kg,POTATOES POCKET,10 kg,1,6.6,6.6,6.6,8.99,2,7700.0
+premium,staples,pasta,Macaroni or pasta,4 × 500 g,DIVELLA GOMITI ELBOW #53,500 g,4,3.55,14.2,11.4,20.0,22,7420.0
+premium,pantry,mazoe,Mazoe Orange Crush,2 × 2 L,Mazoe Orange Crush Juice,2 L,2,3.9,7.8,7.8,7.98,2,0.0
+premium,home,greenBar,Green bar laundry soap,2 × 1 kg,Zimbrite Laundry Bar Soap Wrapped,1 kg,2,1.5,3.0,2.8,3.2,5,
+premium,home,washingPowder,Washing powder,2 kg,SUNLIGHT WASHING POWDER REGULAR,2 kg,1,5.5,5.5,4.95,6.25,15,
+premium,home,bathSoap,Bath soap,4 bars,PROTEX NOURISHING SOAP,150 g,4,1.45,5.8,5.8,6.4,17,
+premium,home,toothpaste,Toothpaste,2 × 100 ml,AQUAFRESH FRESH&MINTY T/PAST,100 ml,2,1.99,3.98,3.98,3.98,7,
+premium,home,toiletPaper,Toilet paper,2 × 10-roll pack,DINU B/ROOM TISSU WHTE/R 200 SHT,pack of 9,2,6.65,13.3,13.3,19.6,4,

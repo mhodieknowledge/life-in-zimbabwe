@@ -1,0 +1,10 @@
+source,source_id,currency,observations,items,retailer_columns,distinct_dates,first,last,share_with_retailer,share_with_location
+Supermarket chain B (online catalogue),greens,USD,199,192,1,1,2026-09-28,2026-09-28,1.0,0.0
+Supermarket chain C (online catalogue),spar,USD,65,53,1,1,2026-09-28,2026-09-28,1.0,0.0
+Fuel-price aggregator (secondary),techzim,USD,56,2,0,28,2024-01-01,2026-03-18,0.0,0.0
+Supermarket chain A (online catalogue),tm-picknpay,USD,10635,9990,1,82,2025-03-28,2026-09-28,1.0,0.0
+Price-monitoring website (secondary),zimpricecheck,USD,1219,878,8,24,2020-04-29,2026-09-28,0.606,0.05
+Price-monitoring website (secondary),zimpricecheck,ZWG,49,47,1,1,2025-01-13,2025-01-13,1.0,0.0
+Price-monitoring website (secondary),zimpricecheck,ZWL,7461,704,5,76,2019-07-25,2022-12-01,0.876,0.0
+ZINARA toll schedule (official),zinara,USD,12,12,1,1,2026-09-28,2026-09-28,1.0,0.0
+ZINARA toll schedule (official),zinara,ZWG,12,12,1,1,2026-09-28,2026-09-28,1.0,0.0

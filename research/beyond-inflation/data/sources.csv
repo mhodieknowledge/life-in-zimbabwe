@@ -1,0 +1,14 @@
+id,name,kind
+zimstat,ZIMSTAT (Zimbabwe National Statistics Agency),official
+zimpricecheck,ZimPriceCheck,aggregator
+tm-picknpay,TM Pick n Pay online,retailer
+greens,Greens Supermarket online,retailer
+spar,SPAR Zimbabwe online,retailer
+inasi,iNasi exchange rates,aggregator
+zinara,ZINARA,official
+techzim,Techzim Tools,aggregator
+er-api,open.er-api.com,aggregator
+internet-archive,Internet Archive (Wayback Machine),aggregator
+zetdc,ZETDC (Zimbabwe Electricity Transmission and Distribution Company),official
+community,ZiMINDEX contributors,community
+editorial,ZiMINDEX editorial estimate,editorial

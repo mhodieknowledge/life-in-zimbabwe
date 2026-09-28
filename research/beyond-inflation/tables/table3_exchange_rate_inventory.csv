@@ -1,0 +1,11 @@
+basis,quote,n,dates,first,last
+cash,ZWG,1,1,2026-09-28,2026-09-28
+informal_high,ZWG,1,1,2026-09-28,2026-09-28
+informal_low,ZWG,1,1,2026-09-28,2026-09-28
+interbank_max,ZWG,1,1,2026-09-28,2026-09-28
+official,BWP,270,270,2026-01-02,2026-09-28
+official,ZAR,270,270,2026-01-02,2026-09-28
+official,ZWG,272,270,2026-01-02,2026-09-28
+official_ask,ZWG,270,270,2026-01-02,2026-09-28
+official_bid,ZWG,270,270,2026-01-02,2026-09-28
+retailer,ZWG,3,1,2026-09-28,2026-09-28

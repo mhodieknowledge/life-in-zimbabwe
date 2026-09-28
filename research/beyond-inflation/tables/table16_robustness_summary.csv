@@ -1,0 +1,10 @@
+estimate,base_specification,base_value,alternative,alternative_value,unit
+"ZWL index, Jul 2019 to Mar 2021",Chained Jevons (mean of log relatives),1060.1236857361455,Median of relatives,942.5970480984456,% change
+ZWL index in US$ at the official rate,Point estimate,22.691930016565355,95% CI lower / upper,,% change
+"Matched items, Jan 2025 to Sep 2026",All matched items,-5.476716575594276,Items with 3+ current products,-3.9335216378636573,% change
+USD CPI over the same window,Jan 2025 base,3.431129045540615,Dec 2024 base,15.321292810577525,% change
+Pack-size elasticity,"All chains, 5x guard",-0.15663885491726298,Chain A only,-0.161128738914262,beta
+Pack-size elasticity,Products with two packs,-0.16450116507641194,Three or more packs,-0.14376272908265383,beta
+Medium basket / FPL,"Official rate, middle product",1.1040148913671743,Range over prices x conversions,,ratio
+FPL in US$,August 2026 line,34.68307445720372,September 2026 line (press),34.72771955393246,US$
+"Price dispersion, ZWL vs USD era",Mann-Whitney p,0.07914477007158768,"Paired items, Wilcoxon p",0.03271484375,p-value

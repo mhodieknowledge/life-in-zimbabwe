@@ -475,6 +475,18 @@ export const GROUPS: { id: string; label: string; kinds: KindId[] }[] = [
 
 export const ALL_KINDS = Object.keys(KINDS) as KindId[]
 
+/**
+ * The basket kinds a product belongs to, by the same rules the baskets
+ * are priced with. For analysis that has to classify products exactly as
+ * the baskets do (research/beyond-inflation).
+ */
+export function kindsOf(p: { name: string; unit: string | null }): KindId[] {
+  return ALL_KINDS.filter((k) => {
+    const kind = KINDS[k] as Kind
+    return kind.match.test(p.name) && (!kind.also || kind.also.test(p.name)) && !kind.not?.test(p.name) && kind.units.includes((p.unit ?? 'count') as Unit)
+  })
+}
+
 /* ------------------------------------------------------------------ */
 /* Resolving a line against the shelf                                  */
 /* ------------------------------------------------------------------ */

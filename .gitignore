@@ -22,3 +22,8 @@ coverage/
 # Local visual-QA helper and its output — regenerable, not source
 shot.mjs
 screenshots/
+
+# Research paper: build outputs and the author's contact details stay local
+research/beyond-inflation/manuscript/build/
+research/beyond-inflation/manuscript/title_page.md
+research/**/__pycache__/

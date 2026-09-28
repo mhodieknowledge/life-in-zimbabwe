@@ -1,0 +1,17 @@
+staple,pack,unit,products,median_pack_price,median_unit_price,unit_price_vs_largest_pct
+Mealie-meal,10.0,kg,16,5.775,0.5775000000000001,8.369300056295748
+Mealie-meal,20.0,kg,6,10.9,0.545,2.2705948583223945
+Mealie-meal,50.0,kg,6,26.645,0.5329,0.0
+Sugar,2.0,kg,3,2.95,1.475,0.0
+Cooking oil,0.375,l,3,0.85,2.2666666666666666,15.059221658206434
+Cooking oil,0.75,l,3,1.55,2.066666666666667,4.906937394247057
+Cooking oil,2.0,l,10,3.5175,1.75875,-10.723350253807107
+Cooking oil,5.0,l,3,9.85,1.97,0.0
+Rice,2.0,kg,24,2.475,1.2375,10.49107142857142
+Rice,5.0,kg,14,5.6,1.12,0.0
+Self-raising flour,2.0,kg,9,2.1,1.05,-3.66972477064218
+Self-raising flour,5.0,kg,4,5.45,1.0899999999999999,0.0
+Washing powder,0.5,kg,4,1.5,3.0,9.090909090909083
+Washing powder,1.0,kg,5,3.3,3.3,19.999999999999996
+Washing powder,2.0,kg,15,5.5,2.75,0.0
+Sugar beans,0.5,kg,7,1.4,2.8,0.0
