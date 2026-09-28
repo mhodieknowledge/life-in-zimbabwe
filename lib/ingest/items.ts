@@ -77,6 +77,36 @@ export async function preloadItems(): Promise<number> {
   return rows.length
 }
 
+/* New items in a bulk collection run (lib/ingest/write.ts). Saving each
+   as it is met cost a round trip per product: nothing against a database
+   that already knows the catalogue, but filling an empty one took a
+   quarter of a second a product, and the ten-thousand-product shop crawl
+   ran out of time a tenth of the way through. Queued, they go in a
+   hundred at a time, just before the observations that name them. */
+let pendingItems: (typeof schema.items.$inferInsert)[] | null = null
+
+export function queueNewItems(on: boolean): void {
+  pendingItems = on ? [] : null
+}
+
+/** Save the queued items. On failure the unsaved ones are forgotten everywhere, so they are created again rather than assumed to exist. */
+export async function flushNewItems(): Promise<void> {
+  if (!pendingItems) return
+  try {
+    while (pendingItems.length) {
+      const chunk = pendingItems.slice(0, 100)
+      await db.insert(schema.items).values(chunk).onConflictDoNothing().run()
+      pendingItems.splice(0, chunk.length)
+    }
+  } catch (e) {
+    for (const item of pendingItems.splice(0)) {
+      bySlug?.delete(item.slug)
+      for (const key of cache.keys()) if (key.startsWith(`${item.slug}|`)) cache.delete(key)
+    }
+    throw e
+  }
+}
+
 export async function resolveItem(rawName: string, categoryId: string, unitHint?: string): Promise<ResolvedItem> {
   const clean = canonicalise(rawName)
   const slug = slugify(clean || rawName)
@@ -124,19 +154,18 @@ export async function resolveItem(rawName: string, categoryId: string, unitHint?
     ? (clean || rawName)
     : canonical.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
 
-  await db.insert(schema.items)
-    .values({
-      id: canonical,
-      categoryId,
-      canonicalName: name,
-      slug: canonical,
-      unitKind: UNIT_KIND[canonicalUnit] ?? 'count',
-      canonicalUnit,
-      canonicalQuantity: 1,
-      notes: clean !== rawName || canonical !== slug ? `First seen as: ${rawName}` : null,
-    })
-    .onConflictDoNothing()
-    .run()
+  const values = {
+    id: canonical,
+    categoryId,
+    canonicalName: name,
+    slug: canonical,
+    unitKind: UNIT_KIND[canonicalUnit] ?? 'count',
+    canonicalUnit,
+    canonicalQuantity: 1,
+    notes: clean !== rawName || canonical !== slug ? `First seen as: ${rawName}` : null,
+  }
+  if (pendingItems) pendingItems.push(values)
+  else await db.insert(schema.items).values(values).onConflictDoNothing().run()
 
   const r = { id: canonical, categoryId, canonicalUnit }
   cache.set(cacheKey, r)

@@ -36,6 +36,11 @@ on:
         required: false
         type: boolean
         default: false
+      full_catalogue:
+        description: 'Read the whole TM Pick n Pay catalogue, not the daily third (for a new database)'
+        required: false
+        type: boolean
+        default: false
 
 # Two runs must never overlap: they would race each other's duplicate check.
 concurrency:
@@ -47,7 +52,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.COLLECT_IN_ACTIONS != 'false' }}
     runs-on: ubuntu-latest
     # The ceiling, not the expectation: a day's run is a few minutes.
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     env:
       TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -109,8 +114,10 @@ jobs:
         env:
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
-          # The thousand-page shop crawl is the long one.
-          COLLECTOR_BUDGET_MS: '1200000'
+          # The thousand-page shop crawl is the long one: reading all of
+          # it takes a quarter of an hour on its own.
+          COLLECTOR_BUDGET_MS: ${{ github.event.inputs.full_catalogue == 'true' && '2400000' || '1200000' }}
+          TM_PAGES_PER_RUN: ${{ github.event.inputs.full_catalogue == 'true' && '1200' || '' }}
 
       # Catalogue cleaning. Opt-in and never on a schedule: these delete and
       # rewrite rows, and a scheduled job that quietly deletes observations

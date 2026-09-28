@@ -97,7 +97,8 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ secrets.NEW_TURSO_AUTH_TOKEN }}
           INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
-          COLLECTOR_BUDGET_MS: '1200000'
+          # Reading the whole shop catalogue takes a quarter of an hour.
+          COLLECTOR_BUDGET_MS: '2400000'
           TM_PAGES_PER_RUN: '1200'
         run: |
           npx tsx scripts/migrate.mts

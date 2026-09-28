@@ -12,7 +12,7 @@ import {
   type Method, type QualityFlag, type SourceKind, type Volatility,
 } from '../quality'
 import { tryConvert } from '../currency'
-import { normalise } from './items'
+import { flushNewItems, normalise, queueNewItems } from './items'
 
 export type ObservationInput = {
   itemId: string
@@ -73,12 +73,20 @@ const FLUSH_AT = 400
 
 export function beginBulkWrites(): void {
   bulk = { pending: [], queued: 0, written: 0, duplicates: 0, failed: 0 }
+  queueNewItems(true)
 }
 
 /** Write what is queued and leave bulk mode. Returns what actually happened. */
 export async function endBulkWrites(): Promise<Omit<Bulk, 'pending'> | null> {
   if (!bulk) return null
   await flushObservations()
+  try {
+    /* Items met without an observation to write, a duplicate price say. */
+    await flushNewItems()
+  } catch (e) {
+    bulk.error ??= e instanceof Error ? e.message : String(e)
+  }
+  queueNewItems(false)
   const { pending: _pending, ...stats } = bulk
   bulk = null
   return stats
@@ -90,6 +98,10 @@ async function flushObservations(): Promise<void> {
   const batch = b.pending.splice(0)
 
   try {
+    /* The items these rows name go in first, so no row is ever saved
+       naming an item that is not there. */
+    await flushNewItems()
+
     const existing = new Set<string>()
     const hashes = [...new Set(batch.map((p) => p.hash))]
     for (let i = 0; i < hashes.length; i += 400) {
