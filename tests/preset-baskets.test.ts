@@ -75,3 +75,12 @@ describe('what a basket line buys', () => {
     expect(tea.buys).toBe('')
   })
 })
+
+describe('a stand-in pack', () => {
+  it('says what was asked for when the shelf has only a near pack', () => {
+    const tp = resolveLine([product('DINU B/ROOM TISSU WHTE/R 200 SHT', 9, 'count', 6.65)], line('toiletPaper'))
+    expect(tp.wants).toBe('10-roll pack')
+    expect(tp.buys).toBe('pack of 9')
+    expect(tp.note).toMatch(/^nearest/)
+  })
+})

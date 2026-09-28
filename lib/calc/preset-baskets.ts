@@ -450,7 +450,9 @@ function countOf(kind: KindId, n: number): string {
 /** "Mealie-meal", "10 kg" or "2 heads". */
 export function lineWants(line: Line): string {
   if (!line.size) return countOf(line.kind, line.count)
-  const size = line.size.unit === 'count' ? `${line.size.qty}${line.kind === 'eggs' ? '-egg tray' : ' pack'}` : sizeLabel(line.size.qty, line.size.unit)
+  const size = line.size.unit === 'count'
+    ? `${line.size.qty}${line.kind === 'eggs' ? '-egg tray' : line.kind === 'toiletPaper' ? '-roll pack' : '-pack'}`
+    : sizeLabel(line.size.qty, line.size.unit)
   return line.count === 1 ? size : `${line.count} × ${size}`
 }
 
@@ -750,7 +752,7 @@ export async function basketView(id: string): Promise<BasketView | null> {
     buys: l.buys,
     /* "as 3 × 1 kg" is already said by what is bought; only a stand-in
        pack is worth a word of its own. */
-    note: l.note?.startsWith('nearest') ? `${l.wants} asked for; this is the nearest pack` : null,
+    note: l.note?.startsWith('nearest') ? `Asked for ${/^\d/.test(l.wants) ? 'a ' : ''}${l.wants}; this is the nearest` : null,
     product: l.product
       ? { id: l.product.id, name: l.product.name, price: Number(l.product.median.toFixed(2)), sources: l.product.sources }
       : null,
