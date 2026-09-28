@@ -1,25 +1,22 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
-import { Trend } from './Trend'
+import { Change } from './Trend'
 
 /**
- * Market overview.
+ * Market overview, as two small tables: a row per currency, then a row
+ * per fuel, with the figure and its change across.
  *
- * What a US dollar buys, and what a litre costs — the figure large, its
- * label small and quiet above it, the direction beside it where we hold
- * enough history to know one.
+ * A table because these are the same question asked of several things,
+ * and rows are how the eye compares like with like: every rate lines up
+ * under every other, and every change sits in one column, green when it
+ * rose and red when it fell.
  *
- * Three currencies rather than one. The mirror that republishes the
- * Reserve Bank's rates carries the rand and the pula on the same daily
- * series as the ZiG, and those are the two currencies Zimbabweans price
- * imports and cross-border trips in.
- *
- * The cash rate and its gap on the official one used to sit between
- * these two groups. They are gone from here — not from the platform:
- * /data/currency sets all five bases against each other, which is where
- * a question about which rate you will actually get belongs. On a front
- * page they were a third block on the tallest card in its column.
+ * Three currencies rather than one: the rand and the pula come on the
+ * same daily official series as the ZiG, and they are what imports and
+ * cross-border trips are priced in. Other rate bases (cash, informal)
+ * are on /data/currency, which the card links to.
  */
+
 type Quote = {
   code: string
   label: string
@@ -51,37 +48,47 @@ export function MarketCard({ quotes, fuel }: { quotes: Quote[]; fuel: Fuel[] }) 
 
       <div className="liz-market__body">
         {quotes.length > 0 && (
-          <div className="liz-market__group">
-            <p className="liz-market__group-label">One US dollar, official rate</p>
-            <dl className="liz-stats">
+          <table className="liz-mtable liz-mtable--rates">
+            <caption className="liz-market__group-label">One US dollar, official rate</caption>
+            <thead>
+              <tr>
+                <th scope="col">Currency</th>
+                <th scope="col">Rate</th>
+                <th scope="col">Change</th>
+              </tr>
+            </thead>
+            <tbody>
               {quotes.map((q) => (
-                <div key={q.code} className="liz-stat">
-                  <dt>{q.label}</dt>
-                  <dd>
-                    <span className="liz-stat__figure num">{q.value.toFixed(2)}</span>
-                    <Trend now={q.value} previous={q.previous} tone="neutral" />
-                  </dd>
-                </div>
+                <tr key={q.code}>
+                  <th scope="row">{q.label}</th>
+                  <td className="num">{q.value.toFixed(2)}</td>
+                  <td><Change now={q.value} previous={q.previous} /></td>
+                </tr>
               ))}
-            </dl>
-          </div>
+            </tbody>
+          </table>
         )}
 
         {fuel.length > 0 && (
-          <div className="liz-market__group">
-            <p className="liz-market__group-label">Fuel, per litre</p>
-            <dl className="liz-stats">
+          <table className="liz-mtable liz-mtable--fuel">
+            <caption className="liz-market__group-label">Fuel, per litre</caption>
+            <thead>
+              <tr>
+                <th scope="col">Fuel</th>
+                <th scope="col">Price</th>
+                <th scope="col">Change</th>
+              </tr>
+            </thead>
+            <tbody>
               {fuel.map((f) => (
-                <div key={f.id} className="liz-stat">
-                  <dt>{f.name}</dt>
-                  <dd>
-                    <span className="liz-stat__figure num">US${f.price.toFixed(2)}</span>
-                    <Trend now={f.price} previous={f.previous} />
-                  </dd>
-                </div>
+                <tr key={f.id}>
+                  <th scope="row">{f.name}</th>
+                  <td className="num">US${f.price.toFixed(2)}</td>
+                  <td><Change now={f.price} previous={f.previous} /></td>
+                </tr>
               ))}
-            </dl>
-          </div>
+            </tbody>
+          </table>
         )}
       </div>
     </section>

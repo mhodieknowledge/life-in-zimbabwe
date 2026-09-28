@@ -1,41 +1,26 @@
-import { Icon } from '@/components/ui'
-
 /**
- * A direction, drawn only where two observations support one.
+ * The change since the previous reading, as a signed percentage: "+0.8%"
+ * in green when it went up, "−1.6%" in red when it went down.
  *
- * An arrow on a dashboard is a claim — this moved, this way, by this
- * much — and it is the easiest kind of claim to fake, because a flat
- * grey dash looks like data and costs nothing to render. So this takes
- * the previous reading rather than a percentage: given nothing to
- * compare against it returns nothing, and the space stays empty.
- *
- * The cash rate is the case that matters. We hold exactly one
- * observation of it, so it gets no arrow while the official rate beside
- * it does, and the difference between the two is visible rather than
- * smoothed over.
+ * Only where there is an earlier reading to compare with. An arrow or a
+ * percentage is a claim, and a flat grey dash in the same place would
+ * look like one; where we hold a single reading, the cell says so with
+ * a plain dash rather than a zero.
  */
-export function Trend({
-  now,
-  previous,
-  /** Rising prices are bad news; a rising exchange rate is not news at all. */
-  tone = 'cost',
-}: {
-  now: number
-  previous: { value: number; observedAt: string } | null
-  tone?: 'cost' | 'neutral'
-}) {
+export function changePct(now: number, previous: { value: number } | null): number | null {
   if (!previous || previous.value === 0) return null
+  return ((now - previous.value) / previous.value) * 100
+}
 
-  const pct = ((now - previous.value) / previous.value) * 100
-  if (Math.abs(pct) < 0.05) return null
-
+export function Change({ now, previous }: { now: number; previous: { value: number; observedAt?: string } | null }) {
+  const pct = changePct(now, previous)
+  if (pct == null) return <span className="liz-change" data-dir="none" aria-label="No earlier reading">—</span>
+  if (Math.abs(pct) < 0.05) return <span className="liz-change num" data-dir="flat">0.0%</span>
   const up = pct > 0
-  const dir = tone === 'neutral' ? 'flat' : up ? 'up' : 'down'
-
   return (
-    <span className="liz-trend" data-dir={dir}>
-      <Icon name={up ? 'arrow_upward' : 'arrow_downward'} size={13} aria-hidden />
-      <span className="num">{Math.abs(pct).toFixed(1)}%</span>
+    <span className="liz-change num" data-dir={up ? 'up' : 'down'}>
+      {up ? '+' : '−'}
+      {Math.abs(pct).toFixed(1)}%
     </span>
   )
 }

@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import { PlanButton } from './Remembered'
+import { HeroFigures, type HeroFigure } from './HeroFigures'
 
 /**
  * The front door.
@@ -11,7 +12,7 @@ import { PlanButton } from './Remembered'
  * picture we can publish, so the rotation went and what is left is an
  * image that asks nothing of anybody.
  */
-export function Hero() {
+export function Hero({ figures = [] }: { figures?: HeroFigure[] }) {
   return (
     <section className="liz-vhero">
       <div className="liz-vhero__img">
@@ -28,6 +29,7 @@ export function Hero() {
       <div className="liz-vhero__scrim" aria-hidden="true" />
 
       <div className="page liz-vhero__inner">
+        <HeroFigures figures={figures} />
         <div className="liz-vhero__copy anim-rise">
           <h1 className="t-display">The intelligence layer for everyday life in Zimbabwe.</h1>
 

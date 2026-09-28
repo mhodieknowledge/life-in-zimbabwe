@@ -16,8 +16,8 @@ import { CurrencyToggle, MoneyFigure } from '@/components/home/CurrencyToggle'
  * One basket, all of it, laid out by aisle.
  *
  * The front page shows a basket's total and its three dearest lines.
- * This is the rest: every line in a two-column grid, grouped the way a
- * list is shopped (staples, then oil and sugar, then meat, and so on),
+ * This is the rest: every line as a row, read down like a shopping
+ * list, grouped the way a list is shopped (staples, then oil and sugar, then meat, and so on),
  * each group with its own subtotal, so "where does the money go" can be
  * read at a glance rather than added up.
  *
@@ -152,10 +152,10 @@ async function renderBasket(id: string) {
               <h2 id={`group-${g.id}`} className="liz-bp__group-title">{g.label}</h2>
               <span className="liz-bp__group-total num">{show(g.subtotal)}</span>
             </header>
-            <ul className="liz-bp__grid">
+            <ul className="liz-bp__list">
               {g.lines.map((l) => (
                 <li key={l.kind}>
-                  <Tile line={l} show={show} />
+                  <Row line={l} show={show} />
                 </li>
               ))}
             </ul>
@@ -167,29 +167,37 @@ async function renderBasket(id: string) {
   )
 }
 
-function Tile({ line: l, show }: { line: BasketViewLine; show: (v: number) => ReactNode }) {
+/** One line of the basket: what it is, what is bought, and what it costs. */
+function Row({ line: l, show }: { line: BasketViewLine; show: (v: number) => ReactNode }) {
   if (!l.product) {
     return (
-      <div className="liz-bt liz-bt--missing">
-        <span className="liz-bt__kind">{l.label}</span>
-        <span className="liz-bt__name">
-          <Icon name="block" size={14} />
-          No current price
+      <div className="liz-brow liz-brow--missing">
+        <span className="liz-brow__media liz-brow__media--empty">
+          <Icon name="block" size={18} />
         </span>
-        <span className="liz-bt__buys">{l.wants}</span>
+        <span className="liz-brow__text">
+          <span className="liz-brow__kind">{l.label}</span>
+          <span className="liz-brow__name">No current price</span>
+          <span className="liz-brow__buys">{l.wants}</span>
+        </span>
+        <span className="liz-brow__cost liz-brow__cost--none">—</span>
       </div>
     )
   }
   return (
-    <Link href={`/products?q=${encodeURIComponent(l.product.name)}`} className="liz-bt">
-      <span className="liz-bt__media">
-        <Image src={productImage(l.product.name)} alt="" fill sizes="(max-width: 600px) 40vw, 180px" loading="lazy" />
+    <Link href={`/products?q=${encodeURIComponent(l.product.name)}`} className="liz-brow">
+      <span className="liz-brow__media">
+        <Image src={productImage(l.product.name)} alt="" fill sizes="56px" loading="lazy" />
       </span>
-      <span className="liz-bt__kind">{l.label}</span>
-      <span className="liz-bt__name">{l.product.name}</span>
-      <span className="liz-bt__buys">{l.buys}</span>
-      {l.note && <span className="liz-bt__note">{l.note}</span>}
-      <span className="liz-bt__cost num">{show(l.cost)}</span>
+      <span className="liz-brow__text">
+        <span className="liz-brow__kind">{l.label}</span>
+        <span className="liz-brow__name">{l.product.name}</span>
+        <span className="liz-brow__buys">
+          {l.buys}
+          {l.note && <span className="liz-brow__note"> · {l.note}</span>}
+        </span>
+      </span>
+      <span className="liz-brow__cost num">{show(l.cost)}</span>
     </Link>
   )
 }

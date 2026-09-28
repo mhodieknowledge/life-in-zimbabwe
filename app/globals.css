@@ -2254,7 +2254,7 @@ body::-webkit-scrollbar,
 
 @media (max-width: 720px) {
   .liz-vhero { min-height: 520px; }
-  .liz-vhero__inner { padding-top: 72px; }
+  .liz-vhero__inner { padding-top: 24px; }
 }
 
 /* Carousels: scroll-snap, so swipe works with no JavaScript at all and
@@ -4385,65 +4385,43 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   margin-bottom: 12px;
 }
 
-/* Side by side at every width.
-   These stacked into label-left/figure-right rows on a phone, which is
-   readable but makes a five-figure card five rows tall — the whole
-   height of the widget spent on numbers that fit across it. Across, the
-   card is two lines of figures at any width. What gives way under
-   pressure is the arrow, which drops beneath its figure rather than
-   pushing the one next to it off the edge. */
-.liz-stats {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin: 0;
+/* A row per currency or fuel; the figure and its change across. */
+.liz-mtable { width: 100%; border-collapse: collapse; }
+.liz-mtable caption { caption-side: top; text-align: left; }
+.liz-mtable th,
+.liz-mtable td {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--card-border);
+  text-align: right;
+  vertical-align: middle;
 }
-@media (min-width: 480px) { .liz-stats { gap: 22px; } }
-
-.liz-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.liz-stat dt {
+.liz-mtable th:first-child { text-align: left; }
+.liz-mtable thead th {
+  padding: 0 0 8px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.liz-stat dd {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  margin: 0;
-  min-width: 0;
-}
-@media (min-width: 560px) {
-  .liz-stat dd { flex-direction: row; align-items: center; gap: 7px; }
-}
+.liz-mtable tbody th { font-size: 15px; font-weight: 620; color: var(--text); }
+.liz-mtable tbody td { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+.liz-mtable tbody td:last-child { width: 1%; padding-left: 18px; white-space: nowrap; }
+.liz-mtable tbody tr:last-child > * { border-bottom: 0; padding-bottom: 2px; }
 
-.liz-stat__figure {
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.015em;
-  color: var(--text);
-}
-@media (min-width: 480px) { .liz-stat__figure { font-size: 26px; } }
-.liz-stat--accent .liz-stat__figure { color: var(--primary); }
-
-.liz-trend {
+/* Up in green, down in red, as the sign says. */
+.liz-change {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 2px 6px 2px 4px;
+  justify-content: center;
+  min-width: 62px;
+  padding: 3px 9px;
   border-radius: var(--radius-full);
-  font-size: 11.5px;
-  font-weight: 640;
-  background: var(--surface-2);
-  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 680;
+  letter-spacing: 0;
+  color: var(--text-3);
 }
-.liz-trend[data-dir='up'] { background: var(--critical-bg); color: var(--critical); }
-.liz-trend[data-dir='down'] { background: var(--positive-bg); color: var(--positive); }
+.liz-change[data-dir='up'] { background: var(--positive-bg); color: var(--positive); }
+.liz-change[data-dir='down'] { background: var(--critical-bg); color: var(--critical); }
 
 /* --- Your month ---------------------------------------------------- */
 
@@ -6411,75 +6389,70 @@ main:has(> .liz-basketpage) + .liz-footer { margin-top: 0; }
 .liz-bp__group-title { font-size: 18px; font-weight: 660; color: var(--text); }
 .liz-bp__group-total { font-size: 15px; font-weight: 700; color: var(--text-2); }
 
-/* Two columns on a phone, as asked; more as the screen allows. */
-.liz-bp__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+/* A list, read down like a shopping list: one card per aisle, a row
+   per line, the price hard right where a price belongs. */
+.liz-bp__list {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-@media (min-width: 720px) { .liz-bp__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
-@media (min-width: 1080px) { .liz-bp__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.liz-bp__grid > li { display: flex; min-width: 0; }
-
-.liz-bt {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 12px;
   border: 1px solid var(--card-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--card);
+  box-shadow: var(--elev-1);
+  overflow: hidden;
+}
+.liz-bp__list > li + li { border-top: 1px solid var(--card-border); }
+
+.liz-brow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
   color: inherit;
   text-decoration: none;
-  box-shadow: var(--elev-1);
-  transition: border-color var(--dur-fast) var(--ease);
+  transition: background var(--dur-fast) var(--ease);
 }
-a.liz-bt:hover { border-color: var(--primary); }
-a.liz-bt:hover .liz-bt__name { color: var(--primary); }
-a.liz-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.liz-bt__media {
+a.liz-brow:hover { background: var(--canvas); }
+a.liz-brow:hover .liz-brow__name { color: var(--primary); }
+a.liz-brow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.liz-brow__media {
   position: relative;
   display: block;
-  aspect-ratio: 4 / 3;
-  margin-bottom: 8px;
-  border-radius: 10px;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--canvas);
 }
-.liz-bt__media img { object-fit: contain; padding: 8px; }
-@media (min-width: 720px) { .liz-bt__media { aspect-ratio: auto; height: 140px; } }
-.liz-bt__kind {
+.liz-brow__media img { object-fit: contain; padding: 5px; }
+.liz-brow__media--empty { display: flex; align-items: center; justify-content: center; color: var(--text-3); }
+.liz-brow__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.liz-brow__kind {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-3);
 }
-.liz-bt__name {
-  display: -webkit-box;
-  min-height: 2.6em;
-  overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 580;
+.liz-brow__name {
+  font-size: 14.5px;
+  font-weight: 600;
   line-height: 1.3;
   color: var(--text);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   transition: color var(--dur-fast) var(--ease);
 }
-.liz-bt__buys { font-size: 12.5px; color: var(--text-2); }
-.liz-bt__note { font-size: 11.5px; line-height: 1.35; color: var(--caution); }
-.liz-bt__cost { margin-top: auto; padding-top: 6px; font-size: 17px; font-weight: 720; color: var(--text); }
-/* A line with no price keeps its place in the aisle, but small: it is
-   named so the total is not mistaken for the whole basket, not shown
-   off. */
-.liz-bt--missing { justify-content: center; border-style: dashed; background: transparent; box-shadow: none; }
-.liz-bt--missing .liz-bt__name { display: flex; align-items: center; gap: 5px; min-height: 0; color: var(--text-3); }
+.liz-brow__buys { font-size: 12.5px; color: var(--text-2); }
+.liz-brow__note { color: var(--caution); }
+.liz-brow__cost { font-size: 16px; font-weight: 720; white-space: nowrap; color: var(--text); }
+.liz-brow__cost--none { color: var(--text-3); font-weight: 500; }
+.liz-brow--missing .liz-brow__name { color: var(--text-3); font-weight: 520; }
+@media (min-width: 600px) {
+  .liz-brow { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 16px; padding: 14px 20px; }
+  .liz-brow__media { width: 60px; height: 60px; }
+  .liz-brow__cost { font-size: 17px; }
+}
 
 
 /* ==========================================================================
@@ -6661,3 +6634,73 @@ a.liz-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px;
 .liz-legal__body li { margin-bottom: 8px; font-size: 16px; line-height: 1.6; }
 .liz-legal__body strong { color: var(--text); font-weight: 650; }
 .liz-legal__body a { color: var(--primary); }
+
+/* ==========================================================================
+   The banner's key figures
+   ========================================================================== */
+
+/* Figures above the headline on a phone, filling the sky the photo
+   left empty; beside it on a wide screen, where the empty side was. */
+.liz-vhero__inner { display: grid; gap: 26px; align-content: end; }
+@media (min-width: 1000px) {
+  .liz-vhero__inner {
+    grid-template-columns: minmax(0, 620px) minmax(0, 460px);
+    justify-content: space-between;
+    align-items: end;
+  }
+  .liz-vhero__inner > .liz-hfigs { order: 2; }
+}
+
+.liz-hfigs {
+  padding: 14px 16px 12px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: var(--radius-lg);
+  background: rgb(10 16 30 / 0.42);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  color: #fff;
+}
+.liz-hfigs__grid {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px 14px;
+  margin: 0;
+}
+.liz-hfig { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.liz-hfig dd { margin: 0; }
+.liz-hfig__label {
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.72);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liz-hfig__value { font-size: 20px; font-weight: 740; line-height: 1.2; letter-spacing: -0.01em; color: #fff; }
+.liz-hfig__foot { font-size: 12px; line-height: 1.3; }
+.liz-hfig__sub { color: rgb(255 255 255 / 0.6); }
+.liz-hfig__change { font-weight: 700; }
+.liz-hfig__change[data-dir='up'] { color: #5fd49a; }
+.liz-hfig__change[data-dir='down'] { color: #ff8f8f; }
+@media (min-width: 600px) {
+  .liz-hfigs { padding: 18px 20px 14px; }
+  .liz-hfig__value { font-size: 24px; }
+}
+
+.liz-hfigs__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: rgb(255 255 255 / 0.86);
+  text-decoration: none;
+}
+.liz-hfigs__more:hover { color: #fff; }
+.liz-hfigs__more:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

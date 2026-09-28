@@ -1,5 +1,6 @@
 import { homePower, homeEssentials, todaySnapshot, conversionRates, familyMonth } from '@/lib/home-data'
 import { Hero } from '@/components/home/Hero'
+import { heroFigures } from '@/components/home/HeroFigures'
 import { AskBar } from '@/components/home/AskBar'
 import { BasketCard } from '@/components/home/BasketCard'
 import { PowerCard } from '@/components/home/PowerCard'
@@ -8,7 +9,7 @@ import { MarketCard } from '@/components/home/MarketCard'
 import { AskCards } from '@/components/home/AskCards'
 import { StatCarousel } from '@/components/home/StatCarousel'
 import { MonthCard, FxFromUrl } from '@/components/home/Remembered'
-import { homeStatSlides } from '@/lib/stats'
+import { homeStatSlides, statistics } from '@/lib/stats'
 import { soft } from '@/lib/errors'
 
 /**
@@ -59,12 +60,13 @@ export default async function Home() {
   /* Each card is independent. One card's data failing costs that card,
      not the page — the banner, the question box and the planner link
      need no data at all. */
-  const [power, today, fx, slides, basket] = await Promise.all([
+  const [power, today, fx, slides, basket, stats] = await Promise.all([
     soft('home:power', homePower),
     soft('home:today', todaySnapshot),
     soft('home:fx', conversionRates),
     soft('home:stats', homeStatSlides),
     soft('home:basket', () => homeEssentials(2, 2)),
+    soft('home:statistics', statistics),
   ])
 
   /* Nothing at all came back: the database is unreachable. Throwing here
@@ -80,7 +82,7 @@ export default async function Home() {
 
   return (
     <div className="liz-home">
-      <Hero />
+      <Hero figures={heroFigures(today, stats)} />
 
       <AskBar />
 

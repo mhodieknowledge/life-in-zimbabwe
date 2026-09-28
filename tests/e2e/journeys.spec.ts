@@ -93,6 +93,27 @@ test('the homepage is a board of cards, each one leading with its figure', async
   ).toBeGreaterThanOrEqual(34)
 })
 
+test('the banner carries the day\'s key figures: rates, fuel and inflation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/')
+
+  const figs = page.locator('.liz-vhero .liz-hfig')
+  expect(await figs.count()).toBeGreaterThanOrEqual(4)
+  const labels = (await page.locator('.liz-hfig__label').allInnerTexts()).join(' | ')
+  expect(labels).toMatch(/ZiG per US\$/)
+  expect(labels).toMatch(/Diesel|Petrol/)
+  expect(labels).toMatch(/Inflation/)
+
+  /* On a phone, in the empty sky above the headline rather than under it. */
+  const panel = (await page.locator('.liz-hfigs').boundingBox())!
+  const h1 = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+  expect(panel.y + panel.height).toBeLessThanOrEqual(h1.y + 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  /* A change is signed, as in the market table. */
+  for (const t of await page.locator('.liz-hfig__change').allInnerTexts()) expect(t.trim()).toMatch(/^[+−]\d+\.\d%$/)
+})
+
 test('there is one button below the banner, and it is not on a card', async ({ page }) => {
   await open(page, '/')
 
@@ -196,12 +217,12 @@ test('the basket card shows its three dearest lines and opens the whole basket',
   await expect(page.locator('.liz-bp__figure .liz-money__usd')).toHaveText(total)
 })
 
-test('the basket page adds up, aisle by aisle, in two columns on a phone', async ({ page }) => {
+test('the basket page adds up, aisle by aisle, a row per item', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/baskets/medium-family')
 
   const money = (t: string) => Number(t.replace(/[^0-9.]/g, ''))
-  const tiles = await page.locator('.liz-bt__cost .liz-money__usd').allInnerTexts()
+  const tiles = await page.locator('.liz-brow__cost .liz-money__usd').allInnerTexts()
   expect(tiles.length).toBeGreaterThan(3)
   const total = money(await page.locator('.liz-bp__figure .liz-money__usd').innerText())
   expect(Math.abs(tiles.reduce((s, t) => s + money(t), 0) - total)).toBeLessThan(0.05)
@@ -213,15 +234,15 @@ test('the basket page adds up, aisle by aisle, in two columns on a phone', async
   for (let i = 0; i < n; i++) {
     const g = groups.nth(i)
     const sub = money(await g.locator('.liz-bp__group-total .liz-money__usd').innerText())
-    const sum = (await g.locator('.liz-bt__cost .liz-money__usd').allInnerTexts()).reduce((s, t) => s + money(t), 0)
+    const sum = (await g.locator('.liz-brow__cost .liz-money__usd').allInnerTexts()).reduce((s, t) => s + money(t), 0)
     expect(Math.abs(sum - sub)).toBeLessThan(0.05)
   }
 
-  /* Two tiles to a row on a phone. */
-  const first = (await page.locator('.liz-bt').nth(0).boundingBox())!
-  const second = (await page.locator('.liz-bt').nth(1).boundingBox())!
-  expect(Math.abs(first.y - second.y)).toBeLessThan(2)
-  expect(second.x).toBeGreaterThan(first.x + first.width - 1)
+  /* Read down, like a shopping list: each item is its own row. */
+  const first = (await page.locator('.liz-brow').nth(0).boundingBox())!
+  const second = (await page.locator('.liz-brow').nth(1).boundingBox())!
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1)
+  expect(Math.abs(first.x - second.x)).toBeLessThan(2)
 
   /* And it does not drag the page sideways. */
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
@@ -249,7 +270,7 @@ test('a basket goes into the planner, or you build your own', async ({ page }) =
     '/plan?open=food&pick=manual',
   )
 
-  const lines = await page.locator('a.liz-bt').count()
+  const lines = await page.locator('a.liz-brow').count()
   await page.getByRole('link', { name: /use this basket in my month/i }).click()
   await expect(page).toHaveURL(/\/plan\?.*basketId=medium-family/)
   await expect(page).toHaveURL(/open=food/)
@@ -352,23 +373,20 @@ test('market overview carries all three currencies the feed publishes', async ({
   await expect(market.getByRole('link', { name: /all rates/i })).toHaveAttribute('href', '/data/currency')
 })
 
-test('the market card reads across, not down', async ({ page }) => {
-  /* Five figures stacked as rows is five rows of card on a phone, for
-     numbers that fit across it. The three currencies share one line. */
+test('the market card is a table: a row per currency, the rate and its change across', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
 
-  const stats = page.locator('.liz-market__group').first().locator('.liz-stat')
-  expect(await stats.count()).toBe(3)
+  const rates = page.locator('.liz-market .liz-mtable--rates')
+  expect(await rates.locator('thead th').allInnerTexts()).toEqual(['Currency', 'Rate', 'Change'])
+  expect(await rates.locator('tbody th').allInnerTexts()).toEqual(['ZiG', 'ZAR', 'BWP'])
 
-  const tops = await stats.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
-  expect(new Set(tops).size).toBe(1)
+  /* The fuel below it, the same way. */
+  const fuel = page.locator('.liz-market .liz-mtable--fuel')
+  if (await fuel.count()) expect(await fuel.locator('thead th').allInnerTexts()).toEqual(['Fuel', 'Price', 'Change'])
 
-  // And no figure is cut off to achieve it.
-  const clipped = await page
-    .locator('.liz-stat__figure')
-    .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length)
-  expect(clipped).toBe(0)
+  /* And it fits a phone without scrolling sideways. */
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('every rate on the board is an official one, quoted per US dollar', async ({ page }) => {
@@ -377,29 +395,30 @@ test('every rate on the board is an official one, quoted per US dollar', async (
   /* Three currencies against one base. Mixing a USD/ZWG rate with a
      ZAR/ZWG cross would put three numbers under one heading that cannot
      be read against each other. */
-  const group = page.locator('.liz-market__group').first()
-  await expect(group.locator('.liz-market__group-label')).toContainText(/one us dollar/i)
-  expect(await group.locator('.liz-stat').count()).toBe(3)
+  const rates = page.locator('.liz-market .liz-mtable--rates')
+  await expect(rates.locator('caption')).toContainText(/one us dollar/i)
+  expect(await rates.locator('tbody tr').count()).toBe(3)
 })
 
-test('a trend arrow is only drawn where there is an earlier reading', async ({ page }) => {
+test('a change is a signed percentage, green up and red down, and only where there is an earlier reading', async ({ page }) => {
   await open(page, '/')
 
-  /* An arrow is a claim, and the easiest kind to fake — a flat grey
-     dash looks like data and costs nothing to render. We hold 265 dated
-     observations of the official rate and exactly one of the cash rate,
-     so one of these carries a direction and the other must not. */
-  const stat = (label: string) => page.locator('.liz-stat').filter({ hasText: label })
-
-  await expect(stat('Cash').locator('.liz-trend')).toHaveCount(0)
-  await expect(stat('Gap').locator('.liz-trend')).toHaveCount(0)
-
-  /* And where one is drawn, it is a real percentage rather than a
-     placeholder. */
-  const trends = page.locator('.liz-trend')
-  for (let i = 0; i < (await trends.count()); i++) {
-    await expect(trends.nth(i)).toContainText(/\d+\.\d%/)
+  const cells = page.locator('.liz-market .liz-change')
+  expect(await cells.count()).toBeGreaterThan(0)
+  for (let i = 0; i < (await cells.count()); i++) {
+    const c = cells.nth(i)
+    const dir = await c.getAttribute('data-dir')
+    const text = (await c.innerText()).trim()
+    if (dir === 'up') expect(text).toMatch(/^\+\d+\.\d%$/)
+    else if (dir === 'down') expect(text).toMatch(/^−\d+\.\d%$/)
+    else if (dir === 'flat') expect(text).toBe('0.0%')
+    else expect(text).toBe('—')
   }
+
+  const color = async (dir: string) =>
+    page.locator(`.liz-market .liz-change[data-dir=${dir}]`).first().evaluate((el) => getComputedStyle(el).color)
+  if (await page.locator('.liz-market .liz-change[data-dir=up]').count()) expect(await color('up')).toBe('rgb(27, 138, 90)')
+  if (await page.locator('.liz-market .liz-change[data-dir=down]').count()) expect(await color('down')).toBe('rgb(201, 59, 59)')
 })
 
 test('the removed pages redirect rather than breaking', async ({ page }) => {
