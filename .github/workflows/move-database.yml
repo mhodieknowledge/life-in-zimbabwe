@@ -1,0 +1,147 @@
+name: Move to a new database
+
+# For when the Turso database is locked (the free plan's monthly reads are
+# used up) and the site has to run from a new database today rather than
+# when the quota resets. docs/DEPLOYMENT.md walks through it.
+#
+#   1. Create the new database, and a token for it.
+#   2. Add them as the secrets NEW_TURSO_DATABASE_URL and NEW_TURSO_AUTH_TOKEN.
+#   3. Run this. It copies everything from the current database (the
+#      TURSO_DATABASE_URL and TURSO_AUTH_TOKEN secrets) into the new one,
+#      then builds the site's views there. If the old database will not
+#      give up its data, it fills the new one from the sources instead.
+#   4. Point Vercel and the TURSO_* secrets at the new database, and
+#      redeploy. The run's summary lists exactly what to change.
+#
+# The old database is only read, never written. Safe to run again: rows
+# already copied are skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      fallback:
+        description: 'If the old database will not give up its data, fill the new one from the sources instead'
+        type: boolean
+        default: true
+
+# Never alongside a collection.
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    # A copy takes minutes; filling from the sources, most of an hour.
+    timeout-minutes: 120
+
+    env:
+      FROM_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      FROM_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      TO_DATABASE_URL: ${{ secrets.NEW_TURSO_DATABASE_URL }}
+      TO_AUTH_TOKEN: ${{ secrets.NEW_TURSO_AUTH_TOKEN }}
+
+    steps:
+      - name: Check the secrets
+        run: |
+          missing=""
+          [ -n "$TO_DATABASE_URL" ] || missing="$missing NEW_TURSO_DATABASE_URL"
+          [ -n "$TO_AUTH_TOKEN" ] || missing="$missing NEW_TURSO_AUTH_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Add the new database first, under Settings → Secrets and variables → Actions:$missing"
+            exit 1
+          fi
+          if [ -z "$FROM_DATABASE_URL" ]; then
+            echo "::warning::TURSO_DATABASE_URL is not set, so there is nothing to copy from."
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Copy everything from the old database
+        id: copy
+        run: |
+          if [ -z "$FROM_DATABASE_URL" ]; then
+            echo "copied=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=0
+          node --import tsx scripts/move-database.mts || code=$?
+          if [ "$code" = 0 ]; then
+            echo "copied=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = 3 ]; then
+            echo "copied=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The old database would not give up its data. Its prices stay there until it unlocks."
+          else
+            exit "$code"
+          fi
+
+      - name: Stop, with nothing copied
+        if: ${{ steps.copy.outputs.copied == 'false' && !inputs.fallback }}
+        run: |
+          echo "::error::Nothing was copied, and filling from the sources was switched off."
+          exit 1
+
+      # A new database with none of the old history, but with today's
+      # prices, rates and statistics. The shop crawl reads its whole
+      # catalogue this once rather than the daily third.
+      - name: Fill from the sources instead
+        if: ${{ steps.copy.outputs.copied == 'false' && inputs.fallback }}
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.NEW_TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.NEW_TURSO_AUTH_TOKEN }}
+          INGEST_USER_AGENT: ${{ vars.INGEST_USER_AGENT }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          COLLECTOR_BUDGET_MS: '1200000'
+          TM_PAGES_PER_RUN: '1200'
+        run: |
+          npx tsx scripts/migrate.mts
+          npx tsx scripts/seed.ts
+          # One source failing must not cost the rest: what they wrote stays.
+          npx tsx scripts/ingest.ts || echo "::warning::Some collectors failed; everything the others collected is kept."
+
+      - name: Create the administrator
+        if: ${{ steps.copy.outputs.copied == 'false' && inputs.fallback }}
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.NEW_TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.NEW_TURSO_AUTH_TOKEN }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$ADMIN_EMAIL" ] || [ -z "$ADMIN_PASSWORD" ]; then
+            echo "::warning::ADMIN_EMAIL or ADMIN_PASSWORD not set, so no admin account was created. Add both and run 'Set up the database' with collecting switched off."
+            exit 0
+          fi
+          npx tsx scripts/create-admin.mts "$ADMIN_EMAIL" "$ADMIN_PASSWORD" admin
+
+      - name: Build the site's views
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.NEW_TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.NEW_TURSO_AUTH_TOKEN }}
+        run: node --import tsx scripts/build-snapshots.mts
+
+      - name: What to change now
+        env:
+          COPIED: ${{ steps.copy.outputs.copied }}
+        run: |
+          {
+            if [ "$COPIED" = "true" ]; then
+              echo "## Everything was copied to the new database"
+            else
+              echo "## The new database was filled from the sources"
+              echo
+              echo "The old database's history (older shop prices, contributions, accounts) stays in it until Turso unlocks it."
+            fi
+            echo
+            echo "Now point the site at it:"
+            echo
+            echo "1. **Vercel** → Project → Settings → Environment Variables: set \`TURSO_DATABASE_URL\` and \`TURSO_AUTH_TOKEN\` (Production) to the same values as \`NEW_TURSO_DATABASE_URL\` and \`NEW_TURSO_AUTH_TOKEN\`."
+            echo "2. **Vercel** → Deployments → ⋯ on the latest → **Redeploy**. The site comes back when it finishes."
+            echo "3. **GitHub** → Settings → Secrets and variables → Actions: set \`TURSO_DATABASE_URL\` and \`TURSO_AUTH_TOKEN\` to the new values too, so the collectors write to the new database. Then delete the two \`NEW_\` secrets."
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"

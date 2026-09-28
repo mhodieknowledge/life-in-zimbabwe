@@ -150,6 +150,31 @@ need the database show an error page with a retry button. Deploys still
 go through. The quota resets on the 1st. To unblock sooner, upgrade the
 Turso plan for a month. Then run **Collect prices** by hand to catch up.
 
+### Or move to a new database the same day
+
+A locked database refuses queries, but it can usually still be pulled
+whole as a replica, which is a different path. **Move to a new database**
+(`.github/workflows/move-database.yml`) does that:
+
+1. **Create the new database.** Turso → Create Database, in the region
+   nearest your Vercel functions. Copy its URL (`libsql://…`), then
+   Create Token, with read and write access and no expiry.
+2. **GitHub → Settings → Secrets and variables → Actions:** add them as
+   `NEW_TURSO_DATABASE_URL` and `NEW_TURSO_AUTH_TOKEN`. Leave the
+   `TURSO_*` secrets alone; that is where it copies from.
+3. **Actions → Move to a new database → Run workflow.** It copies every
+   table into the new database (minutes) and builds the site's views. If
+   the old database will not give up its data, it fills the new one from
+   the sources instead (most of an hour): today's prices, rates and
+   statistics, without the old history, which stays in the old database
+   until it unlocks.
+4. **Switch over**, as the run's summary lists: set `TURSO_DATABASE_URL`
+   and `TURSO_AUTH_TOKEN` to the new values in Vercel, then Redeploy; set
+   them in GitHub too; then delete the two `NEW_` secrets.
+
+The old database is only ever read. Running it again is safe: rows
+already copied are skipped.
+
 ## Running it somewhere else
 
 The same code runs on any server with a disk, with the database as a local
