@@ -100,10 +100,6 @@ async function renderBasket(id: string) {
           <div className="liz-bp__intro">
             <p className="liz-bp__eyebrow">A month&rsquo;s shopping for {people(view.people)}</p>
             <h1 className="liz-bp__title">{view.label}</h1>
-            <p className="liz-bp__blurb">
-              {view.blurb}. {view.lineCount} lines, each the middle-priced product in its pack on today&rsquo;s
-              supermarket shelves.
-            </p>
           </div>
 
           <div className="liz-bp__total">
@@ -113,7 +109,7 @@ async function renderBasket(id: string) {
             </div>
             <p className="liz-bp__figure num">{show(view.total)}</p>
             <p className="liz-bp__meta">
-              {priced} of {view.lineCount} lines priced{asOf ? ` · prices to ${asOf}` : ''}
+              {priced} of {view.lineCount} items{asOf ? ` · ${asOf}` : ''}
             </p>
           </div>
         </header>
@@ -146,10 +142,7 @@ async function renderBasket(id: string) {
         {view.missing.length > 0 && (
           <p className="liz-bp__missing">
             <Icon name="info" size={16} />
-            <span>
-              No shop we read has a current price for {list(view.missing.map((m) => m.toLowerCase()))} today, so{' '}
-              {view.missing.length === 1 ? 'it is' : 'they are'} not in the total.
-            </span>
+            <span>Not priced today: {list(view.missing.map((m) => m.toLowerCase()))}</span>
           </p>
         )}
 
@@ -169,11 +162,6 @@ async function renderBasket(id: string) {
           </section>
         ))}
 
-        <p className="liz-bp__foot">
-          Quantities are for one month. Each price is the middle of what the shops we read charge for that
-          pack, so one shop&rsquo;s mistyped price does not become the basket&rsquo;s. Tap a product to
-          compare it across shops.
-        </p>
       </div>
     </div>
   )

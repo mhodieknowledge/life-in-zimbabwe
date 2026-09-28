@@ -119,15 +119,6 @@ export default async function TrendsPage({
               format={(v) => (v >= 1000 ? v.toFixed(0) : v.toFixed(2))}
               height={300}
             />
-            {series.otherBases.length > 0 && (
-              <p className="t-xs liz-sec__note" style={{ marginTop: 10 }}>
-                Plotted in {basis}. This item is also held as{' '}
-                {series.otherBases
-                  .map((o) => `${o.currency}${o.unit ? ` per ${unitName(o.unit)}` : ''} (${o.months} month${o.months === 1 ? '' : 's'})`)
-                  .join(', ')}
-                . Those are a different measurement, not a different price, so they are not drawn on this line.
-              </p>
-            )}
             {crossesEra && (
               <Meta parts={[`ZWL and ZiG values are not comparable · changed ${REDENOMINATION.date}`]} />
             )}
@@ -162,11 +153,6 @@ export default async function TrendsPage({
               </Card>
             ))}
           </div>
-          <p className="t-xs liz-sec__note" style={{ marginTop: 12 }}>
-            Published by the Zimbabwe National Statistics Agency and reproduced here unchanged. It
-            measures a national basket over a month; nothing on this page above or below it is the
-            same measurement, and none of them explains another.
-          </p>
         </section>
       )}
 
@@ -191,11 +177,8 @@ export default async function TrendsPage({
                 <p className="t-metric num" style={{ marginTop: 4 }}>{spread.spreadPct.toFixed(0)}%</p>
               </div>
             </div>
-            <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 14 }}>
-              Both are ZiG to one US dollar on {fmtDate(spread.observedAt)}. This site converts at
-              the official rate throughout;{' '}
-              <Link href="/data/currency">the rates page</Link> lets you read any figure at another
-              basis and says what each one is.
+            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 14 }}>
+              ZiG per US dollar, {fmtDate(spread.observedAt)}
             </p>
           </Card>
         </section>

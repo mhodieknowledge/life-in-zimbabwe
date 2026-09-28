@@ -58,8 +58,7 @@ export function BasketPanel({
             Your basket · {count} {count === 1 ? 'item' : 'items'}
           </p>
           <p className="t-xs" style={{ color: 'var(--text-2)', marginTop: 3 }}>
-            Priced for a month, for {people} {people === 1 ? 'person' : 'people'}. Quantities are
-            worked out from what a household this size gets through unless you set them.
+            A month, {people} {people === 1 ? 'person' : 'people'}
           </p>
         </div>
         <Link href={clearHref} className="liz-basket__clear">Empty it</Link>
@@ -94,11 +93,8 @@ export function BasketPanel({
           "no price for Kapenta" is a gap they can close in a minute. */}
       {unpriced.length > 0 && (
         <p className="liz-basket__gap">
-          No current price for {unpriced.slice(0, 4).join(', ')}
-          {unpriced.length > 4 ? ` and ${unpriced.length - 4} more` : ''}
-          {lines.length > 0
-            ? `, so ${unpriced.length === 1 ? 'it is' : 'they are'} not in the total below — the real cost is higher.`
-            : '. Nothing in this basket can be priced yet.'}{' '}
+          Not priced today: {unpriced.slice(0, 4).join(', ')}
+          {unpriced.length > 4 ? ` and ${unpriced.length - 4} more` : ''}.{' '}
           <Link href="/contribute" className="liz-link">Know what they cost?</Link>
         </p>
       )}

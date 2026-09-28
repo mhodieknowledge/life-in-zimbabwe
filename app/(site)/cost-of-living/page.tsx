@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { categorySummaries, countForCategories, headlineInflation } from '@/lib/db/queries'
-import { EXPLORE_GROUPS, categoryIcon, categorySubtitle } from '@/lib/taxonomy'
+import { EXPLORE_GROUPS, categoryIcon } from '@/lib/taxonomy'
 import { relativeAge } from '@/lib/format'
 import { PageHeader, SectionHeader, Card, Icon, Chip } from '@/components/ui'
 import { CategoryTile, StatusChip, freshnessToStatus } from '@/components/data'
@@ -55,7 +55,6 @@ async function renderExplorePage() {
               <CategoryTile
                 key={g.id}
                 name={g.name}
-                hint={g.hint}
                 icon={g.icon}
                 href={g.href}
                 count={count || undefined}
@@ -85,9 +84,6 @@ async function renderExplorePage() {
 
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <p className="t-body" style={{ fontWeight: 600 }}>{c.name}</p>
-                  <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>
-                    {categorySubtitle(c.id) ?? `${c.currentCount} prices`}
-                  </p>
                 </div>
 
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>

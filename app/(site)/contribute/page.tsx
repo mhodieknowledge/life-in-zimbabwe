@@ -57,15 +57,6 @@ async function submit(formData: FormData) {
    local about, and the budget engine says which categories it had to
    leave out. Close one and the ask disappears on its own. */
 
-const PIPELINE = [
-  ['Validated', 'Plausible value, sane unit price, a currency that existed on the date.'],
-  ['Deduplicated', 'A matching report corroborates rather than double-counts.'],
-  ['Compared', 'A sharp outlier is held for review, not discarded.'],
-  ['Scored', 'Confidence starts below an official source and decays with age.'],
-  ['Moderated', 'A person checks it before it appears anywhere public.'],
-  ['Shown as a shopper report', 'Marked as coming from someone who was there, not from a price list.'],
-]
-
 export default async function ContributePage({
   searchParams,
 }: {
@@ -137,7 +128,6 @@ export default async function ContributePage({
             <FieldGrid>
               <Field
                 label="What was it?"
-                hint="Write it the way it is on the shelf — “Mealie meal 10kg”, “Bread Lobels”, “Rent, 2-bed flat”. We work out the rest."
                 span
               >
                 <TextInput name="itemName" required placeholder="Mealie meal 10kg" defaultValue={prefillItem} />
@@ -202,17 +192,17 @@ export default async function ContributePage({
               <Field label="Date you saw it">
                 <TextInput type="date" name="observedAt" required defaultValue={today} max={today} />
               </Field>
-              <Field label="Shop or seller" hint="Optional." span>
+              <Field label="Shop or seller" hint="Optional" span>
                 <TextInput name="retailerName" placeholder="OK Mbare" />
               </Field>
             </FieldGrid>
 
             <p className="t-label" style={{ margin: '28px 0 16px' }}>Anything else</p>
             <FieldGrid>
-              <Field label="Note" hint="Optional — anything needed to read the figure correctly." span>
+              <Field label="Note" hint="Optional" span>
                 <Textarea name="note" maxLength={500} rows={3} placeholder="Promotion price, ends Friday" />
               </Field>
-              <Field label="Link to evidence" hint="Optional — a receipt photo or listing." span>
+              <Field label="Link to evidence" hint="Optional" span>
                 <TextInput type="url" name="evidenceUrl" placeholder="https://" />
               </Field>
             </FieldGrid>
@@ -221,9 +211,6 @@ export default async function ContributePage({
               <Button type="submit" variant="filled" size="lg" full trailingIcon="arrow_forward">Submit</Button>
             </div>
 
-            <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 12 }}>
-              Only a hashed identifier is stored, to stop bulk submissions. Never your address.
-            </p>
           </form>
         </Card>
 
@@ -231,10 +218,7 @@ export default async function ContributePage({
           <SectionHeader title="Most useful right now" />
           <Card variant="outlined" padding={18}>
             {gaps.length === 0 ? (
-              <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                Nothing is currently blocking a budget. Anything you send still sharpens what is
-                here — a second price on a figure we hold on one is worth more than it sounds.
-              </p>
+              <p className="t-sm" style={{ color: 'var(--text-2)' }}>Nothing urgent.</p>
             ) : (
               gaps.map((g) => (
                 <a
@@ -244,7 +228,6 @@ export default async function ContributePage({
                 >
                   <div style={{ minWidth: 0 }}>
                     <p className="t-body" style={{ fontWeight: 600 }}>{g.label}</p>
-                    <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 1 }}>{g.why}</p>
                   </div>
                   <StatusChip status={g.severity === 'blocking' ? 'none' : 'thin'} />
                 </a>
@@ -252,43 +235,6 @@ export default async function ContributePage({
             )}
           </Card>
 
-          <div style={{ marginTop: 28 }}>
-            <SectionHeader title="What happens to it" />
-            <Card variant="outlined" padding={18}>
-              <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {PIPELINE.map(([t, d], i) => (
-                  <li key={t} style={{ display: 'flex', gap: 12 }}>
-                    <span
-                      className="t-xs num"
-                      style={{
-                        flexShrink: 0, width: 22, height: 22, borderRadius: 'var(--radius-full)',
-                        background: 'var(--surface-2)', color: 'var(--text-3)',
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      }}
-                    >
-                      {i + 1}
-                    </span>
-                    <span style={{ minWidth: 0 }}>
-                      <span className="t-sm" style={{ fontWeight: 650, display: 'block' }}>{t}</span>
-                      <span className="t-xs" style={{ color: 'var(--text-3)' }}>{d}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </Card>
-          </div>
-
-          <div style={{ marginTop: 16 }}>
-            <Disclosure label="Why community reports matter here" icon="info" tone="quiet">
-              <p className="t-sm" style={{ color: 'var(--text-2)' }}>
-                Rent and the weekly shop are two of the biggest lines in any Zimbabwean budget and
-                neither can be collected automatically — property portals disallow it and
-                supermarket catalogues sit behind paths their robots files put off-limits. Please
-                report only prices you have actually seen: a guess submitted in good faith is still
-                a guess, and it would sit in the same table as a receipt.
-              </p>
-            </Disclosure>
-          </div>
         </div>
       </div>
     </div>

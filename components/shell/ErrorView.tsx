@@ -36,8 +36,7 @@ export function ErrorView({
       </span>
       <h1 className="t-h2">This page could not load just now</h1>
       <p className="t-body liz-errorview__text">
-        Something went wrong on our side while fetching the figures. It is usually brief — try again
-        in a moment. Everything else on the site keeps working.
+        Something went wrong fetching the figures. Try again in a moment.
       </p>
       <div className="liz-errorview__actions">
         {reset && (

@@ -1,9 +1,13 @@
 /**
- * App shell — top app bar, navigation, footer.
+ * App shell — top app bar, menu, footer.
  *
- * The mobile navigation is a real Material navigation drawer opened from a
- * menu button, not the desktop link row squeezed into one line. It is built
- * with the checkbox/label pattern so it works without JavaScript.
+ * Five destinations, and only five, in the bar on a desktop and in a
+ * pop-up menu on a phone. Everything else is in the footer.
+ *
+ * The menu is a Material menu: a small surface that drops from the
+ * button it belongs to, not a drawer across the page. It is a native
+ * popover, so it opens and closes without JavaScript, and a tap outside
+ * it or Escape closes it.
  */
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
@@ -12,64 +16,32 @@ import { Logo, Wordmark as Name } from './Logo'
 import { Suspense } from 'react'
 import { RouteFeedback } from './RouteFeedback'
 
-/**
- * Four destinations, one per thing a person comes here to do.
- *
- * There were five, and the fifth was the problem: "Explore" and "What's
- * changing" are both the evidence layer, and putting either in the top
- * row asked a first-time visitor to choose between two doors into the
- * database before they had asked it anything. Prices is the one people
- * actually arrive wanting — what does a thing cost — and it had no
- * primary link at all; it was reachable through "Explore", which is a
- * word for a feeling rather than for a question.
- *
- * So: work out my costs, find what something costs, ask. Trends, market
- * data and the calculators are a tap away in the menu, where the
- * evidence belongs — it is what makes the answer credible, not what the
- * visitor came for.
- */
 const PRIMARY_NAV = [
   { href: '/plan', label: 'My month', icon: 'tune' },
   { href: '/products', label: 'Prices', icon: 'storefront' },
-  { href: '/data', label: 'Today', icon: 'analytics' },
+  { href: '/baskets/medium-family', label: 'Baskets', icon: 'shopping_basket' },
+  { href: '/data', label: 'Data', icon: 'analytics' },
   { href: '/ask', label: 'Ask', icon: 'auto_awesome' },
 ]
 
-/* Short labels. A menu tile is half a phone wide, so "ZiMINDEXbabwe
-   Simulator" wraps to three lines and makes its row twice the height of
-   its neighbours. The pages keep their full names in their own headings,
-   where there is room for them. */
-const DRAWER_NAV = [
-  { href: '/', label: 'Home', icon: 'home' },
-  { href: '/plan', label: 'My month', icon: 'tune' },
-  { href: '/products', label: 'Prices', icon: 'storefront' },
-  { href: '/data', label: 'Today', icon: 'analytics' },
-]
-
-/**
- * Footer columns.
- *
- * A single wrapping row of seven links reflows into a ragged block at
- * every width and reads as a pile. Grouped columns give each link a
- * left edge to line up on, and give the group a name.
- */
 const FOOTER_COLUMNS = [
   {
     title: 'Work it out',
     links: [
       { href: '/plan', label: 'My month' },
+      { href: '/baskets/medium-family', label: 'Food baskets' },
       { href: '/calculators', label: 'Calculators' },
       { href: '/ask', label: 'Ask ZiMINDEX' },
     ],
   },
   {
-    title: 'Prices',
+    title: 'Prices and data',
     links: [
-      { href: '/products', label: 'Prices & basket' },
+      { href: '/products', label: 'Prices' },
+      { href: '/cost-of-living', label: 'Browse by category' },
+      { href: '/trends', label: "What's changing" },
+      { href: '/data', label: 'Markets and statistics' },
       { href: '/data/currency', label: 'Exchange rates' },
-      { href: '/statistics', label: 'Official statistics' },
-      { href: '/cost-of-living', label: 'Explore by category' },
-      { href: '/trends', label: 'Trends' },
     ],
   },
   {
@@ -79,19 +51,6 @@ const FOOTER_COLUMNS = [
       { href: '/contribute', label: 'Contribute a price' },
     ],
   },
-]
-
-/** The evidence layer. Deliberately below the four that matter. */
-const DRAWER_MORE = [
-  { href: '/ask', label: 'Ask ZiMINDEX', icon: 'auto_awesome' },
-  { href: '/data/currency', label: 'Exchange rates', icon: 'currency_exchange' },
-  { href: '/statistics', label: 'Official statistics', icon: 'query_stats' },
-  { href: '/cost-of-living', label: 'Explore by category', icon: 'grid_view' },
-  { href: '/data', label: 'Market data', icon: 'analytics' },
-  { href: '/trends', label: "What's changing", icon: 'trending_up' },
-  { href: '/calculators', label: 'Calculators', icon: 'calculate' },
-  { href: '/contribute', label: 'Contribute a price', icon: 'add_circle' },
-  { href: '/about', label: 'About', icon: 'info' },
 ]
 
 function Wordmark() {
@@ -108,10 +67,7 @@ function Wordmark() {
 export async function TopAppBar() {
   return (
     <>
-      {/* Drawer state lives in a checkbox so navigation works without JS.
-          RouteFeedback unchecks it on arrival, because a checkbox cannot
-          know that the route changed underneath it. */}
-      <input type="checkbox" id="liz-drawer" className="sr-only liz-drawer-toggle" aria-hidden="true" />
+      {/* Closes the menu on arrival, and shows a spinner on a slow tap. */}
       <Suspense fallback={null}><RouteFeedback /></Suspense>
 
       <header className="liz-appbar">
@@ -126,71 +82,29 @@ export async function TopAppBar() {
             ))}
           </nav>
 
-          {/* The theme switch lives in the menu, not up here. The bar has
-              room for the name, four destinations and one button, and a
-              control most people set once did not earn a place beside
-              them. */}
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label
-              htmlFor="liz-drawer"
-              className="liz-menu-btn"
-              aria-label="Open navigation menu"
-              role="button"
-              tabIndex={0}
-            >
-              <Icon name="menu" size={22} />
-            </label>
-          </div>
+          <button
+            type="button"
+            className="liz-menu-btn"
+            popoverTarget="liz-menu"
+            aria-label="Menu"
+            aria-haspopup="menu"
+          >
+            <Icon name="menu" size={22} />
+          </button>
         </div>
       </header>
 
-      {/* Scrim + drawer */}
-      <label htmlFor="liz-drawer" className="liz-scrim" aria-hidden="true" />
-
-      {/* A drawer, not a floating card.
-          It was a panel hovering in the middle of the screen with its
-          destinations laid out as tiles — which reads as a dialogue
-          interrupting you, and a dialogue is the wrong shape for "where
-          else can I go". This is anchored to the edge, full height, and
-          its contents are a list, because navigation is a list. */}
-      <nav className="liz-drawer" aria-label="Navigation">
-        <div className="liz-drawer__head">
-          <Wordmark />
-          <label
-            htmlFor="liz-drawer"
-            className="liz-drawer__close"
-            aria-label="Close menu"
-            role="button"
-            tabIndex={0}
-          >
-            <Icon name="close" size={21} />
-          </label>
-        </div>
-
-        <div className="liz-drawer__body">
-          <p className="liz-drawer__title">Work it out</p>
-          {DRAWER_NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="liz-drawer__link">
-              <Icon name={n.icon} size={19} aria-hidden />
-              <span>{n.label}</span>
-              <Icon name="chevron_right" size={16} aria-hidden />
-            </Link>
+      <nav id="liz-menu" popover="auto" className="liz-menu" aria-label="Menu">
+        <ul className="liz-menu__list">
+          {PRIMARY_NAV.map((n) => (
+            <li key={n.href}>
+              <Link href={n.href} className="liz-menu__item">
+                <Icon name={n.icon} size={20} />
+                <span>{n.label}</span>
+              </Link>
+            </li>
           ))}
-
-          <p className="liz-drawer__title">Prices and data</p>
-          {DRAWER_MORE.map((n) => (
-            <Link key={n.href} href={n.href} className="liz-drawer__link">
-              <Icon name={n.icon} size={19} aria-hidden />
-              <span>{n.label}</span>
-              <Icon name="chevron_right" size={16} aria-hidden />
-            </Link>
-          ))}
-        </div>
-
-        <div className="liz-drawer__foot">
-          <span>Dark mode</span>
-          <ThemeToggle />
-        </div>
+        </ul>
       </nav>
     </>
   )
@@ -202,9 +116,6 @@ export function Footer() {
       <div className="page liz-footer__inner">
         <div className="liz-footer__brand">
           <Wordmark />
-          <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 10, maxWidth: '28ch' }}>
-            Real data. Real context. A living picture of Zimbabwe.
-          </p>
         </div>
 
         {FOOTER_COLUMNS.map((col) => (
@@ -221,6 +132,10 @@ export function Footer() {
         <p className="t-xs" style={{ color: 'var(--text-3)' }}>
           © {new Date().getFullYear()} ZiMINDEX
         </p>
+        <div className="liz-footer__theme">
+          <span>Dark mode</span>
+          <ThemeToggle />
+        </div>
       </div>
     </footer>
   )

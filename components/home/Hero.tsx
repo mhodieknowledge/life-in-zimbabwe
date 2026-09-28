@@ -30,11 +30,6 @@ export function Hero() {
       <div className="page liz-vhero__inner">
         <div className="liz-vhero__copy anim-rise">
           <h1 className="t-display">The intelligence layer for everyday life in Zimbabwe.</h1>
-          <p className="t-body liz-vhero__sub">
-            ZiMINDEX brings together the signals that shape how people live, spend and plan —
-            turning fragmented information into a clearer understanding of the country and the
-            realities of its households.
-          </p>
 
           <div className="liz-vhero__actions">
             <PlanButton />

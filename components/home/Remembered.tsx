@@ -47,11 +47,7 @@ export function MonthCard() {
       <span className="liz-monthcard__text">
         <span className="liz-monthcard__eyebrow">Your month</span>
         <span className="liz-monthcard__title">Build your personal monthly picture</span>
-        <span className="liz-monthcard__sub">
-          {s
-            ? `Picking up where you left off — ${householdLine(s.adults, s.children)}.`
-            : 'Your home, your household, your shopping, your power — worked out line by line.'}
-        </span>
+        {s && <span className="liz-monthcard__sub">{householdLine(s.adults, s.children)}</span>}
       </span>
       <span className="liz-monthcard__go" aria-hidden>
         <Icon name="arrow_forward" size={20} />

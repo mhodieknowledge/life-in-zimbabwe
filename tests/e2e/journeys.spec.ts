@@ -21,7 +21,6 @@ const PUBLIC_PAGES = [
   '/products', '/products?aisle=staples',
   '/baskets/medium-family', '/baskets/survival', '/baskets/premium',
   '/trends', '/data', '/data/currency', '/data/currency?c=zar&view=graph', '/data/currency?c=bwp&range=all',
-  '/statistics',
   '/calculators', '/calculators/electricity', '/calculators/fuel',
   '/ask', '/contribute', '/about',
   // The planner hub, and each panel it opens.
@@ -131,14 +130,12 @@ test('the search bar sits under the banner, not at the foot of the page', async 
   await expect(page.locator('.liz-msg--user').first()).toContainText('What is the cash rate today?')
 })
 
-test('nowhere on the front page is there a city, or a rent, except the sourced one', async ({ page }) => {
+test('nowhere on the front page is there a city, and rent only in the family month', async ({ page }) => {
   await open(page, '/')
 
-  /* The rule this layout was built to keep: a figure wearing a city name
-     is a national number pretending to be a local one. The one rent on
-     the page is the family month's, and it is not national: it is the
-     mean of listed asking rents in one city's suburbs, and it says so,
-     with the listings linked. Everywhere else the rule stands. */
+  /* A figure wearing a city name is a national number pretending to be a
+     local one. The one rent on the page is the family month's, a
+     reference figure from listings (data/reference-rent.ts). */
   const elsewhere = await page.evaluate(() => {
     const band = document.querySelector<HTMLElement>('.liz-familymonth')
     const shown = band?.style.display ?? ''
@@ -148,12 +145,10 @@ test('nowhere on the front page is there a city, or a rent, except the sourced o
     return text
   })
   expect(elsewhere).not.toMatch(/\brent\b/i)
-  expect(elsewhere).not.toMatch(/\b(Harare|Bulawayo|Mutare|Gweru|Kwekwe|Kadoma|Masvingo|Chitungwiza|Chinhoyi)\b/)
+  const body = await page.evaluate(() => document.body.innerText)
+  expect(body).not.toMatch(/\b(Harare|Bulawayo|Mutare|Gweru|Kwekwe|Kadoma|Masvingo|Chitungwiza|Chinhoyi)\b/)
   await expect(page.locator('a[href*="/compare"], a[href*="/cities"]')).toHaveCount(0)
-
-  const band = page.locator('.liz-familymonth')
-  await expect(band.locator('.liz-familymonth__source')).toContainText(/asking rent/i)
-  await expect(band.locator('.liz-familymonth__source a[href^="https://www.propertybook.co.zw/"]')).toHaveCount(1)
+  await expect(page.locator('.liz-familymonth [data-part=rent]')).toContainText(/rent/i)
 })
 
 test('a standard family\'s month is the sum of the parts beside it', async ({ page }) => {
@@ -831,11 +826,10 @@ test('admin is protected', async ({ page }) => {
   await expect(page.locator('text=/sign in/i').first()).toBeVisible()
 })
 
-test('the contribution form is reachable without an account and states the process', async ({ page }) => {
+test('the contribution form is reachable without an account', async ({ page }) => {
   await open(page, '/contribute')
   await expect(page.locator('input[name="itemName"]')).toBeVisible()
   await expect(page.locator('text=/no account needed/i')).toBeVisible()
-  await expect(page.locator('text=/moderat/i').first()).toBeVisible()
 })
 
 test('charts carry text alternatives for screen readers', async ({ page }) => {
@@ -896,39 +890,51 @@ test('nothing overflows at the narrowest supported phone', async ({ page }) => {
   }
 })
 
-test('the menu opens and closes without JavaScript state', async ({ page }) => {
+test('the menu is a small pop-up with the essential links, and closes on a tap outside', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/')
 
-  const menu = page.locator('.liz-drawer')
+  const menu = page.locator('#liz-menu')
   await expect(menu).toBeHidden()
 
   await page.locator('.liz-menu-btn').click()
   await expect(menu).toBeVisible()
 
-  /* A drawer anchored to the edge, and its destinations are a list.
-     They were tiles in a card floating mid-screen, which is the shape
-     of a dialogue interrupting you rather than of navigation. */
-  expect(await menu.locator('.liz-drawer__link').count()).toBeGreaterThanOrEqual(8)
-  await expect(menu.getByRole('link', { name: /explore/i }).first()).toBeVisible()
+  /* A Material menu: a handful of destinations on a surface that drops
+     from the button, not a drawer across the page. */
+  const items = menu.locator('.liz-menu__item')
+  const n = await items.count()
+  expect(n).toBeGreaterThanOrEqual(3)
+  expect(n).toBeLessThanOrEqual(5)
+  const box = (await menu.boundingBox())!
+  expect(box.y).toBeLessThan(120)
+  expect(box.x + box.width).toBeGreaterThan(390 - 40)
+  expect(box.width).toBeLessThan(300)
 
-  /* And the scrim behind it is actually drawn — once its fade-in has
-     run. Read the moment the drawer appears, it is mid-transition, and
-     a single sample read 0.36 on a busy machine. */
-  await expect
-    .poll(async () => Number(await page.locator('.liz-scrim').evaluate((el) => getComputedStyle(el).opacity)))
-    .toBeGreaterThan(0.5)
+  /* A tap outside it closes it. */
+  await page.mouse.click(40, 600)
+  await expect(menu).toBeHidden()
+
+  /* And so does going somewhere from it. */
+  await page.locator('.liz-menu-btn').click()
+  await items.filter({ hasText: 'Prices' }).click()
+  await expect(page).toHaveURL(/\/products/)
+  await expect(menu).toBeHidden()
 })
 
-test('the menu is offered at every width, not only on a phone', async ({ page }) => {
-  /* The inline nav carries four destinations and the menu carries
-     eleven, so hiding the menu on a desktop left seven of them
-     reachable only through the footer. */
+test('on a desktop the essential links are in the bar, and the rest are in the footer', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await open(page, '/')
 
-  await page.locator('.liz-menu-btn').click()
-  await expect(page.locator('.liz-drawer')).toBeVisible()
+  await expect(page.locator('.liz-menu-btn')).toBeHidden()
+  const bar = page.locator('.liz-nav-desktop a')
+  expect(await bar.count()).toBeGreaterThanOrEqual(3)
+  expect(await bar.count()).toBeLessThanOrEqual(5)
+
+  const footer = page.locator('.liz-footer')
+  for (const href of ['/calculators', '/trends', '/data/currency', '/cost-of-living', '/about', '/contribute']) {
+    await expect(footer.locator(`a[href="${href}"]`)).toHaveCount(1)
+  }
 })
 
 test.describe('appearance', () => {
@@ -950,13 +956,12 @@ test.describe('appearance', () => {
     const page = await ctx.newPage()
     await open(page, '/')
 
-    /* The switch lives in the menu; the header carries none. It reports
+    /* The switch is in the footer; the header carries none. It reports
        when its handler is live — clicking before that lands on inert
        markup and silently does nothing. On a device set to dark it
        starts checked, so one flip is the light choice. */
     await expect(page.locator('.liz-appbar [role=switch]')).toHaveCount(0)
-    await page.locator('.liz-menu-btn').click()
-    const sw = page.locator('.liz-drawer__foot [role=switch]')
+    const sw = page.locator('.liz-footer__theme [role=switch]')
     await expect(sw).toHaveAttribute('data-ready', 'true')
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await sw.click()
@@ -971,8 +976,7 @@ test.describe('appearance', () => {
     /* There is no way back to "follow my phone" now, and that is the
        trade a switch makes: two states, no third. Flipping it again is
        an explicit dark, not a return to the device's preference. */
-    await page.locator('.liz-menu-btn').click()
-    const back = page.locator('.liz-drawer__foot [role=switch]')
+    const back = page.locator('.liz-footer__theme [role=switch]')
     await expect(back).toHaveAttribute('data-ready', 'true')
     await expect(back).toHaveAttribute('aria-checked', 'false')
     await back.click()
@@ -981,16 +985,15 @@ test.describe('appearance', () => {
     await ctx.close()
   })
 
-  test('the control is reachable on a phone, in the menu', async ({ browser }) => {
+  test('the control is reachable on a phone, in the footer', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     const page = await ctx.newPage()
     await open(page, '/')
 
-    await page.locator('.liz-menu-btn').click()
-
     /* A switch, not three radio buttons. Nobody arrives wanting to
        decide whether they are following their phone. */
-    const sw = page.locator('.liz-drawer__foot [role=switch]')
+    const sw = page.locator('.liz-footer__theme [role=switch]')
+    await sw.scrollIntoViewIfNeeded()
     await expect(sw).toBeVisible()
     await expect(sw).toHaveAttribute('data-ready', 'true')
 
@@ -1125,7 +1128,7 @@ test.describe('each part of a month prices what was said', () => {
 
 test.describe('the name and the frame', () => {
   test('the site is called ZiMINDEX, with its mark, everywhere', async ({ page }) => {
-    for (const path of ['/', '/about', '/plan', '/statistics']) {
+    for (const path of ['/', '/about', '/plan', '/data']) {
       await open(page, path)
       await expect(page).toHaveTitle(/ZiMINDEX/)
       const body = await page.evaluate(() => document.body.innerText)
@@ -1196,7 +1199,7 @@ test('the statistics carousel moves one figure at a time', async ({ page }) => {
   await expect(page.locator('.liz-car__dot').nth(1)).toHaveAttribute('aria-current', 'true')
   await expect(page.locator('.liz-car__slide').nth(1)).toHaveAttribute('aria-hidden', 'false')
 
-  await expect(car.getByRole('link', { name: /see the statistics/i })).toHaveAttribute('href', '/statistics')
+  await expect(car.getByRole('link', { name: /see the statistics/i })).toHaveAttribute('href', '/data')
 })
 
 test.describe('exchange rates', () => {
@@ -1251,10 +1254,12 @@ test.describe('exchange rates', () => {
   })
 })
 
-test.describe('official statistics', () => {
-  test('inflation, the poverty lines and the provinces, as published', async ({ page }) => {
+test.describe('markets and statistics', () => {
+  test('one page: the market today, then inflation, the poverty lines and the provinces', async ({ page }) => {
     await open(page, '/statistics')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/how prices are moving/i)
+    await expect(page).toHaveURL(/\/data$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/markets and statistics/i)
+    await expect(page.getByRole('heading', { name: 'Market overview' })).toBeVisible()
 
     const tiles = page.locator('.liz-st-tile')
     expect(await tiles.count()).toBeGreaterThanOrEqual(2)
@@ -1275,7 +1280,7 @@ test.describe('official statistics', () => {
   test('the headline tile and the table agree on the latest month', async ({ page }) => {
     /* A derived page must not drift from its own source: the figure on
        the tile is the figure in the table under the chart. */
-    await open(page, '/statistics')
+    await open(page, '/data')
     const tile = (await page.locator('.liz-st-tile__figure').first().innerText()).trim()
     await page.locator('.liz-st-figures summary').click()
     const firstRow = await page.locator('.liz-st-figures tbody tr').first().locator('td').first().innerText()

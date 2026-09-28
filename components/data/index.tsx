@@ -168,7 +168,6 @@ export function MetricWidget({
 
 export function CategoryTile({
   name,
-  hint,
   count,
   icon,
   href,
@@ -176,7 +175,6 @@ export function CategoryTile({
   disabled,
 }: {
   name: string
-  hint: string
   count?: number
   icon: string
   href: string
@@ -210,7 +208,6 @@ export function CategoryTile({
       </div>
 
       <p className="t-h3" style={{ marginTop: 14 }}>{name}</p>
-      <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 2 }}>{hint}</p>
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 12 }}>
         {metric ? (

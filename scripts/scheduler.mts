@@ -70,7 +70,7 @@ const JOBS: Job[] = [
  * Everything in the sitemap is added to these at warm-up time, which is
  * what covers each category page without a list here to keep in step.
  */
-const WARM = ['/', '/products', '/data', '/data/currency', '/statistics', '/trends', '/cost-of-living', '/calculators', '/plan', '/ask']
+const WARM = ['/', '/products', '/data', '/data/currency', '/trends', '/cost-of-living', '/calculators', '/plan', '/ask']
 
 const log = (s: string) => console.log(`${new Date().toISOString()} [scheduler] ${s}`)
 

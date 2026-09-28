@@ -752,7 +752,7 @@ export async function basketView(id: string): Promise<BasketView | null> {
     buys: l.buys,
     /* "as 3 × 1 kg" is already said by what is bought; only a stand-in
        pack is worth a word of its own. */
-    note: l.note?.startsWith('nearest') ? `Asked for ${/^\d/.test(l.wants) ? 'a ' : ''}${l.wants}; this is the nearest` : null,
+    note: l.note?.startsWith('nearest') ? `Nearest to ${l.wants}` : null,
     product: l.product
       ? { id: l.product.id, name: l.product.name, price: Number(l.product.median.toFixed(2)), sources: l.product.sources }
       : null,

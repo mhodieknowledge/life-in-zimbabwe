@@ -37,6 +37,8 @@ const config: NextConfig = {
       { source: '/compare', destination: '/plan', permanent: true },
       { source: '/compare/:from/:to', destination: '/plan', permanent: true },
       { source: '/credits', destination: '/about', permanent: true },
+      /* Official statistics and market data are one page now. */
+      { source: '/statistics', destination: '/data', permanent: true },
     ]
   },
   async headers() {

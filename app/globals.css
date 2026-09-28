@@ -571,131 +571,74 @@ body::-webkit-scrollbar,
   align-items: center;
   justify-content: center;
   width: 44px; height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-full);
+  background: none;
   color: var(--text-2);
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
 }
 .liz-menu-btn:hover { background: var(--surface-2); color: var(--text); }
+.liz-menu-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* The bar carries the same five links from here up. */
+@media (min-width: 900px) { .liz-menu-btn { display: none; } }
 
-/* Shown at every width.
-   It was hidden above 900px, on the reasoning that the inline nav
-   covers a desktop — but the inline nav carries four destinations and
-   the menu carries eleven, so on a desktop the other seven were
-   reachable only through the footer. A menu that exists on a phone and
-   not on a laptop is two different sites. */
-
-/* ---- Navigation drawer ---- */
-.liz-drawer-toggle { position: fixed; opacity: 0; pointer-events: none; }
-
-.liz-scrim {
+/* ---- The menu ----
+   A Material menu: a small raised surface that drops from the button
+   it belongs to, one row per destination. A native popover, so the
+   browser opens it, closes it on a tap outside or Escape, and puts it
+   above everything else. */
+.liz-menu {
   position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgb(0 0 0 / 0.42);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease);
-}
-
-/* A floating card that lands over the page, rather than a panel that
-   slides in from the edge. Fourteen destinations in a column is a list to
-   read; in a grid it is a board to glance at. */
-/* ---- The drawer ----
-   Anchored to the edge and full height. It was a card floating in the
-   middle of the screen with its destinations as tiles, which reads as a
-   dialogue interrupting you — the wrong shape for "where else can I
-   go". Navigation is a list, so this is one. */
-.liz-drawer {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  inline-size: min(320px, 86vw);
+  inset: auto;
+  top: calc(var(--header-h) - 6px);
+  right: 12px;
+  margin: 0;
+  min-width: 212px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--radius-md);
   background: var(--bg);
-  border-inline-start: 1px solid var(--border);
+  color: var(--text);
   box-shadow: var(--elev-3);
-  transform: translateX(101%);
-  visibility: hidden;
-  transition: transform var(--dur) var(--ease), visibility var(--dur) var(--ease);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  transform-origin: top right;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur) var(--ease-emphasised),
+    overlay var(--dur) allow-discrete,
+    display var(--dur) allow-discrete;
 }
-.liz-drawer-toggle:checked ~ .liz-drawer { transform: none; visibility: visible; }
-.liz-drawer-toggle:checked ~ .liz-scrim { opacity: 1; visibility: visible; }
-.liz-drawer-toggle:focus-visible ~ .liz-appbar .liz-menu-btn {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.liz-menu:popover-open { opacity: 1; transform: none; }
+@starting-style {
+  .liz-menu:popover-open { opacity: 0; transform: translateY(-6px) scale(0.96); }
 }
-@media (prefers-reduced-motion: reduce) { .liz-drawer { transition: none; } }
+@media (min-width: 768px) { .liz-menu { right: 28px; } }
+@media (prefers-reduced-motion: reduce) { .liz-menu { transition: none; } }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .liz-menu { background: var(--surface-2); }
+}
+:root[data-theme='dark'] .liz-menu { background: var(--surface-2); }
 
-.liz-drawer__head {
+.liz-menu__list { margin: 0; padding: 0; list-style: none; }
+.liz-menu__item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  block-size: var(--header-h);
-  padding: 0 10px 0 18px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.liz-drawer__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 42px;
-  block-size: 42px;
-  border-radius: var(--radius-full);
-  color: var(--text-2);
-  cursor: pointer;
-}
-.liz-drawer__close:hover { background: var(--surface-2); }
-
-.liz-drawer__body {
-  flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 10px 10px 16px;
-}
-
-.liz-drawer__title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  padding: 14px 10px 6px;
-}
-
-.liz-drawer__link {
-  display: grid;
-  grid-template-columns: 19px minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 13px;
-  padding: 11px 10px;
-  border-radius: var(--radius-sm);
+  gap: 14px;
+  height: 48px;
+  padding: 0 20px 0 16px;
   color: var(--text);
-  text-decoration: none;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 540;
+  text-decoration: none;
   transition: background var(--dur-fast) var(--ease);
 }
-.liz-drawer__link:hover { background: var(--surface); }
-.liz-drawer__link > svg:first-child { color: var(--text-2); }
-.liz-drawer__link > svg:last-child { color: var(--text-3); }
-
-.liz-drawer__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-  font-size: 13.5px;
-  color: var(--text-2);
-}
-
-.liz-drawer-toggle:checked ~ .liz-scrim { touch-action: none; }
+.liz-menu__item svg { color: var(--text-2); }
+.liz-menu__item:hover { background: var(--surface-2); }
+.liz-menu__item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
 /* ---- Appearance switch ----
    Two states with a knob between them, because nobody arrives wanting
@@ -799,9 +742,14 @@ body::-webkit-scrollbar,
 .liz-footer__col a:hover { color: var(--text); }
 
 .liz-footer__base {
-  padding-block: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 14px 22px;
   border-top: 1px solid var(--border);
 }
+.liz-footer__theme { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); }
 
 @media (min-width: 760px) {
   .liz-footer__inner {
@@ -1503,18 +1451,6 @@ body::-webkit-scrollbar,
   .liz-adminbar__user .t-xs.clamp-1 { max-width: 140px; }
 }
 
-/* Drawer items arrive with the panel, not before it. */
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > * {
-  animation: rise var(--dur) var(--ease) both;
-}
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(1) { animation-delay: 60ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(2) { animation-delay: 85ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(3) { animation-delay: 110ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(4) { animation-delay: 135ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(5) { animation-delay: 160ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(6) { animation-delay: 185ms; }
-.liz-drawer-toggle:checked ~ .liz-drawer .liz-drawer__nav > *:nth-child(n+7) { animation-delay: 210ms; }
-
 /* The ticker's pill stays 34px inside a 44px tap target. */
 
 /* --------------------------------------------------------------------------
@@ -1535,7 +1471,6 @@ body::-webkit-scrollbar,
   .liz-crumb,
   .liz-section-action,
   .liz-footer__links a,
-  .liz-drawer__nav a,
   .liz-adminbar__link,
   .liz-sourcelink,
   .liz-hero__ask {
@@ -1740,17 +1675,6 @@ body::-webkit-scrollbar,
   width: 78px;
   text-align: right;
 }
-
-/* Secondary drawer destinations sit below a rule, quieter than the five
-   that carry the product. */
-.liz-drawer__divider {
-  display: block;
-  height: 1px;
-  background: var(--border);
-  margin: 10px 20px;
-}
-.liz-drawer__item--quiet { color: var(--text-2); }
-.liz-drawer__item--quiet .liz-icon { color: var(--text-3); }
 
 /* The hero is a question box now, not a data wall, so it runs one column. */
 .liz-hero__inner--single { grid-template-columns: 1fr; }
@@ -6213,13 +6137,6 @@ main:has(> .liz-home) + .liz-footer { margin-top: 0; }
   .liz-familymonth__figure { font-size: 60px; }
 }
 
-.liz-familymonth__sub {
-  margin-top: 10px;
-  max-width: 60ch;
-  font-size: 14.5px;
-  line-height: 1.5;
-  color: rgb(255 255 255 / 0.78);
-}
 
 /* The three parts as one bar, each as wide as its share. */
 .liz-familymonth__bar {
@@ -6322,13 +6239,6 @@ a.liz-familymonth__link:focus-visible { outline: 2px solid #fff; outline-offset:
 @media (min-width: 800px) { .liz-familymonth__cta { align-self: center; } }
 .liz-familymonth__cta:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgb(0 0 0 / 0.26); }
 .liz-familymonth__cta:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.liz-familymonth__source {
-  max-width: 70ch;
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgb(255 255 255 / 0.66);
-}
-.liz-familymonth__source a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 
 /* The basket card's way to the whole basket. */
 .liz-more__count { color: var(--text-3); font-weight: 560; }
@@ -6393,13 +6303,6 @@ main:has(> .liz-basketpage) + .liz-footer { margin-top: 0; }
   color: var(--text);
 }
 @media (min-width: 600px) { .liz-bp__title { font-size: 38px; } }
-.liz-bp__blurb {
-  max-width: 56ch;
-  margin-top: 8px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
 
 .liz-bp__total {
   padding: 18px 20px;
@@ -6578,10 +6481,16 @@ a.liz-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px;
 .liz-bt--missing { justify-content: center; border-style: dashed; background: transparent; box-shadow: none; }
 .liz-bt--missing .liz-bt__name { display: flex; align-items: center; gap: 5px; min-height: 0; color: var(--text-3); }
 
-.liz-bp__foot {
-  max-width: 70ch;
-  margin-top: 28px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-3);
+
+/* ==========================================================================
+   Markets and statistics — /data
+   ========================================================================== */
+
+/* The home page's cards, on a plain page: the same tokens, no tint. */
+.liz-canvas {
+  --canvas: var(--surface);
+  --card: var(--bg);
+  --card-border: var(--border);
 }
+.liz-data-market { margin-top: 20px; }
+.liz-st-section { margin-top: 36px; margin-bottom: 14px; }

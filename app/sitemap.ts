@@ -22,7 +22,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/trends', 0.8, 'daily'],
     ['/data', 0.8, 'daily'],
     ['/data/currency', 0.9, 'hourly'],
-    ['/statistics', 0.8, 'monthly'],
     ['/calculators', 0.7, 'monthly'],
     ['/calculators/electricity', 0.7, 'monthly'],
     ['/calculators/fuel', 0.7, 'monthly'],

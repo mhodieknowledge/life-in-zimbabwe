@@ -27,9 +27,10 @@ the feature says so rather than estimating.
 | `/cities` · `/cities/[slug]` | Cities and provinces |
 | `/compare` | Which city is cheaper |
 | `/trends` | Price history |
-| `/data` | Market data |
+| `/data` | Markets and statistics: official exchange rates, fuel, ZIMSTAT's CPI, poverty lines and provinces |
 | `/data/currency` | Exchange rates — ZiG, rand and pula; table or line graph; every basis held |
-| `/statistics` | ZIMSTAT's CPI and poverty lines since the ZiG, read for everyday life |
+| `/statistics` | Permanent redirect to `/data` |
+| `/baskets/[id]` | One of the five food baskets, by aisle, with a switcher between them |
 | `/ask` | Grounded assistant (a full-screen chat, answers rendered as markdown) |
 | `/contribute` | Report a price you paid |
 | `/about` · `/credits` | What this is · photo credits |

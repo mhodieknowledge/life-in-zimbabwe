@@ -3,11 +3,11 @@
 /**
  * Two things the app router does not do for you.
  *
- * It does not close the menu. The drawer is a checkbox so that navigation
- * works with JavaScript switched off, and a checkbox knows nothing about
+ * It does not close the menu. The menu is a native popover so that it
+ * works with JavaScript switched off, and a popover knows nothing about
  * routing — so tapping a destination navigated underneath a menu that
  * stayed open over the top of it. Without JS every navigation is a fresh
- * document and the checkbox resets itself, so this is only ever needed
+ * document and the popover starts closed, so this is only ever needed
  * where JS is running, which is exactly where it runs.
  *
  * And it does not say that anything is happening. Several pages are
@@ -25,6 +25,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
+function closeMenu() {
+  const menu = document.getElementById('liz-menu')
+  try {
+    if (menu?.matches(':popover-open')) menu.hidePopover()
+  } catch {
+    /* A browser without popovers never opened it. */
+  }
+}
+
 export function RouteFeedback() {
   const pathname = usePathname()
   const search = useSearchParams()
@@ -37,8 +46,7 @@ export function RouteFeedback() {
     setBusy(false)
     if (timer.current) clearTimeout(timer.current)
 
-    const box = document.getElementById('liz-drawer')
-    if (box instanceof HTMLInputElement) box.checked = false
+    closeMenu()
   }, [pathname, search])
 
   useEffect(() => {
@@ -59,8 +67,7 @@ export function RouteFeedback() {
          you are already on is not a navigation and nothing downstream
          would fire — the menu would simply stay open over the page it had
          just been asked to show. */
-      const box = document.getElementById('liz-drawer')
-      if (box instanceof HTMLInputElement) box.checked = false
+      closeMenu()
 
       /* A jump within this same page changes nothing worth a progress
          bar, and would leave it running with no navigation to end it. */

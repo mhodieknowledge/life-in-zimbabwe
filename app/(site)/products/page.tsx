@@ -287,10 +287,7 @@ async function NoResults({ query }: { query: string }) {
         We know {known.length === 1 ? 'this' : 'these'}, but hold no current price
       </p>
       <p className="t-sm" style={{ color: 'var(--text-2)', marginTop: 6 }}>
-        {known.map((k) => k.name).join(', ')}{' '}
-        {known.length === 1 ? 'is' : 'are'} in the catalogue, and the last price we have{' '}
-        {known.length === 1 ? 'is' : 'are'} either in a currency that no longer exists or too old to
-        quote. That is a gap you can close in about thirty seconds.
+        {known.map((k) => k.name).join(', ')}
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
         {known.slice(0, 3).map((k) => (

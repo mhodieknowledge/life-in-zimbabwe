@@ -6,10 +6,10 @@ import { getSeriesShared } from '@/lib/calc/prices'
 import { computeElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
 import { fmtMoney, fmtMonth, relativeAge, unitName } from '@/lib/format'
 import { seriesEra, REDENOMINATION } from '@/lib/currency'
-import { categoryIcon, categorySubtitle, facetsFor, EVERYDAY_GOVERNMENT_FEES, isCollectionArtefact } from '@/lib/taxonomy'
+import { categoryIcon, facetsFor, EVERYDAY_GOVERNMENT_FEES, isCollectionArtefact } from '@/lib/taxonomy'
 import { shelveBundles } from '@/lib/taxonomy/bundles'
 import { TRANSPORT_SIDES, transportSideFor, type TransportSide } from '@/lib/taxonomy'
-import { PageHeader, SectionHeader, Button, Chip, Card, Icon, Disclosure, EmptyState, FilterChip } from '@/components/ui'
+import { PageHeader, SectionHeader, Button, Chip, Card, Icon, EmptyState, FilterChip } from '@/components/ui'
 import { PriceRow, PriceList, StatusChip, KeyValue, Meta } from '@/components/data'
 import { TrendChart, StepChart, ChartCard } from '@/components/charts'
 
@@ -244,7 +244,6 @@ export default async function CategoryPage({
               <article key={fee.id} className="liz-doccard">
                 <span className="liz-doccard__icon" aria-hidden><Icon name={fee.icon} size={22} /></span>
                 <h3 className="liz-doccard__name">{fee.label}</h3>
-                <p className="liz-doccard__purpose">{fee.purpose}</p>
                 <p className="liz-doccard__price num">
                   {fmtMoney(item.median + (fee.alsoPay?.amount ?? 0), item.currency)}
                 </p>

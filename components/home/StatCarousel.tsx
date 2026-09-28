@@ -133,7 +133,7 @@ export function StatCarousel({ slides }: { slides: StatSlide[] }) {
           </div>
         </div>
 
-        <Link href="/statistics" className="liz-car__more">
+        <Link href="/data" className="liz-car__more">
           See the statistics
           <Icon name="arrow_forward" size={18} aria-hidden />
         </Link>

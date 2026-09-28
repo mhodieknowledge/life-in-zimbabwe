@@ -197,9 +197,6 @@ export function ApplianceCard({
                   </button>
                 ))}
               </div>
-              <p className="liz-dlg__note">
-                Added up across the day, however many times you switch it on.
-              </p>
             </>
           )}
         </div>

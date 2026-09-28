@@ -391,8 +391,6 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
                     "cou choice oldfshnd brown sugar 500" says nothing
                     about that and takes three lines to say it. */}
                 <span className="liz-preset__items">
-                  {preset.blurb}
-                  {' · '}
                   {preset.lines.slice(0, 4).map((l) => `${kindLabel(l.kind).toLowerCase()} ${lineWants(l)}`).join(', ')}
                   {preset.lines.length > 4 && `, and ${preset.lines.length - 4} more`}
                   {(() => {

@@ -66,8 +66,8 @@ export function BasketCard({ basket, rate }: { basket: HouseholdBasket; rate: nu
           whole basket. */}
       {basket.missing.length > 0 && (
         <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 8 }}>
-          No current price for {basket.missing.slice(0, 4).join(', ').toLowerCase()}
-          {basket.missing.length > 4 ? ` and ${basket.missing.length - 4} more` : ''}, so not in this total.
+          Not priced today: {basket.missing.slice(0, 4).join(', ').toLowerCase()}
+          {basket.missing.length > 4 ? ` and ${basket.missing.length - 4} more` : ''}
         </p>
       )}
 

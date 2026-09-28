@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui'
-import { FAMILY_RENT } from '@/data/reference-rent'
 
 /**
  * A standard family's month, in one figure: food and basics, ZESA and
@@ -17,9 +16,8 @@ import { FAMILY_RENT } from '@/data/reference-rent'
  * cents beside it would claim a precision the sum does not have. The
  * total is the sum of the rounded parts, so it adds up as printed.
  *
- * The rent is the one part not read off our own data, so it says where
- * it came from and on what day, in the band itself rather than on a
- * page nobody opens.
+ * The rent is the one part not read off our own data; where it came
+ * from is in data/reference-rent.ts.
  */
 type Part = { id: string; label: string; usd: number; note: string }
 
@@ -34,7 +32,6 @@ export function FamilyMonth({ month }: { month: { parts: Part[]; basketId: strin
   const total = parts.reduce((s, p) => s + p.usd, 0)
   const share = (v: number) => Math.round((v / total) * 100)
   const href = (p: Part) => (p.id === 'food' ? `/baskets/${month.basketId}` : HREF[p.id])
-  const readOn = new Date(`${FAMILY_RENT.readOn}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
     <section className="liz-familymonth" aria-labelledby="family-month-title">
@@ -43,15 +40,11 @@ export function FamilyMonth({ month }: { month: { parts: Part[]; basketId: strin
       <div className="liz-familymonth__head">
         <p className="liz-familymonth__eyebrow">
           <Icon name="group" size={16} />
-          A standard family&rsquo;s month
+          A family of four, per month
         </p>
         <h2 id="family-month-title" className="liz-familymonth__title">
           About <span className="liz-familymonth__figure num">{whole(total)}</span> a month
         </h2>
-        <p className="liz-familymonth__sub">
-          What two adults and two children spend on the basics: the groceries and household basket, a
-          month of ZESA, and rent for a two- or three-bedroom house.
-        </p>
       </div>
 
       <div
@@ -96,15 +89,6 @@ export function FamilyMonth({ month }: { month: { parts: Part[]; basketId: strin
           Work out your own month
           <Icon name="arrow_forward" size={18} />
         </Link>
-        <p className="liz-familymonth__source">
-          Food and electricity are today&rsquo;s prices. Rent is the mean asking rent of the{' '}
-          {FAMILY_RENT.listings} two- and three-bedroom houses listed in Harare&rsquo;s high-density suburbs
-          on{' '}
-          <a href={FAMILY_RENT.source.url} target="_blank" rel="noopener noreferrer">
-            {FAMILY_RENT.source.name}
-          </a>{' '}
-          on {readOn}; it varies a great deal by suburb.
-        </p>
       </div>
     </section>
   )

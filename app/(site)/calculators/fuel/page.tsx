@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { computeVehicleFuel, VEHICLE_CATEGORIES, type VehicleType } from '@/lib/calc/vehicle'
 import { fmtMoney, relativeAge } from '@/lib/format'
-import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState, Disclosure } from '@/components/ui'
+import { PageHeader, SectionHeader, Card, Chip, Button, EmptyState } from '@/components/ui'
 import { KeyValue, StatusChip } from '@/components/data'
 import { Field, FieldGrid, TextInput, ChoiceCards } from '@/components/form'
 
@@ -42,10 +42,10 @@ export default async function FuelCalc({
     <Card variant="outlined" padding={20}>
       <form method="get">
         <FieldGrid>
-          <Field label="Distance" hint="Per month, or one trip — same arithmetic.">
+          <Field label="Distance">
             <TextInput type="number" name="km" min={0} max={50000} defaultValue={km} suffix="km" inputMode="numeric" />
           </Field>
-          <Field label="Your own consumption" hint="Optional, and more accurate than our default.">
+          <Field label="Your own consumption" hint="Optional">
             <TextInput
               type="number"
               name="kmpl"
@@ -139,18 +139,6 @@ export default async function FuelCalc({
               ))}
             </Card>
           </div>
-
-          {result.assumptions.length > 0 && (
-            <div style={{ marginTop: 16 }}>
-              <Disclosure label="Assumptions" icon="info" tone="quiet">
-                <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {result.assumptions.map((a, i) => (
-                    <li key={i} className="t-sm" style={{ color: 'var(--text-2)' }}>{a}</li>
-                  ))}
-                </ul>
-              </Disclosure>
-            </div>
-          )}
 
           <section style={{ marginTop: 36 }}>
             <SectionHeader title="The same distance, other vehicles" />

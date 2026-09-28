@@ -169,8 +169,7 @@ export default async function ElectricityCalc({
               </p>
             )}
             <p className="liz-bill__note">
-              {picked.length} {picked.length === 1 ? 'appliance' : 'appliances'} in a home of {people}.
-              You do not have to buy it all at once — this is a full month.
+              {picked.length} {picked.length === 1 ? 'appliance' : 'appliances'}, {people} {people === 1 ? 'person' : 'people'}
             </p>
           </div>
 
@@ -287,13 +286,9 @@ export default async function ElectricityCalc({
         <div className="liz-quickrow">
           <div style={{ minWidth: 0 }}>
             <p className="t-sm" style={{ fontWeight: 650 }}>Not sure yet?</p>
-            <p className="t-xs" style={{ color: 'var(--text-2)', marginTop: 3 }}>
-              See what a home of three pays running a fridge, lights, a television, a kettle and an
-              electric stove — then change it.
-            </p>
           </div>
           <Button href={TYPICAL_HREF} variant="tonal" size="sm" trailingIcon="arrow_forward">
-            Show me that
+            Show a typical home
           </Button>
         </div>
       </Card>
@@ -307,7 +302,6 @@ export default async function ElectricityCalc({
           <div className="liz-step__num" aria-hidden>1</div>
           <div className="liz-step__body">
             <h2 className="liz-step__title">Who lives there?</h2>
-            <p className="liz-step__hint">Only cooking, boiling and washing scale with people. The fridge does not.</p>
             <select id="people" name="people" defaultValue={String(people)} className="liz-usel" style={{ marginTop: 10, maxWidth: 220 }}>
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <option key={n} value={n}>{n === 8 ? '8 or more people' : n === 1 ? 'Just me' : `${n} people`}</option>
@@ -320,10 +314,6 @@ export default async function ElectricityCalc({
           <div className="liz-step__num" aria-hidden>2</div>
           <div className="liz-step__body">
             <h2 className="liz-step__title">What do you run?</h2>
-            <p className="liz-step__hint">
-              Tap what you have. Each one opens so you can say roughly when it is on — no meter
-              reading, no units.
-            </p>
           </div>
         </section>
 

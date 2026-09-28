@@ -66,7 +66,6 @@ async function renderCalculators() {
       <PageHeader
         eyebrow="Calculators"
         title="Work something out"
-        chips={<Chip icon="calculate">Same engine as the builder</Chip>}
       />
 
       <section style={{ marginTop: 28 }}>
@@ -78,7 +77,6 @@ async function renderCalculators() {
                 <Icon name="arrow_forward" size={16} style={{ color: 'var(--text-3)' }} />
               </div>
               <p className="t-body" style={{ fontWeight: 650, marginTop: 12 }}>{t.name}</p>
-              <p className="t-xs" style={{ color: 'var(--text-3)', marginTop: 2 }}>{t.hint}</p>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 12 }}>
                 {t.value && <span className="t-metric-sm num">{t.value}</span>}
                 <span className="t-xs" style={{ color: 'var(--text-3)' }}>{t.unit}</span>

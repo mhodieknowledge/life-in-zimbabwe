@@ -112,7 +112,7 @@ CDN edge nearest them either way.
   worth keeping, such as the day a database is moved. Collectors write in bulk (`lib/ingest/write.ts`),
   about eleven times fewer database calls than before, with identical
   results.
-- **Pages:** the front page, `/ask`, `/data`, `/statistics`,
+- **Pages:** the front page, `/ask`, `/data`, `/baskets`,
   `/cost-of-living`, `/calculators` and the sitemap are pre-built and
   served from Vercel's CDN. The browser prefetches them, so taps land
   instantly. The rest render on demand, from cached views, in tens of
