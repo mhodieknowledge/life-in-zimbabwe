@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import { Suspense } from 'react'
-import { Chat, ChatFromUrl } from '@/components/ask/Chat'
+import { Chat } from '@/components/ask/Chat'
 
 /**
  * Static: the page itself does no work.
@@ -40,9 +39,7 @@ export default function AskPage() {
 
       {/* The question arrives in the URL and is read in the browser, which
           is what lets this page be built once rather than per request. */}
-      <Suspense fallback={<Chat />}>
-        <ChatFromUrl />
-      </Suspense>
+      <Chat fromUrl />
 
       <noscript>
         <form method="get" action="/ask/plain" className="liz-askbar" style={{ marginTop: 16 }}>

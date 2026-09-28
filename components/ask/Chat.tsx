@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Icon } from '@/components/ui'
 import { Markdownish } from '@/components/data/Markdownish'
@@ -48,12 +48,26 @@ const SUGGESTIONS = [
  * Read here rather than on the server so the page around it can be
  * static — see app/(chat)/ask/page.tsx.
  */
-export function ChatFromUrl() {
+/**
+ * The question in the URL, read in the browser and handed up.
+ *
+ * Only this reads the query string, so only this waits on it: the page
+ * is built once, and the chat and its composer are there from the first
+ * paint. The whole chat used to sit in the Suspense boundary, with a
+ * second, question-less chat as the fallback, and for a moment while one
+ * replaced the other the page held two composers.
+ */
+function UrlQuestion({ onQuestion }: { onQuestion: (q: string) => void }) {
   const q = useSearchParams().get('q')?.trim().slice(0, 500) || undefined
-  return <Chat initialQuestion={q} />
+  const handler = useRef(onQuestion)
+  handler.current = onQuestion
+  useEffect(() => {
+    if (q) handler.current(q)
+  }, [q])
+  return null
 }
 
-export function Chat({ initialQuestion }: { initialQuestion?: string }) {
+export function Chat({ initialQuestion, fromUrl = false }: { initialQuestion?: string; fromUrl?: boolean }) {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -227,17 +241,25 @@ export function Chat({ initialQuestion }: { initialQuestion?: string }) {
     }
   }
 
-  // A question arriving in the URL opens the thread with it.
+  /* A question arriving in the URL opens the thread with it, once. */
+  const askOnce = (q: string) => {
+    if (sentInitial.current === q) return
+    sentInitial.current = q
+    void send(q)
+  }
+
   useEffect(() => {
-    if (initialQuestion && sentInitial.current !== initialQuestion) {
-      sentInitial.current = initialQuestion
-      void send(initialQuestion)
-    }
+    if (initialQuestion) askOnce(initialQuestion)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion])
 
   return (
     <div className="liz-chat">
+      {fromUrl && (
+        <Suspense fallback={null}>
+          <UrlQuestion onQuestion={askOnce} />
+        </Suspense>
+      )}
       <div className="liz-chat__scroll">
         {messages.length === 0 && (
           <div className="liz-chat__empty">
