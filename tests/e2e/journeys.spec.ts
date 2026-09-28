@@ -830,10 +830,12 @@ test('the menu opens and closes without JavaScript state', async ({ page }) => {
   expect(await menu.locator('.liz-drawer__link').count()).toBeGreaterThanOrEqual(8)
   await expect(menu.getByRole('link', { name: /explore/i }).first()).toBeVisible()
 
-  // And the scrim behind it is actually drawn.
-  expect(
-    Number(await page.locator('.liz-scrim').evaluate((el) => getComputedStyle(el).opacity)),
-  ).toBeGreaterThan(0.5)
+  /* And the scrim behind it is actually drawn — once its fade-in has
+     run. Read the moment the drawer appears, it is mid-transition, and
+     a single sample read 0.36 on a busy machine. */
+  await expect
+    .poll(async () => Number(await page.locator('.liz-scrim').evaluate((el) => getComputedStyle(el).opacity)))
+    .toBeGreaterThan(0.5)
 })
 
 test('the menu is offered at every width, not only on a phone', async ({ page }) => {
