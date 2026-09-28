@@ -99,15 +99,6 @@ def T(name):
     return pd.read_csv(TABLES / f"{name}.csv")
 
 
-def rbz(d, d_=4):
-    r = pd.read_csv(ROOT / "sources" / "rbz_official_zwl_rates.csv").set_index("date")
-    return num(float(r.at[d, "zwl_per_usd_mid"]), d_)
-
-
-def n_rbz_sheets():
-    return len(pd.read_csv(ROOT / "sources" / "rbz_official_zwl_rates.csv"))
-
-
 def inv(source, col, currency="USD"):
     t = T("table1_price_data_inventory")
     return n0(t[(t["source_id"] == source) & (t["currency"] == currency)][col].iloc[0])
@@ -164,61 +155,6 @@ def tab_sources():
     return md_table(pd.DataFrame(rows), "llrrrll")
 
 
-def tab_audit():
-    rows = [
-        ("Aggregator rows from US-dollar columns stored as ZWL", n0(R["audit.clean.reclassified_zwl_to_usd"]), "Reclassified as USD (column header rule)"),
-        ("Bank exchange-rate table stored as prices", n0(R["audit.clean.dropped_rate_columns"]), "Dropped"),
-        ("Non-positive prices", n0(R["audit.clean.dropped_nonpositive"]), "None found"),
-        ("Egg trays parsed as single eggs", n0(R["audit.egg_crate_as_single"]), "Excluded by pack matching"),
-        ("Same item, retailer and day quoted more than once", n0(R["audit.multi_price_same_item_retailer_day"]), "Median used"),
-        ("Rows flagged by the platform as outside its price envelope", n0(R["audit.rows_with_flags"]), "Kept; screened by method"),
-        ("Rows with a location", share(R["audit.share_with_location"]), "No spatial analysis"),
-        ("Rows with a named retailer", share(R["audit.share_with_retailer"]), "Tuckshop and market columns have none"),
-        ("Days with the informal range published upside down", n0(R["fx.informal_inverted_days"]), "Recoded as lower and upper end"),
-    ]
-    return md_table(pd.DataFrame(rows, columns=["Issue", "Rows / share", "Treatment"]), "lrl")
-
-
-def tab_zwl_index():
-    t = T("table4_zwl_chained_index")
-    rows = []
-    for _, r in t.iterrows():
-        rows.append({"Month": month(r["month"]), "Matched pairs": "" if r["pairs"] == 0 else n0(r["pairs"]),
-                     "Chains": n0(r["retailers"]), "Index": num(r["index"], 1),
-                     "95% CI": "" if r["pairs"] == 0 else f"{num(r['ci_low'], 1)}–{num(r['ci_high'], 1)}",
-                     "Median variant": num(r["index_median_based"], 1),
-                     "Months bridged": n0(r["months_bridged"]) if r["months_bridged"] else ""})
-    return md_table(pd.DataFrame(rows), "lrrrrrr")
-
-
-def tab_implied():
-    t = T("table7b_zwl_implied_conversion_rates")
-    rows = []
-    for _, r in t.iterrows():
-        rows.append({"List date": day(r["date"]), "List": r["list_type"], "Items": n0(r["pairs"]),
-                     "Implied rate, median (IQR)": f"{num(r['median'], 2)} ({num(r['p25'], 2)}–{num(r['p75'], 2)})",
-                     "RBZ mid (sheet date)": f"{num(r['rbz_mid'], 4)} ({day(r['rbz_date'])})",
-                     "Difference": pc(r["premium_vs_official_pct"])})
-    return md_table(pd.DataFrame(rows), "llrrrr")
-
-
-def tab_official():
-    rows = [
-        ("ZWG CPI", f"{month('2024-04')} – {month('2026-08')}", pc(R["cpi.zwg.apr24_to_aug26_pct"])),
-        ("ZWG CPI", f"{month('2024-07')} – {month('2026-08')}", pc(R["cpi.zwg.jul24_to_aug26_pct"])),
-        ("ZWG CPI, month on month", "September / October / November 2024", f"{pc(R['cpi.zwg.sep24_mom'])} / {pc(R['cpi.zwg.oct24_mom'])} / {pc(R['cpi.zwg.nov24_mom'])}"),
-        ("USD CPI", f"{month('2024-04')} – {month('2026-08')}", pc(R["cpi.usd.apr24_to_aug26_pct"])),
-        ("USD CPI, month on month", "January 2025 (all items / food)", f"{pc(R['cpi.usd.jan25_mom'])} / {pc(R['cpi.usd.jan25_food_mom'])}"),
-        ("USD CPI", f"{month('2025-01')} – {month('2026-08')}", pc(R["cpi.usd.jan25_to_aug26_pct"])),
-        ("USD CPI", f"{month('2024-12')} – {month('2026-08')}", pc(R["cpi.usd.dec24_to_aug26_pct"])),
-        ("USD CPI, food (chained monthly rates)", f"{month('2025-01')} – {month('2026-05')}", pc(R["cpi.usd_food.jan25_to_may26_pct"])),
-        ("Food Poverty Line (ZWG)", f"{month(R['pdl.first'])} – {month(R['pdl.last'])}", pc(R["pdl.fpl_growth_pct"])),
-        ("Total Consumption Poverty Line (ZWG)", f"{month(R['pdl.first'])} – {month(R['pdl.last'])}", pc(R["pdl.tcpl_growth_pct"])),
-        ("Year on year, August 2026: ZWG / USD / weighted CPI", "", f"{pp(R['cpi.cpi_zwg.yoy_last'])} / {pp(R['cpi.cpi_usd.yoy_last'])} / {pp(R['cpi.cpi_weighted.yoy_last'])}"),
-    ]
-    return md_table(pd.DataFrame(rows, columns=["Measure", "Window", "Change"]), "llr")
-
-
 def tab_usd_items(full=True):
     t = T("table5_usd_items_jan2025_sep2026")
     rows = []
@@ -267,7 +203,7 @@ def tab_baskets():
             "kcal per person-day": f"{n0(r['kcal_per_person_day_at_max'])}–{n0(r['kcal_per_person_day_at_min'])}",
             "Persons fed at 2,100 kcal": num(r["persons_fed_at_2100"], 2),
             "US$ per 1,000 kcal": num(r["food_usd_per_1000kcal"], 3),
-            "Energy-adjusted US$ per person-month (IQR prices)": f"{num(r['energy_adjusted_food_usd_pp_month'], 2)} ({num(r['energy_adjusted_p25'], 2)}–{num(r['energy_adjusted_p75'], 2)})",
+            "Cost of 2,100 kcal a day, US$ per person-month (range)": f"{num(r['energy_adjusted_food_usd_pp_month'], 2)} ({num(r['energy_adjusted_p25'], 2)}–{num(r['energy_adjusted_p75'], 2)})",
             "Ratio to FPL (official)": num(r["ratio_to_fpl_official"], 2),
         })
     return md_table(pd.DataFrame(rows), "lrrrrrrr")
@@ -325,14 +261,6 @@ def tab_elec():
     return md_table(pd.DataFrame(rows), "rrrr")
 
 
-def tab_disp():
-    t = T("table15_price_dispersion_by_era")
-    rows = [{"Period": "ZWL (2019–2021)" if r["era"] == "ZWL" else "US-dollar list (January 2025)", "Item-days": n0(r["item_date_cells"]),
-             "Items": n0(r["items"]), "Dates": n0(r["dates"]), "Median SD of log price (IQR)": f"{num(r['median_sd_log'], 3)} ({num(r['p25'], 3)}–{num(r['p75'], 3)})"}
-            for _, r in t.iterrows()]
-    return md_table(pd.DataFrame(rows), "lrrrr")
-
-
 def tab_robust():
     t = T("table16_robustness_summary")
     fmt = {"% change": lambda v: pc(v), "beta": lambda v: neg(v, 3), "ratio": lambda v: num(v, 2), "US$": lambda v: usd(v), "p-value": lambda v: num(v, 3)}
@@ -340,8 +268,8 @@ def tab_robust():
     for _, r in t.iterrows():
         f = fmt[r["unit"]]
         alt = "" if pd.isna(r["alternative_value"]) else f(r["alternative_value"])
-        if r["estimate"].startswith("ZWL index in US$"):
-            alt = ci(R["zwl.usd_equivalent_change_ci"])
+        if r["estimate"].startswith("ZWG CPI in US$"):
+            alt = f"{pc(R['rob.zwg_in_usd_k_range'][0])} to {pc(R['rob.zwg_in_usd_k_range'][1])}"
         if r["estimate"].startswith("Medium basket"):
             alt = f"{num(R['basket.sens.ratio_min'], 2)} to {num(R['basket.sens.ratio_max'], 2)}"
         rows.append({"Estimate": r["estimate"], "Base": f"{r['base_specification']}: {f(r['base_value'])}", "Alternative": f"{r['alternative']}: {alt}"})
@@ -389,19 +317,73 @@ def tab_concordance():
     return md_table(pd.DataFrame(rows), "lllll")
 
 
-def tab_rbz():
-    r = pd.read_csv(ROOT / "sources" / "rbz_official_zwl_rates.csv")
-    rows = [{"Sheet date": day(x["date"]), "Bid": num(x["zwl_per_usd_bid"], 4), "Ask": num(x["zwl_per_usd_ask"], 4), "Mid": num(x["zwl_per_usd_mid"], 4),
-             "File": x["source_url"].rsplit("/", 1)[-1]} for _, x in r.iterrows()]
-    return md_table(pd.DataFrame(rows), "lrrrl")
-
-
 def title_page():
     """The author block and declarations (manuscript/title_page.md, kept out of version control). Left out when --blind."""
     f = MS / "title_page.md"
     if BLIND or not f.exists():
         return ""
     return f.read_text()
+
+
+def tab_audit():
+    rows = [
+        ("Same item, retailer and day quoted more than once", n0(R["audit.multi_price_same_item_retailer_day"]), "Median used"),
+        ("Egg trays recorded as single eggs", n0(R["audit.egg_crate_as_single"]), "Excluded by pack matching"),
+        ("Rows flagged by the platform as outside its price range", n0(R["audit.rows_with_flags"]), "Kept; screened by each method"),
+        ("Rows with a location", share(R["audit.share_with_location"]), "No regional analysis"),
+        ("Rows with a named retailer", share(R["audit.share_with_retailer"]), "Tuckshop and market columns have none"),
+        ("Days with the informal range published upside down", n0(R["fx.informal_inverted_days"]), "Recoded as lower and upper end"),
+        ("Price list whose heading shows the viewing date", "1 list", "Dated by its last-edit time (13 Jan 2025)"),
+        ("ZIMSTAT months missing from its archive", "June 2026 CPI; June–July 2026 poverty lines", "Left blank; not interpolated"),
+    ]
+    return md_table(pd.DataFrame(rows, columns=["Issue", "Rows / extent", "Treatment"]), "lrl")
+
+
+def tab_cpi_one_currency():
+    t = T("table_cpi_in_one_currency").set_index("month")
+    keep = ["2024-05", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12", "2025-01", "2025-06", "2025-12", "2026-05", "2026-08"]
+    rows = []
+    for m in keep:
+        r = t.loc[m]
+        rows.append({"Month": month(m), "ZWG per US$ (official)": num(r["official_rate"], 2), "ZWG CPI": num(r["zwg_cpi_rebased"], 1),
+                     "USD CPI": num(r["usd_cpi_rebased"], 1), "ZWG CPI in US$": num(r["zwg_cpi_in_usd_rebased"], 1)})
+    return md_table(pd.DataFrame(rows), "lrrrr")
+
+
+def tab_windows():
+    rows = [
+        ("ZWG CPI", f"{month(R['cpi.base'])} – {month(R['cpi.end'])}", pc(R["cpi.cpi_zwg.window_pct"])),
+        ("Official rate (ZWG per US$, monthly average)", f"{month(R['cpi.base'])} – {month(R['cpi.end'])}", pc(R["fxm.rate_window_pct"])),
+        ("ZWG CPI converted to US$ at the official rate", f"{month(R['cpi.base'])} – {month(R['cpi.end'])}", pc(R["cpi.zwg_in_usd.window_pct"])),
+        ("USD CPI", f"{month(R['cpi.base'])} – {month(R['cpi.end'])}", pc(R["cpi.cpi_usd.window_pct"])),
+        ("Weighted CPI", f"{month(R['cpi.base'])} – {month(R['cpi.end'])}", pc(R["cpi.cpi_weighted.window_pct"])),
+        ("ZWG CPI / official rate / ZWG CPI in US$", "August – December 2024", f"{pc(R['cpi.zwg.aug24_to_dec24_pct'])} / {pc(R['fxm.aug24_to_dec24_pct'])} / {pc(R['cpi.zwg_in_usd.aug24_to_dec24_pct'])}"),
+        ("USD CPI", "August – December 2024", pc(R["cpi.usd.aug24_to_dec24_pct"])),
+        ("ZWG CPI in US$ / USD CPI", f"December 2024 – {month(R['cpi.end'])}", f"{pc(R['cpi.zwg_in_usd.dec24_to_aug26_pct'])} / {pc(R['cpi.usd.dec24_to_aug26_pct'])}"),
+        ("USD CPI / ZWG CPI, month on month", "January 2025", f"{pc(R['cpi.usd.jan25_mom'])} / {pc(R['cpi.zwg.jan25_mom'])}"),
+        ("Annual inflation, August 2026: ZWG / USD / weighted", "", f"{pp(R['cpi.cpi_zwg.yoy_last'])} / {pp(R['cpi.cpi_usd.yoy_last'])} / {pp(R['cpi.cpi_weighted.yoy_last'])}"),
+    ]
+    return md_table(pd.DataFrame(rows, columns=["Measure", "Window", "Change"]), "llr")
+
+
+def tab_rate_monthly():
+    t = T("table_official_rate_monthly")
+    rows = [{"Month": month(r["month"]), "ZWG per US$": num(r["rate"], 3), "Source": r["source"]} for _, r in t.iterrows()]
+    return md_table(pd.DataFrame(rows), "lrl")
+
+
+def tab_fx_checks():
+    t = T("table_fx_series_checks")
+    rows = [{"RBZ sheet": day(r["sheet_date"]), "RBZ mid (sheet)": num(r["rbz_sheet_mid"], 4), "Monthly series": num(r["monthly_series"], 4),
+             "Series source": r["series_source"], "Difference": pc(r["diff_pct"], 2)} for _, r in t.iterrows()]
+    return md_table(pd.DataFrame(rows), "lrrlr")
+
+
+def tab_pdl_monthly():
+    t = T("table6_poverty_lines_usd_official")
+    rows = [{"Month": month(r["month"]), "FPL, ZWG": num(r["fpl_zwg"], 2), "TCPL, ZWG": num(r["tcpl_zwg"], 2), "Official rate": num(r["official_rate"], 3),
+             "FPL, US$": num(r["fpl_usd"], 2), "TCPL, US$": num(r["tcpl_usd"], 2)} for _, r in t.iterrows()]
+    return md_table(pd.DataFrame(rows), "lrrrrr")
 
 
 FUNCS = {k: v for k, v in globals().items() if callable(v)}

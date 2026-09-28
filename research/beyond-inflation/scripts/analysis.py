@@ -43,6 +43,7 @@ SOURCE_LABEL = {
     "zinara": "ZINARA toll schedule (official)",
 }
 SHOP_SOURCES = ["tm-picknpay", "greens", "spar"]
+START = "2024-05-01"  # the study window opens with the first full month of the ZiG
 OFFICIAL_SOURCE = "inasi"  # the RBZ daily rates, as republished by an exchange-rate aggregator
 FOOD_CATS = ["food-staples", "food-protein", "food-produce", "food-dairy"]
 
@@ -53,8 +54,6 @@ FOOD_CATS = ["food-staples", "food-protein", "food-produce", "food-dairy"]
 def s1_audit(obs_raw, o, counts, fx, stats, tariffs, bands):
     put("audit.obs_total_raw", len(obs_raw))
     put("audit.obs_total_clean", len(o))
-    for k, v in counts.items():
-        put(f"audit.{k}", v)
 
     rows = []
     for (src, cur), g in o.groupby(["sourceId", "currency"]):
@@ -73,11 +72,6 @@ def s1_audit(obs_raw, o, counts, fx, stats, tariffs, bands):
         })
     t1 = pd.DataFrame(rows).sort_values(["source_id", "currency"])
     save_table(t1, "table1_price_data_inventory")
-
-    by_regime = o.assign(regime=o["date"].map(regime_of)).groupby(["regime", "currency"]).size().reset_index(name="n")
-    save_table(by_regime, "audit_obs_by_regime_currency")
-    for _, r in by_regime.iterrows():
-        put(f"audit.n.{r['regime']}.{r['currency']}", int(r["n"]))
 
     put("audit.share_with_location", float(o["locationId"].notna().mean()))
     put("audit.share_with_retailer", float(o["retailerId"].notna().mean()))
@@ -112,108 +106,6 @@ def s1_audit(obs_raw, o, counts, fx, stats, tariffs, bands):
     put("audit.stats_rows", len(stats))
     put("audit.tariff_bands", len(bands))
     return t1
-
-
-# =====================================================================
-# 2. The ZWL era: a chained index of matched supermarket prices
-# =====================================================================
-def s2_zwl_index(o):
-    """
-    Monthly chained Jevons index of ZWL supermarket prices from the
-    price-monitoring website's item x retailer panels, for as long as the
-    panels support a link (at least 20 matched pairs).
-
-    Unit of observation: an item at a retailer in a month (median of that
-    month's quotes). Each link compares the pairs present in both the month
-    and the previous month with data (gaps are bridged, not interpolated).
-    Link = mean log price relative (Jevons); CIs by resampling pairs within
-    each link and summing the draws.
-    """
-    z = o[(o["sourceId"] == "zimpricecheck") & (o["currency"] == "ZWL") & (o["categoryId"].isin(["food-staples", "food-protein"])) & o["retailerId"].notna()]
-    m = z.groupby(["itemId", "retailerId", "month"])["valueMin"].median().reset_index()
-    months = sorted(m["month"].unique())
-    rows, draws = [], []
-    prev = None
-    level = 0.0
-    cum_draws = np.zeros(N_BOOT)
-    first = months[0]
-    rows.append({"month": first, "pairs": 0, "retailers": m[m.month == first]["retailerId"].nunique(), "link_log": 0.0, "link_median_log": 0.0, "index": 100.0, "ci_low": 100.0, "ci_high": 100.0, "months_bridged": 0})
-    prev_m = first
-    prev = m[m.month == first].set_index(["itemId", "retailerId"])["valueMin"]
-    med_level = 0.0
-    for mo in months[1:]:
-        cur = m[m.month == mo].set_index(["itemId", "retailerId"])["valueMin"]
-        j = cur.to_frame("c").join(prev.to_frame("p"), how="inner")
-        if len(j) < 20:  # too few matches to link; carry the base forward
-            prev = pd.concat([prev[~prev.index.isin(cur.index)], cur])
-            continue
-        r = np.log(j["c"] / j["p"]).to_numpy()
-        link = r.mean()
-        level += link
-        med_level += np.median(r)
-        idx = RNG.integers(0, len(r), size=(N_BOOT, len(r)))
-        cum_draws += r[idx].mean(axis=1)
-        gap = (int(mo[:4]) - int(prev_m[:4])) * 12 + int(mo[5:]) - int(prev_m[5:])
-        rows.append({
-            "month": mo, "pairs": len(j), "retailers": cur.index.get_level_values(1).nunique(),
-            "link_log": link, "link_median_log": float(np.median(r)),
-            "index": 100 * np.exp(level), "index_median_based": 100 * np.exp(med_level),
-            "ci_low": 100 * np.exp(np.quantile(cum_draws, 0.025)), "ci_high": 100 * np.exp(np.quantile(cum_draws, 0.975)),
-            "months_bridged": gap - 1,
-        })
-        prev, prev_m = cur, mo
-    t = pd.DataFrame(rows)
-    t.loc[0, "index_median_based"] = 100.0
-    save_table(t, "table4_zwl_chained_index")
-
-    last = t.iloc[-1]
-    n_months = (int(last["month"][:4]) - int(first[:4])) * 12 + int(last["month"][5:]) - int(first[5:])
-    put("zwl.first_month", first)
-    put("zwl.last_month", last["month"])
-    put("zwl.links", len(t) - 1)
-    put("zwl.pairs_total", int(t["pairs"].sum()))
-    put("zwl.pairs_min", int(t.loc[1:, "pairs"].min()))
-    put("zwl.pairs_max", int(t.loc[1:, "pairs"].max()))
-    put("zwl.items", int(z["itemId"].nunique()))
-    put("zwl.retailers", int(z["retailerId"].nunique()))
-    put("zwl.obs", int(len(z)))
-    put("zwl.index_last", float(last["index"]))
-    put("zwl.index_last_ci", [float(last["ci_low"]), float(last["ci_high"])])
-    put("zwl.index_last_median_based", float(last["index_median_based"]))
-    put("zwl.multiple", float(last["index"] / 100))
-    put("zwl.span_months", n_months)
-    put("zwl.avg_monthly_pct", float((np.exp(np.log(last["index"] / 100) / n_months) - 1) * 100))
-    put("zwl.months_bridged", int(t["months_bridged"].sum()))
-    # Calendar-year point-to-point where both ends exist.
-    ti = t.set_index("month")["index"]
-    if "2019-12" in ti and "2020-12" in ti:
-        put("zwl.dec19_dec20_pct", pct(ti["2019-12"], ti["2020-12"]))
-    if "2019-07" in ti and "2020-07" in ti:
-        put("zwl.jul19_jul20_pct", pct(ti["2019-07"], ti["2020-07"]))
-
-    # Official annual CPI inflation (World Bank WDI, FP.CPI.TOTL.ZG) as context.
-    wdi = json.loads((SOURCES / "wdi_FP.CPI.TOTL.ZG_ZWE.json").read_text())[1]
-    w = {r["date"]: r["value"] for r in wdi if r["value"] is not None}
-    for y in ("2019", "2020", "2021", "2022"):
-        if y in w:
-            put(f"wdi.inflation.{y}", float(w[y]))
-
-    # Figure 1
-    fig, ax = plt.subplots(figsize=(6.4, 3.4))
-    x = pd.to_datetime(t["month"] + "-15")
-    ax.fill_between(x, t["ci_low"], t["ci_high"], color=C["blue"], alpha=0.15, linewidth=0, label="95% bootstrap interval")
-    ax.plot(x, t["index"], color=C["blue"], marker="o", markersize=4, label="Chained Jevons index (mean of log relatives)")
-    ax.plot(x, t["index_median_based"], color=C["orange"], linestyle="--", linewidth=1.5, label="Median-of-relatives variant")
-    ax.set_yscale("log")
-    ax.set_ylabel(f"Index, {pd.Timestamp(first + '-01'):%B %Y} = 100 (log scale)")
-    ax.set_title(f"Figure 1. ZWL supermarket food prices, {pd.Timestamp(first + '-01'):%B %Y} - {pd.Timestamp(last['month'] + '-01'):%B %Y}")
-    date_axis(ax, 3)
-    ax.legend(loc="upper left")
-    save_fig(fig, "fig1_zwl_index",
-             f"Source: author's calculations from {int(t['pairs'].sum()):,} matched item-retailer price pairs ({z['itemId'].nunique()} items, "
-             f"{z['retailerId'].nunique()} supermarket chains) in dated price lists republished by a Zimbabwean price-monitoring website. "
-             "Prices in ZWL. Months without matched data are bridged, not interpolated; markers show linked months.")
-    return t
 
 
 # =====================================================================
@@ -387,7 +279,72 @@ def official_monthly(stats: pd.DataFrame) -> pd.DataFrame:
     return p
 
 
-def s4_official(stats: pd.DataFrame, fx: pd.DataFrame):
+def official_rate_monthly(fx: pd.DataFrame) -> pd.DataFrame:
+    """
+    The official ZiG rate (ZWG per US dollar), monthly average, May 2024 onward.
+
+    2026: the RBZ's daily mid rates, as republished by an exchange-rate
+    aggregator (the RBZ website blocks automated reading). Before 2026:
+    the World Bank's Global Economic Monitor series DPANUSSPB (official
+    rate, period average), which the Bank expresses in pre-ZiG currency
+    units. It is rescaled to ZWG by one constant: the median ratio of the
+    two series over the months where both exist. The rescaled series is
+    checked against the World Bank's annual official rate for 2025 and
+    against RBZ rate sheets read directly.
+    """
+    off = fx[(fx["basis"] == "official") & (fx["quote"] == "ZWG") & (fx["sourceId"] == OFFICIAL_SOURCE)].copy()
+    off["month"] = off["observedAt"].str[:7]
+    rbz = off.groupby("month")["rate"].mean()
+    g = json.loads((SOURCES / "wb_gem_DPANUSSPB_ZWE.json").read_text())[1]
+    gem = pd.Series({r["date"].replace("M", "-"): r["value"] for r in g if r["value"]}).sort_index()
+    ratio = (gem / rbz).dropna()
+    k = float(ratio.median())
+    put("fxm.k_months", list(ratio.index))
+    put("fxm.k", k)
+    put("fxm.k_min", float(ratio.min()))
+    put("fxm.k_max", float(ratio.max()))
+    put("fxm.k_cv_pct", float(100 * ratio.std() / ratio.mean()))
+    resc = gem / k
+    months = [m for m in _months(START[:7], AS_OF[:7])]
+    rows = []
+    for m in months:
+        if m in rbz.index:
+            rows.append({"month": m, "rate": float(rbz[m]), "source": "RBZ daily rates (mirror), monthly average"})
+        elif m in resc.index:
+            rows.append({"month": m, "rate": float(resc[m]), "source": "World Bank GEM, rescaled"})
+    R_ = pd.DataFrame(rows).set_index("month")
+    # Checks: the annual 2025 average against WDI PA.NUS.FCRF; RBZ sheets read directly.
+    wdi = {r["date"]: r["value"] for r in json.loads((SOURCES / "wdi_PA.NUS.FCRF_ZWE.json").read_text())[1] if r["value"]}
+    y25 = R_.loc[[m for m in R_.index if m.startswith("2025")], "rate"].mean()
+    put("fxm.check_2025_mean", float(y25))
+    put("fxm.check_2025_wdi", float(wdi["2025"]))
+    put("fxm.check_2025_diff_pct", pct(wdi["2025"], y25))
+    sheets = pd.read_csv(SOURCES / "rbz_official_zwg_rates.csv")
+    chk = []
+    for _, r in sheets.iterrows():
+        m = r["date"][:7]
+        if m in R_.index:
+            chk.append({"sheet_date": r["date"], "rbz_sheet_mid": r["zwg_per_usd_mid"], "monthly_series": R_.at[m, "rate"],
+                        "series_source": R_.at[m, "source"], "diff_pct": pct(r["zwg_per_usd_mid"], R_.at[m, "rate"])})
+    chk = pd.DataFrame(chk)
+    save_table(chk, "table_fx_series_checks")
+    put("fxm.check_sheets_n", int(len(chk)))
+    put("fxm.check_sheets_max_abs_diff_pct", float(chk["diff_pct"].abs().max()))
+    save_table(R_.reset_index(), "table_official_rate_monthly")
+    put("fxm.first_month", R_.index[0])
+    put("fxm.first", float(R_["rate"].iloc[0]))
+    put("fxm.aug24", float(R_.at["2024-08", "rate"]))
+    put("fxm.oct24", float(R_.at["2024-10", "rate"]))
+    put("fxm.last_month", R_.index[-1])
+    put("fxm.last", float(R_["rate"].iloc[-1]))
+    put("fxm.change_pct", pct(R_["rate"].iloc[0], R_["rate"].iloc[-1]))
+    post = R_.loc[[m for m in R_.index if m >= "2024-11"], "rate"]
+    put("fxm.post_nov24_min", float(post.min()))
+    put("fxm.post_nov24_max", float(post.max()))
+    return R_
+
+
+def s4_official(stats: pd.DataFrame, fx: pd.DataFrame, rate: pd.DataFrame):
     p = official_monthly(stats)
     save_table(p.reset_index().rename(columns={"index": "period"}), "official_monthly_frame")
 
@@ -395,38 +352,57 @@ def s4_official(stats: pd.DataFrame, fx: pd.DataFrame):
         v = p.at[mo, f"{ser}.index"] if mo in p.index else np.nan
         return float(v) if pd.notna(v) else np.nan
 
-    # Latest month with a (published or derived) index for each series.
     for ser in ("cpi_usd", "cpi_zwg", "cpi_weighted"):
         ok = p[f"{ser}.index"].dropna()
-        put(f"cpi.{ser}.first", ok.index.min())
         put(f"cpi.{ser}.last", ok.index.max())
         put(f"cpi.{ser}.last_derived", bool(p.at[ok.index.max(), f"{ser}.index_derived"]))
         yo = p[f"{ser}.yoy_pct"].dropna() if f"{ser}.yoy_pct" in p else pd.Series(dtype=float)
+        yo = yo[yo.index >= START[:7]]
         if len(yo):
             put(f"cpi.{ser}.yoy_last", float(yo.iloc[-1]))
             put(f"cpi.{ser}.yoy_last_month", yo.index[-1])
             put(f"cpi.{ser}.yoy_max", float(yo.max()))
             put(f"cpi.{ser}.yoy_max_month", yo.idxmax())
 
-    # Cumulative changes over the windows used elsewhere.
+    b0, b1 = START[:7], p["cpi_usd.index"].dropna().index.max()
+    put("cpi.base", b0)
+    put("cpi.end", b1)
+    for ser in ("cpi_usd", "cpi_zwg", "cpi_weighted"):
+        put(f"cpi.{ser}.window_pct", pct(idx(ser, b0), idx(ser, b1)))
     put("cpi.usd.jan25_to_aug26_pct", pct(idx("cpi_usd", "2025-01"), idx("cpi_usd", "2026-08")))
     put("cpi.usd.dec24_to_aug26_pct", pct(idx("cpi_usd", "2024-12"), idx("cpi_usd", "2026-08")))
     put("cpi.usd.jan25_mom", float(p.at["2025-01", "cpi_usd.mom_pct"]))
     put("cpi.usd.jan25_food_mom", float(p.at["2025-01", "cpi_usd.food_mom_pct"]))
-    put("cpi.usd.apr24_to_aug26_pct", pct(idx("cpi_usd", "2024-04"), idx("cpi_usd", "2026-08")))
-    put("cpi.zwg.apr24_to_aug26_pct", pct(idx("cpi_zwg", "2024-04"), idx("cpi_zwg", "2026-08")))
+    put("cpi.zwg.jan25_mom", pct(idx("cpi_zwg", "2024-12"), idx("cpi_zwg", "2025-01")))
     put("cpi.zwg.sep24_mom", float(p.at["2024-09", "cpi_zwg.mom_pct"]))
     put("cpi.zwg.oct24_mom", float(p.at["2024-10", "cpi_zwg.mom_pct"]))
     put("cpi.zwg.nov24_mom", float(p.at["2024-11", "cpi_zwg.mom_pct"]))
-    put("cpi.zwg.jul24_to_aug26_pct", pct(idx("cpi_zwg", "2024-07"), idx("cpi_zwg", "2026-08")))
-    # USD food CPI chained from its month-on-month rates, over months where every rate is published.
     f = p["cpi_usd.food_mom_pct"]
-    span = [m for m in _months("2025-02", "2026-05")]
+    span = _months("2025-02", "2026-05")
     if all(pd.notna(f.get(m)) for m in span):
         put("cpi.usd_food.jan25_to_may26_pct", float((np.prod([1 + f[m] / 100 for m in span]) - 1) * 100))
-    put("cpi.usd.jan25_to_may26_pct", pct(idx("cpi_usd", "2025-01"), idx("cpi_usd", "2026-05")))
 
-    # Poverty lines (ZWG per person per month).
+    # The ZWG CPI in US dollars at the official monthly rate.
+    zw = p["cpi_zwg.index"].dropna()
+    zw = zw[zw.index >= b0]
+    zu = (zw / rate["rate"].reindex(zw.index)).dropna()
+    us = p["cpi_usd.index"].dropna()
+    us = us[us.index >= b0]
+    put("cpi.zwg_in_usd.window_pct", pct(zu[b0], zu[b1]))
+    put("cpi.zwg_in_usd.gap_pp", pct(idx("cpi_usd", b0), idx("cpi_usd", b1)) - pct(zu[b0], zu[b1]))
+    put("cpi.zwg_in_usd.aug24_to_dec24_pct", pct(zu["2024-08"], zu["2024-12"]))
+    put("cpi.zwg_in_usd.dec24_to_aug26_pct", pct(zu["2024-12"], zu[b1]))
+    put("cpi.usd.aug24_to_dec24_pct", pct(idx("cpi_usd", "2024-08"), idx("cpi_usd", "2024-12")))
+    put("cpi.zwg.aug24_to_dec24_pct", pct(idx("cpi_zwg", "2024-08"), idx("cpi_zwg", "2024-12")))
+    put("fxm.aug24_to_dec24_pct", pct(rate.at["2024-08", "rate"], rate.at["2024-12", "rate"]))
+    put("fxm.rate_window_pct", pct(rate.at[b0, "rate"], rate.at[b1, "rate"]))
+    frame = pd.DataFrame({"zwg_cpi": zw, "official_rate": rate["rate"].reindex(zw.index), "zwg_cpi_in_usd": zu, "usd_cpi": us.reindex(zw.index)})
+    for c in ("zwg_cpi", "zwg_cpi_in_usd", "usd_cpi"):
+        frame[c + "_rebased"] = 100 * frame[c] / frame[c].iloc[0]
+    frame.index.name = "month"
+    save_table(frame.reset_index(), "table_cpi_in_one_currency")
+
+    # Poverty lines (ZWG per person per month) and in US dollars at the official monthly rate.
     fpl, tcpl = p["poverty_fpl.level"].dropna(), p["poverty_tcpl.level"].dropna()
     put("pdl.first", fpl.index.min())
     put("pdl.last", fpl.index.max())
@@ -441,29 +417,26 @@ def s4_official(stats: pd.DataFrame, fx: pd.DataFrame):
     put("pdl.food_share_first", float(fpl.iloc[0] / tcpl.iloc[0]))
     m0, m1 = fpl.index.min(), fpl.index.max()
     put("pdl.cpi_zwg_growth_same_window_pct", pct(idx("cpi_zwg", m0), idx("cpi_zwg", m1)))
-
-    # Poverty lines in USD at the official rate, for months where the rate is held.
-    off = fx[(fx["basis"] == "official") & (fx["quote"] == "ZWG") & (fx["sourceId"] == OFFICIAL_SOURCE)].copy()
-    off["month"] = off["observedAt"].str[:7]
-    mavg = off.groupby("month")["rate"].mean()
-    conv = []
-    for mo in fpl.index:
-        if mo in mavg.index:
-            conv.append({"month": mo, "official_rate": mavg[mo], "fpl_zwg": fpl[mo], "tcpl_zwg": tcpl[mo],
-                         "fpl_usd": fpl[mo] / mavg[mo], "tcpl_usd": tcpl[mo] / mavg[mo]})
-    conv = pd.DataFrame(conv)
+    put("pdl.cpi_usd_growth_same_window_pct", pct(idx("cpi_usd", m0), idx("cpi_usd", m1)))
+    conv = pd.DataFrame({"fpl_zwg": fpl, "tcpl_zwg": tcpl, "official_rate": rate["rate"].reindex(fpl.index)})
+    conv["fpl_usd"] = conv["fpl_zwg"] / conv["official_rate"]
+    conv["tcpl_usd"] = conv["tcpl_zwg"] / conv["official_rate"]
+    conv.index.name = "month"
+    conv = conv.reset_index()
     save_table(conv, "table6_poverty_lines_usd_official")
-    if len(conv):
-        last = conv.iloc[-1]
-        put("pdl.usd_month", last["month"])
-        put("pdl.official_rate_month_avg", float(last["official_rate"]))
-        put("pdl.fpl_usd", float(last["fpl_usd"]))
-        put("pdl.tcpl_usd", float(last["tcpl_usd"]))
-        put("pdl.usd_first_month", conv.iloc[0]["month"])
-        put("pdl.fpl_usd_first", float(conv.iloc[0]["fpl_usd"]))
-        put("pdl.tcpl_usd_first", float(conv.iloc[0]["tcpl_usd"]))
+    put("pdl.fpl_usd_first", float(conv["fpl_usd"].iloc[0]))
+    put("pdl.tcpl_usd_first", float(conv["tcpl_usd"].iloc[0]))
+    put("pdl.fpl_usd", float(conv["fpl_usd"].iloc[-1]))
+    put("pdl.tcpl_usd", float(conv["tcpl_usd"].iloc[-1]))
+    put("pdl.fpl_usd_growth_pct", pct(conv["fpl_usd"].iloc[0], conv["fpl_usd"].iloc[-1]))
+    put("pdl.tcpl_usd_growth_pct", pct(conv["tcpl_usd"].iloc[0], conv["tcpl_usd"].iloc[-1]))
+    put("pdl.fpl_usd_min", float(conv["fpl_usd"].min()))
+    put("pdl.fpl_usd_min_month", conv.loc[conv["fpl_usd"].idxmin(), "month"])
+    put("pdl.official_rate_month_avg", float(conv["official_rate"].iloc[-1]))
+    put("pdl.usd_month", conv["month"].iloc[-1])
+    put("pdl.usd_first_month", conv["month"].iloc[0])
 
-    # Provincial dispersion (one month only).
+    # Provincial rates (one month only).
     pr = stats[(stats["geographyId"].notna()) & (stats["geographyId"] != "zw") & (stats["measure"] == "yoy_pct")]
     for ser, g in pr.groupby("series"):
         put(f"prov.{ser}.period", g["period"].max())
@@ -473,52 +446,47 @@ def s4_official(stats: pd.DataFrame, fx: pd.DataFrame):
         put(f"prov.{ser}.min_geo", g.loc[g["value"].idxmin(), "geographyId"])
         put(f"prov.{ser}.max_geo", g.loc[g["value"].idxmax(), "geographyId"])
 
-    # Figure 2: CPI series, one axis, rebased to April 2024 = 100.
-    fig, ax = plt.subplots(figsize=(6.4, 3.4))
-    base = "2024-04"
-    for ser, col, lab in (("cpi_zwg", C["orange"], "ZWG CPI"), ("cpi_weighted", C["aqua"], "Weighted CPI"), ("cpi_usd", C["blue"], "USD CPI")):
-        s_ = p[f"{ser}.index"].dropna()
-        s_ = s_[s_.index >= base]
-        if base not in s_.index:
-            continue
-        y = 100 * s_ / s_[base]
+    # Figure 1: the two CPIs and the ZWG CPI in US dollars, May 2024 = 100.
+    fig, ax = plt.subplots(figsize=(6.4, 3.5))
+    for col_, c_, lab in (("zwg_cpi_rebased", C["orange"], "ZWG CPI (prices in ZiG)"),
+                          ("usd_cpi_rebased", C["blue"], "USD CPI (prices in US$)"),
+                          ("zwg_cpi_in_usd_rebased", C["aqua"], "ZWG CPI converted to US$ at the official rate")):
+        y = frame[col_].dropna()
         x = pd.to_datetime(y.index + "-15")
-        ax.plot(x, y, color=col, label=lab)
-        der = p.loc[y.index, f"{ser}.index_derived"].astype(bool)
-        if der.any():
-            ax.scatter(x[der.values], y[der.values], facecolors="white", edgecolors=col, s=22, zorder=3, linewidths=1.2)
-        ax.annotate(lab, (x[-1], y.iloc[-1]), xytext=(4, 0), textcoords="offset points", va="center", fontsize=8, color=INK)
+        ax.plot(x, y, color=c_, label=lab)
+        ax.annotate(f"{y.iloc[-1]:.0f}", (x[-1], y.iloc[-1]), xytext=(4, 0), textcoords="offset points", va="center", fontsize=8, color=INK)
     ax.axvline(pd.Timestamp("2024-09-27"), color=INK2, linewidth=0.8, linestyle=":")
-    ax.text(pd.Timestamp("2024-10-05"), ax.get_ylim()[1] * 0.99, "ZiG devalued\n27 Sep 2024", fontsize=7, color=INK2, va="top")
-    ax.set_ylabel("Index, April 2024 = 100")
-    ax.set_title("Figure 3. ZIMSTAT consumer price indices by currency, April 2024 - August 2026")
+    ax.text(pd.Timestamp("2024-10-05"), 190, "ZiG devalued\n27 Sep 2024", fontsize=7, color=INK2, va="top")
+    ax.set_ylabel(f"Index, {pd.Timestamp(b0 + '-01'):%B %Y} = 100")
+    ax.set_title(f"Figure 1. Official consumer prices in ZiG and in US dollars, {pd.Timestamp(b0 + '-01'):%b %Y} - {pd.Timestamp(b1 + '-01'):%b %Y}")
     date_axis(ax, 4)
-    ax.legend(loc="center right")
-    ax.set_xlim(pd.Timestamp("2024-04-01"), pd.Timestamp("2026-11-30"))
-    save_fig(fig, "fig3_cpi_by_currency",
-             "Source: ZIMSTAT monthly CPI releases (ZWG, USD and weighted CPI), rebased by the author to April 2024 = 100. "
-             "Hollow markers: months whose release is missing from ZIMSTAT's archive; level derived from the published "
-             "year-on-year rate. Devaluation date from press reports (Bloomberg, 27 Sep 2024).")
+    ax.legend(loc="center right", fontsize=7.5)
+    ax.set_xlim(pd.Timestamp(b0 + "-01"), pd.Timestamp("2026-11-15"))
+    save_fig(fig, "fig1_cpi_in_one_currency",
+             "Source: ZIMSTAT monthly ZWG and USD CPI releases, rebased by the author; official rate: World Bank Global Economic Monitor "
+             "(monthly average, rescaled to ZWG) to December 2025 and RBZ daily rates from January 2026. July and August 2026 index "
+             "levels are derived from published annual rates. Devaluation date from press reports.")
 
-    # Figure 3: poverty lines against the ZWG CPI, July 2024 = 100.
-    fig, ax = plt.subplots(figsize=(6.4, 3.4))
-    b = fpl.index.min()
-    zw = p["cpi_zwg.index"].dropna()
-    zw = zw[zw.index >= b]
-    series = [("FPL (food poverty line)", 100 * fpl / fpl[b], C["blue"]),
-              ("TCPL (total consumption poverty line)", 100 * tcpl / tcpl[b], C["orange"]),
-              ("ZWG CPI, all items", 100 * zw / zw[b], C["aqua"])]
-    for lab, y, col in series:
-        x = pd.to_datetime(y.index + "-15")
-        ax.plot(x, y, color=col, label=lab)
+    # Figure 3: poverty lines in US dollars at the official rate.
+    fig, ax = plt.subplots(figsize=(6.4, 3.3))
+    full = conv.set_index("month").reindex(_months(m0, m1))  # missing months stay blank, so the line breaks
+    xf = pd.to_datetime(full.index + "-15")
+    x = pd.to_datetime(conv["month"] + "-15")
+    ax.plot(xf, full["tcpl_usd"], color=C["orange"], marker="o", markersize=3, label="Total Consumption Poverty Line (TCPL)")
+    ax.plot(xf, full["fpl_usd"], color=C["blue"], marker="o", markersize=3, label="Food Poverty Line (FPL)")
+    for yv, c_ in ((conv["tcpl_usd"].iloc[-1], C["orange"]), (conv["fpl_usd"].iloc[-1], C["blue"])):
+        ax.annotate(f"US${yv:.2f}", (x.iloc[-1], yv), xytext=(4, 0), textcoords="offset points", va="center", fontsize=8, color=INK)
     ax.axvline(pd.Timestamp("2024-09-27"), color=INK2, linewidth=0.8, linestyle=":")
-    ax.set_ylabel(f"Index, {pd.Timestamp(b + '-01'):%B %Y} = 100 (ZWG)")
-    ax.set_title("Figure 4. Official poverty lines and ZWG CPI, July 2024 - August 2026")
+    ax.set_ylim(0, conv["tcpl_usd"].max() * 1.15)
+    ax.set_ylabel("US$ per person per month")
+    ax.set_title(f"Figure 3. The official poverty lines in US dollars, {pd.Timestamp(m0 + '-01'):%b %Y} - {pd.Timestamp(m1 + '-01'):%b %Y}")
     date_axis(ax, 4)
+    ax.set_xlim(pd.Timestamp(m0 + "-01"), pd.Timestamp("2026-11-15"))
     ax.legend(loc="lower right")
-    save_fig(fig, "fig4_poverty_lines_vs_cpi",
-             "Source: ZIMSTAT monthly Poverty Datum Line and CPI releases; author's rebasing. Poverty lines are per person per month in ZWG. "
-             "Dotted line: ZiG devaluation of 27 September 2024 (press reports).")
+    save_fig(fig, "fig3_poverty_lines_usd",
+             "Source: ZIMSTAT monthly poverty lines (ZWG per person per month), converted by the author at the official monthly average rate "
+             "(World Bank GEM rescaled to December 2025; RBZ daily rates from January 2026). June and July 2026 lines are missing from "
+             "ZIMSTAT's archive. Dotted line: devaluation of 27 September 2024.")
     return p
 
 
@@ -746,132 +714,30 @@ def s6_pack_size(o: pd.DataFrame, shelf: pd.DataFrame):
     ax.text(v.median() + 2, ax.get_ylim()[1] * 0.92, f"median {v.median():+.1f}%", color=INK, fontsize=8)
     ax.set_xlabel("Unit price of the smallest pack relative to the largest pack of the same product (%)")
     ax.set_ylabel("Products")
-    ax.set_title("Figure 6. Small-pack premium within products, September 2026")
-    save_fig(fig, "fig6_small_pack_premium",
+    ax.set_title("Figure 5. Small-pack premium within products, September 2026")
+    save_fig(fig, "fig5_small_pack_premium",
              f"Source: author's calculations from the online catalogues of three supermarket chains ({len(prods):,} products sold in "
              "two or more pack sizes, measured per kg or litre, at each chain's latest collection date). Values beyond -60% and +150% "
              "are shown in the end bins. Products whose unit prices differ more than fivefold across packs are excluded as probable parsing errors.")
     return multi, pair, by_cat, kt
 
 
-# =====================================================================
-# 5b. The ZWL era: conversion rates implied by dual-currency price lists
-# =====================================================================
-def rbz_zwl_rates() -> pd.DataFrame:
-    """RBZ daily official ZWL rates, read from the Bank's own rate sheets (sources/rbz_official_zwl_rates.csv)."""
-    r = pd.read_csv(SOURCES / "rbz_official_zwl_rates.csv")
-    return r.set_index("date")
-
-
-def _rbz_on(r: pd.DataFrame, d: str, back: int = 3):
-    """Official mid on date d, or on the latest sheet up to `back` days earlier (weekends)."""
-    t = pd.Timestamp(d)
-    for k in range(back + 1):
-        key = (t - pd.Timedelta(days=k)).strftime("%Y-%m-%d")
-        if key in r.index:
-            return float(r.at[key, "zwl_per_usd_mid"]), key
-    return np.nan, None
-
-
-LIST_TYPE = {"food-produce": "Fresh-produce market list", "internet": "Internet service tariffs", "fuel": "ZERA fuel price schedule"}
-
-
-def s5b_zwl_conversion(o: pd.DataFrame):
-    """
-    Some 2020-2021 price lists give each item in ZWL and in US dollars.
-    The ratio of the two, item by item, is the conversion rate the list
-    applied. It is compared with the RBZ official mid rate of the same day
-    (or the last working day before it), read from the Bank's daily rate
-    sheets. Also: pass-through of the official depreciation into the ZWL
-    supermarket index.
-    """
-    z = o[(o["sourceId"] == "zimpricecheck") & (o["date"] < "2023-01-01")]
-    k = ["itemId", "retailerId", "date"]
-    zw = z[z["currency"] == "ZWL"].groupby(k, dropna=False)["valueMin"].median().rename("zwl").reset_index()
-    us = z[z["currency"] == "USD"].groupby(k, dropna=False)["valueMin"].median().rename("usd").reset_index()
-    m = zw.merge(us, on=k)
-    m["implied"] = m["zwl"] / m["usd"]
-    cat = z.drop_duplicates("itemId").set_index("itemId")["categoryId"]
-    m["categoryId"] = m["itemId"].map(cat)
-    rbz = rbz_zwl_rates()
-    t = m.groupby("date").agg(pairs=("implied", "size"), median=("implied", "median"),
-                              p25=("implied", lambda v: v.quantile(0.25)), p75=("implied", lambda v: v.quantile(0.75)),
-                              cv_pct=("implied", lambda v: 100 * v.std() / v.mean()),
-                              category=("categoryId", lambda v: v.mode().iloc[0])).reset_index()
-    t["list_type"] = t["category"].map(LIST_TYPE).fillna(t["category"])
-    # The ZERA schedule of 23 June 2020 used the first auction's result, announced that day; the RBZ
-    # sheet carries it from 24 June. That row is compared with the next day's sheet, and says so.
-    off = [(_rbz_on(rbz, (pd.Timestamp(d) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), back=0) if typ == "ZERA fuel price schedule" else _rbz_on(rbz, d))
-           for d, typ in zip(t["date"], t["list_type"])]
-    t["rbz_mid"] = [x[0] for x in off]
-    t["rbz_date"] = [x[1] for x in off]
-    t["premium_vs_official_pct"] = (t["median"] / t["rbz_mid"] - 1) * 100
-    save_table(t, "table7b_zwl_implied_conversion_rates")
-    put("zwlfx.dates", int(len(t)))
-    put("zwlfx.pairs", int(t["pairs"].sum()))
-    put("zwlfx.first", t["date"].min())
-    put("zwlfx.last", t["date"].max())
-    for _, r in t.iterrows():
-        put(f"zwlfx.{r['date']}", {"type": r["list_type"], "median": float(r["median"]), "pairs": int(r["pairs"]), "cv_pct": float(r["cv_pct"]),
-                                   "rbz_mid": float(r["rbz_mid"]), "rbz_date": r["rbz_date"], "premium_pct": float(r["premium_vs_official_pct"])})
-    inet = t[t["list_type"] == "Internet service tariffs"]
-    put("zwlfx.internet.abs_premium_median_pct", float(inet["premium_vs_official_pct"].abs().median()))
-    put("zwlfx.internet.premium_min_pct", float(inet["premium_vs_official_pct"].min()))
-    put("zwlfx.internet.premium_max_pct", float(inet["premium_vs_official_pct"].max()))
-
-    # Official reference points printed in the regulator's fuel price build-ups.
-    f = z[z["categoryId"] == "fuel"]
-    duty = f[f["name"].str.contains("ZIMRA Exchange Rate", na=False)].copy()
-    duty["rate"] = duty["name"].str.extract(r"(\d+\.\d+)")[0].astype(float)
-    duty = duty.groupby("date")["rate"].first()
-    zera = f[f["name"].str.match(r"^(Exchange Rate|Exchnage Rate)", na=False) & (f["valueMin"] > 5)].groupby("date")["valueMin"].first()
-    refs = pd.concat([duty.rename("zimra_duty_rate"), zera.rename("zera_buildup_rate")], axis=1)
-    refs.index.name = "date"
-    refs = refs.reset_index()
-    refs["rbz_mid_same_or_prior_day"] = [_rbz_on(rbz, d, back=7)[0] for d in refs["date"]]
-    save_table(refs, "table7c_zwl_official_reference_rates")
-    put("zwlfx.zera_2020_06_23", float(zera.get("2020-06-23", np.nan)))
-    put("zwlfx.rbz_2020_06_24", float(rbz.at["2020-06-24", "zwl_per_usd_mid"]))
-
-    # Pass-through: the ZWL supermarket index against the official rate over the same span.
-    return t, refs
-
-
-def s2b_passthrough(zi: pd.DataFrame):
-    rbz = rbz_zwl_rates()
-    first, last = zi["month"].iloc[0], zi["month"].iloc[-1]
-    d0, d1 = f"{first}-25", f"{last}-25"
-    r0, r1 = _rbz_on(rbz, d0)[0], _rbz_on(rbz, d1)[0]
-    idx = float(zi["index"].iloc[-1]) / 100
-    lo, hi = float(zi["ci_low"].iloc[-1]) / 100, float(zi["ci_high"].iloc[-1]) / 100
-    put("zwl.rbz_first_date", d0)
-    put("zwl.rbz_last_date", d1)
-    put("zwl.rbz_first", r0)
-    put("zwl.rbz_last", r1)
-    put("zwl.rbz_multiple", r1 / r0)
-    put("zwl.rbz_change_pct", pct(r0, r1))
-    put("zwl.usd_equivalent_change_pct", (idx / (r1 / r0) - 1) * 100)
-    put("zwl.usd_equivalent_change_ci", [(lo / (r1 / r0) - 1) * 100, (hi / (r1 / r0) - 1) * 100])
-    put("zwl.passthrough_log_ratio", float(np.log(idx) / np.log(r1 / r0)))
-
-
-def fig4_exchange_rates(fx: pd.DataFrame, implied: pd.DataFrame, refs: pd.DataFrame):
-    """Figure 4: (a) ZWL era conversion rates; (b) the ZiG rates on one day. Two panels, each its own scale."""
+def fig2_exchange_rates(fx: pd.DataFrame, rate: pd.DataFrame):
+    """Figure 2: (a) the official ZiG rate, monthly; (b) official and transaction rates on one day."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 3.6), gridspec_kw={"width_ratios": [1.35, 1]})
-    # (a) ZWL era
-    rbz = rbz_zwl_rates().reset_index()
-    rbz["x"] = pd.to_datetime(rbz["date"])
-    a.plot(rbz["x"], rbz["zwl_per_usd_mid"], color=C["blue"], marker="o", markersize=3.5, linewidth=1, linestyle=":",
-           label="RBZ official mid rate (dates shown)")
-    im = implied.copy()
-    im["x"] = pd.to_datetime(im["date"])
-    for typ, col, mk in (("Fresh-produce market list", C["orange"], "D"), ("Internet service tariffs", C["violet"], "s"), ("ZERA fuel price schedule", C["aqua"], "^")):
-        d = im[im["list_type"] == typ]
-        if len(d):
-            a.errorbar(d["x"], d["median"], yerr=[d["median"] - d["p25"], d["p75"] - d["median"]], fmt=mk, color=col,
-                       markersize=4.5, elinewidth=1, capsize=2, label=f"Implied by dual-priced list: {typ[0].lower() + typ[1:] if not typ.startswith('ZERA') else typ}")
-    a.set_ylabel("ZWL per US$")
-    a.set_title("(a) ZWL era, 2019-2021", fontsize=9)
+    r = rate.reset_index()
+    r["x"] = pd.to_datetime(r["month"] + "-15")
+    gm = r[r["source"].str.startswith("World Bank")]
+    rb = r[~r["source"].str.startswith("World Bank")]
+    a.plot(r["x"], r["rate"], color=C["blue"], linewidth=1.5, zorder=2)
+    a.scatter(gm["x"], gm["rate"], color=C["blue"], s=14, zorder=3, label="Monthly average: World Bank GEM, rescaled")
+    a.scatter(rb["x"], rb["rate"], facecolors="white", edgecolors=C["blue"], s=18, linewidths=1.2, zorder=3, label="Monthly average: RBZ daily rates")
+    sh = pd.read_csv(SOURCES / "rbz_official_zwg_rates.csv")
+    a.scatter(pd.to_datetime(sh["date"]), sh["zwg_per_usd_mid"], color=C["orange"], marker="D", s=16, zorder=4, label="RBZ rate sheet, read directly")
+    a.axvline(pd.Timestamp("2024-09-27"), color=INK2, linewidth=0.8, linestyle=":")
+    a.set_ylim(0, r["rate"].max() * 1.2)
+    a.set_ylabel("ZWG per US$")
+    a.set_title(f"(a) Official rate, {pd.Timestamp(r['month'].iloc[0] + '-01'):%b %Y} - {pd.Timestamp(r['month'].iloc[-1] + '-01'):%b %Y}", fontsize=9)
     date_axis(a, 6)
     h, l = a.get_legend_handles_labels()
     # (b) One day in the ZiG era
@@ -899,13 +765,14 @@ def fig4_exchange_rates(fx: pd.DataFrame, implied: pd.DataFrame, refs: pd.DataFr
     b.set_xlabel("ZWG per US$")
     b.set_xlim(off * 0.9, max(max(v) for _, v, _ in rows if v) * 1.12)
     b.set_title(f"(b) ZiG, one day: {pd.Timestamp(d0):%d %B %Y}", fontsize=9)
-    fig.suptitle("Figure 2. Official and transaction exchange rates", fontsize=10, fontweight="bold", y=1.0)
+    h, l = a.get_legend_handles_labels()
+    fig.suptitle("Figure 2. The official ZiG rate and the rates people pay", fontsize=10, fontweight="bold", y=1.0)
     fig.tight_layout(rect=(0, 0.13, 1, 1))
     fig.legend(h, l, loc="lower center", ncol=2, fontsize=6.8, bbox_to_anchor=(0.5, 0.0))
     save_fig(fig, "fig2_exchange_rates",
-             "Sources: (a) RBZ daily exchange-rate sheets; dual-priced lists (a fresh-produce market, internet service providers, ZERA) as "
-             "republished by a price-monitoring website. The implied rate is each item's ZWL price divided by its US$ price on the same list "
-             "(marker: median; bar: interquartile range). (b) RBZ daily rates "
+             "Sources: (a) World Bank Global Economic Monitor, official rate (monthly average), rescaled from pre-ZiG units to ZWG; RBZ daily "
+             "rates via an exchange-rate aggregator (2026); RBZ rate sheets read from the Bank's website. Dotted line: devaluation of "
+             "27 September 2024. (b) RBZ daily rates "
              "(republished by an exchange-rate aggregator); maximum business, till, informal and cash rates from a price-monitoring website's "
              "rates page. Transaction rates are held for one day only; no history is available to this study.")
 
@@ -1106,12 +973,12 @@ def s7_baskets(lines: pd.DataFrame, shelf: pd.DataFrame, stats: pd.DataFrame, fx
     ax.axvline(kg_needed * mm_price / 10, color=INK2, linewidth=1, linestyle="-.",
                label=f"2,100 kcal from mealie-meal alone: US${kg_needed * mm_price / 10:,.2f}")
     ax.set_xlabel("US$ per person per month for 2,100 kcal a day")
-    ax.set_title(f"Figure 5. Cost of 2,100 kcal a day at each basket's food mix vs the FPL, {pd.Timestamp(lastp + '-01'):%B %Y}")
+    ax.set_title(f"Figure 4. Cost of 2,100 kcal a day at each basket's food mix vs the FPL, {pd.Timestamp(lastp + '-01'):%B %Y}")
     ax.set_xlim(left=0)
     fig.subplots_adjust(bottom=0.3)
     h, l = ax.get_legend_handles_labels()
     fig.legend(h, l, loc="lower center", ncol=2, fontsize=6.8, bbox_to_anchor=(0.5, 0.0))
-    save_fig(fig, "fig5_baskets_vs_fpl",
+    save_fig(fig, "fig4_baskets_vs_fpl",
              "Source: author's calculations. Basket prices: pooled supermarket shelf, 28 September 2026 (three chains' online catalogues and a "
              "price-monitoring website). Energy: USDA FoodData Central, SR Legacy. FPL: ZIMSTAT, August 2026, ZWG per person per month, converted "
              "at the rate shown (official: RBZ monthly average; informal and cash: price-monitoring website, one day).")
@@ -1157,7 +1024,7 @@ def s8_electricity(tariffs: pd.DataFrame, bands: pd.DataFrame):
 # 9. Fuel: regulated pump prices against the USD CPI
 # =====================================================================
 def s9_fuel(o: pd.DataFrame, stats: pd.DataFrame):
-    f = o[(o["categoryId"] == "fuel") & (o["currency"] == "USD") & o["name"].isin(["Petrol", "Diesel"]) & (o["date"] >= "2024-01-01")]
+    f = o[(o["categoryId"] == "fuel") & (o["currency"] == "USD") & o["name"].isin(["Petrol", "Diesel"]) & (o["date"] >= START)]
     f = f.groupby(["name", "date"])["valueMin"].median().unstack(0).sort_index()
     save_table(f.reset_index(), "table14_fuel_prices_usd")
     put("fuel.first", f.index.min())
@@ -1179,7 +1046,7 @@ def s9_fuel(o: pd.DataFrame, stats: pd.DataFrame):
         put(f"fuel.{fuel}.feb26_to_mar26_peak_pct", pct(pre.iloc[-1], mar.max()))
     p = official_monthly(stats)
     cu = p["cpi_usd.index"].dropna()
-    m0 = "2024-01" if "2024-01" in cu.index else cu.index.min()
+    m0 = START[:7]
     put("fuel.cpi_usd_base_month", m0)
     put("fuel.cpi_usd_change_to_last_pct", pct(cu[m0], cu.iloc[-1]))
     put("fuel.cpi_usd_last_month", cu.index[-1])
@@ -1202,79 +1069,17 @@ def s9_fuel(o: pd.DataFrame, stats: pd.DataFrame):
     y = 100 * cu[cu.index >= m0] / cu[m0]
     ax.plot(pd.to_datetime(y.index + "-15"), y, color=C["aqua"], label="USD CPI, all items")
     ax.set_ylabel(f"Index, {pd.Timestamp(m0 + '-01'):%B %Y} = 100")
-    ax.set_title("Figure 7. Regulated fuel prices and the USD CPI, 2024-2026")
+    ax.set_title(f"Figure 6. Regulated fuel prices and the USD CPI, {pd.Timestamp(m0 + '-01'):%b %Y} - {pd.Timestamp(AS_OF):%b %Y}")
     date_axis(ax, 4)
     ax.legend(loc="upper left")
     for g0, g1 in gaps[:1]:
         ax.axvspan(g0, g1, color=GRID, alpha=0.6, linewidth=0)
         ax.text(g0 + (g1 - g0) / 2, ax.get_ylim()[0] + 1, "no fuel\nprice data", ha="center", va="bottom", fontsize=7, color=INK2)
-    save_fig(fig, "fig7_fuel_vs_cpi",
+    save_fig(fig, "fig6_fuel_vs_cpi",
              "Source: ZERA maximum pump prices in US$ per litre, as republished monthly by a technology news site (to March 2026) and by a "
              "price-monitoring website (from July 2026); ZIMSTAT USD CPI. Prices are held constant between announcements; the line breaks "
              "where no price was observed.")
     return f
-
-
-# =====================================================================
-# 10. Price dispersion across retailers, ZWL and USD eras
-# =====================================================================
-def s10_dispersion(o: pd.DataFrame, zwl_index: pd.DataFrame):
-    """
-    For each item on each date priced by at least three supermarket chains,
-    the standard deviation of log prices across chains. Same source and
-    list format in both eras (the price-monitoring website's tables).
-    """
-    base = o[(o["sourceId"] == "zimpricecheck") & o["retailerId"].notna() & o["categoryId"].isin(FOOD_CATS + ["household-goods"])]
-    out = {}
-    for era, d in (("ZWL", base[(base["currency"] == "ZWL") & (base["date"] < "2023-01-01")]),
-                   ("USD", base[(base["currency"] == "USD") & (base["date"] >= "2024-04-05")])):
-        g = d.groupby(["itemId", "date", "retailerId"])["valueMin"].median().reset_index()
-        g["lp"] = np.log(g["valueMin"])
-        s_ = g.groupby(["itemId", "date"]).agg(n=("lp", "size"), sd=("lp", "std")).reset_index()
-        s_ = s_[s_["n"] >= 3]
-        out[era] = s_
-        put(f"disp.{era}.cells", int(len(s_)))
-        put(f"disp.{era}.items", int(s_["itemId"].nunique()))
-        put(f"disp.{era}.dates", int(s_["date"].nunique()))
-        put(f"disp.{era}.median_sd", float(s_["sd"].median()))
-        put(f"disp.{era}.mean_sd", float(s_["sd"].mean()))
-        put(f"disp.{era}.p25_sd", float(s_["sd"].quantile(0.25)))
-        put(f"disp.{era}.p75_sd", float(s_["sd"].quantile(0.75)))
-        put(f"disp.{era}.first", s_["date"].min())
-        put(f"disp.{era}.last", s_["date"].max())
-    u = sps.mannwhitneyu(out["ZWL"]["sd"], out["USD"]["sd"], alternative="two-sided")
-    put("disp.mwu_p", float(u.pvalue))
-    put("disp.mwu_U", float(u.statistic))
-    # Common-language effect size: probability that a ZWL-era cell is more dispersed than a USD-era one.
-    put("disp.prob_zwl_higher", float(u.statistic / (len(out["ZWL"]) * len(out["USD"]))))
-    # Same items in both eras, cell-level medians per item.
-    both = set(out["ZWL"]["itemId"]) & set(out["USD"]["itemId"])
-    if len(both) >= 5:
-        a = out["ZWL"][out["ZWL"]["itemId"].isin(both)].groupby("itemId")["sd"].median()
-        b = out["USD"][out["USD"]["itemId"].isin(both)].groupby("itemId")["sd"].median()
-        w = sps.wilcoxon(a.loc[list(both)], b.loc[list(both)])
-        put("disp.paired_items", int(len(both)))
-        put("disp.paired_wilcoxon_p", float(w.pvalue))
-        put("disp.paired_share_zwl_higher", float((a.loc[list(both)] > b.loc[list(both)]).mean()))
-    # Exploratory: ZWL-era dispersion against the month's inflation (index link).
-    z = out["ZWL"].copy()
-    z["month"] = z["date"].str[:7]
-    md = z.groupby("month")["sd"].median()
-    li = zwl_index.set_index("month")["link_log"]
-    j = pd.concat([md.rename("sd"), li.rename("link")], axis=1).dropna()
-    j = j[j.index != zwl_index["month"].iloc[0]]
-    if len(j) >= 6:
-        r = sps.spearmanr(j["sd"], j["link"].abs())
-        put("disp.zwl_months_corr", int(len(j)))
-        put("disp.zwl_spearman_rho", float(r.statistic))
-        put("disp.zwl_spearman_p", float(r.pvalue))
-    tab = pd.DataFrame([{"era": e, "item_date_cells": len(v), "items": v["itemId"].nunique(), "dates": v["date"].nunique(),
-                         "first": v["date"].min(), "last": v["date"].max(),
-                         "median_sd_log": v["sd"].median(), "p25": v["sd"].quantile(0.25), "p75": v["sd"].quantile(0.75)} for e, v in out.items()])
-    save_table(tab, "table15_price_dispersion_by_era")
-
-    # No figure: with a single US-dollar list the comparison is reported as a table only.
-    return out
 
 
 # =====================================================================
@@ -1308,47 +1113,50 @@ def s6b_pack_robustness(multi: pd.DataFrame):
 # =====================================================================
 # 11. Robustness summary
 # =====================================================================
-def s11_robustness():
+def s11_robustness(rate: pd.DataFrame, stats: pd.DataFrame):
     R = RESULTS
+    # The rescaling constant: recompute the ZWG CPI in US dollars with the lowest and highest monthly ratio.
+    p = official_monthly(stats)
+    b0, b1 = R["cpi.base"], R["cpi.end"]
+    zw0, zw1 = p.at[b0, "cpi_zwg.index"], p.at[b1, "cpi_zwg.index"]
+    r1 = rate.at[b1, "rate"]  # 2026: RBZ data, not rescaled
+    alt = [pct(zw0 / (rate.at[b0, "rate"] * R["fxm.k"] / kk), zw1 / r1) for kk in (R["fxm.k_min"], R["fxm.k_max"])]
+    put("rob.zwg_in_usd_k_range", [min(alt), max(alt)])
     rows = [
-        ("ZWL index, Jul 2019 to Mar 2021", "Chained Jevons (mean of log relatives)", R["zwl.multiple"] * 100 - 100, "Median of relatives", R["zwl.index_last_median_based"] - 100, "% change"),
-        ("ZWL index in US$ at the official rate", "Point estimate", R["zwl.usd_equivalent_change_pct"], "95% CI lower / upper", None, "% change"),
+        ("ZWG CPI in US$, May 2024 to Aug 2026", "Median rescaling constant", R["cpi.zwg_in_usd.window_pct"], "Lowest / highest monthly constant", None, "% change"),
         ("Matched items, Jan 2025 to Sep 2026", "All matched items", R["usd.jevons_pct"], "Items with 3+ current products", R["usd.jevons_pct_min3"], "% change"),
         ("USD CPI over the same window", "Jan 2025 base", R["cpi.usd.jan25_to_aug26_pct"], "Dec 2024 base", R["cpi.usd.dec24_to_aug26_pct"], "% change"),
         ("Pack-size elasticity", "All chains, 5x guard", R["pack.beta"], "Chain A only", R["pack.rob.1"]["beta"], "beta"),
         ("Pack-size elasticity", "Products with two packs", R["pack.rob.4"]["beta"], "Three or more packs", R["pack.rob.5"]["beta"], "beta"),
         ("Medium basket / FPL", "Official rate, middle product", R["basket.medium-family.ratio_to_fpl_official"], "Range over prices x conversions", None, "ratio"),
         ("FPL in US$", "August 2026 line", R["basket.fpl_usd_official"], "September 2026 line (press)", R["basket.sens.sep2026.fpl_usd"], "US$"),
-        ("Price dispersion, ZWL vs USD era", "Mann-Whitney p", R["disp.mwu_p"], "Paired items, Wilcoxon p", R.get("disp.paired_wilcoxon_p"), "p-value"),
     ]
     T = pd.DataFrame(rows, columns=["estimate", "base_specification", "base_value", "alternative", "alternative_value", "unit"])
-    T.loc[1, "alternative_value"] = None
     save_table(T, "table16_robustness_summary")
     return T
 
 
 # =====================================================================
 def main():
-    obs_raw, shelf, lines, fx, stats, tariffs, bands = load()
-    o, counts = clean_observations(obs_raw)
-    for k, v in counts.items():
-        put(f"audit.clean.{k}", v)
+    obs_all, shelf, lines, fx, stats, tariffs, bands = load()
+    o_all, counts = clean_observations(obs_all)
+    # The study window: May 2024 to the collection date.
+    obs_raw = obs_all[obs_all["date"] >= START]
+    o = o_all[o_all["date"] >= START].copy()
     put("as_of", AS_OF)
+    put("window.start", START)
     s1_audit(obs_raw, o, counts, fx, stats, tariffs, bands)
-    zi = s2_zwl_index(o)
-    s2b_passthrough(zi)
+    rate = official_rate_monthly(fx)
+    s4_official(stats, fx, rate)
     s3_usd_comparison(o, shelf, stats)
-    s4_official(stats, fx)
     s5_fx(fx)
-    implied, refs = s5b_zwl_conversion(o)
-    fig4_exchange_rates(fx, implied, refs)
+    fig2_exchange_rates(fx, rate)
     multi, pair, by_cat, kt = s6_pack_size(o, shelf)
     s6b_pack_robustness(multi)
     s7_baskets(lines, shelf, stats, fx)
     s8_electricity(tariffs, bands)
     s9_fuel(o, stats)
-    s10_dispersion(o, zi)
-    s11_robustness()
+    s11_robustness(rate, stats)
     save_results()
     print(f"results.json: {len(RESULTS)} values")
 
