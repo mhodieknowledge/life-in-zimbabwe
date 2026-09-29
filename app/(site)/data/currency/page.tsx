@@ -4,7 +4,8 @@ import { fxHistory, FX_QUOTES, COLUMN_LABEL, informalRange, type FxQuote, type F
 import { PageHeader, Segmented, Icon } from '@/components/ui'
 import { TimeChart, type TimeSeries } from '@/components/charts/TimeChart'
 
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 export const metadata: Metadata = {
   title: 'Exchange rates',

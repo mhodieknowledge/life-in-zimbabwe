@@ -153,4 +153,8 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          # A rates-only run changes a few figures, not the shelf: tell the
+          # site, but let readers rebuild the pages rather than warming all
+          # of them four times a day on the host's CPU allowance.
+          WARM: ${{ steps.plan.outputs.prices }}
         run: bash scripts/refresh-site.sh

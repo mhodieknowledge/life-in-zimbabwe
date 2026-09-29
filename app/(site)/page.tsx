@@ -53,7 +53,8 @@ import { soft } from '@/lib/errors'
  * moment new data lands, and a failed rebuild leaves the last good page
  * in place.
  */
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 export default async function Home() {
   /* Each card is independent. One card's data failing costs that card,

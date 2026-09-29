@@ -10,7 +10,8 @@ import { todaySnapshot } from '@/lib/home-data'
 import { soft } from '@/lib/errors'
 import { buildSafe, DataPending } from '@/lib/build-safe'
 
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 export const metadata: Metadata = {
   title: 'Markets and statistics',

@@ -3,7 +3,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { PageHeader, Button, Icon } from '@/components/ui'
 
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 export const metadata: Metadata = {
   title: 'About',

@@ -15,7 +15,7 @@ SITE_URL="${SITE_URL:-https://www.zimindex.co.zw}"
 SITE_URL="${SITE_URL%/}"
 
 if [ -z "${REVALIDATE_SECRET:-}" ]; then
-  echo "REVALIDATE_SECRET is not set: pages will refresh on their hourly timers instead."
+  echo "REVALIDATE_SECRET is not set: pages will refresh on their six-hourly timers instead."
   exit 0
 fi
 
@@ -24,6 +24,11 @@ code=$(curl -sS -o /tmp/revalidate.out -w '%{http_code}' -X POST \
 echo "revalidate: HTTP ${code} $(cat /tmp/revalidate.out 2>/dev/null)"
 if [ "$code" != "200" ]; then
   echo "::warning::The site did not accept the refresh (HTTP ${code}). Check REVALIDATE_SECRET matches in Vercel and in GitHub."
+  exit 0
+fi
+
+if [ "${WARM:-true}" = "false" ]; then
+  echo "refreshed; pages rebuild on their next visit (no warming for a rates-only run)"
   exit 0
 fi
 

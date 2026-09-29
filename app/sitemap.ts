@@ -5,7 +5,8 @@ import { buildSafe } from '@/lib/build-safe'
 import { PRESETS } from '@/lib/calc/preset-baskets'
 
 /* Rebuilt hourly and after each collection run, not per crawler hit. */
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 const BASE = SITE_URL
 

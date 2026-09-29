@@ -28,7 +28,8 @@ import { CurrencyToggle, MoneyFigure } from '@/components/home/CurrencyToggle'
  * Five pages, built ahead and refreshed with the data like the front
  * page, from one cached pass over the shelf.
  */
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 export const dynamicParams = false
 
 export function generateStaticParams() {

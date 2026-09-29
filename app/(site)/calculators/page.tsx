@@ -10,7 +10,8 @@ import { buildSafe, DataPending } from '@/lib/build-safe'
    run at most daily, so serving a five-minute-old page costs nothing in
    accuracy and turns every navigation from a round trip to the database
    into a static serve. */
-export const revalidate = 3600
+/* Collections refresh pages on demand; this timer is only the fallback. */
+export const revalidate = 21600
 
 export const metadata: Metadata = {
   title: 'Calculators',
