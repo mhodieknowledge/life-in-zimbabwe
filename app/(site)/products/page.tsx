@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { pooledProducts, aisleCounts, searchGroceryItems, shelfItemsByIds, itemNames } from '@/lib/db/queries'
-import { readBasket, toggled, basketParams, basketToPlanHref, type BasketState } from '@/lib/basket'
+import { readBasket, toggled, basketParams, basketToPlanHref, BASKET_PARAM, type BasketState } from '@/lib/basket'
 import { pickedBasketCost } from '@/lib/calc/basket-pick'
 import { AISLES } from '@/lib/taxonomy/aisles'
 import { fmtMoney, perUnitText, relativeAge } from '@/lib/format'
@@ -14,9 +14,19 @@ import { BasketPanel } from '@/components/shop/BasketPanel'
    one render to cache. */
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: 'Products & prices',
-  description: 'What things cost in Zimbabwe right now, product by product.',
+/* A page with a basket in its address is one reader's list, not a page
+   to index, and its "add" links lead to endlessly many more. */
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}): Promise<Metadata> {
+  const sp = await searchParams
+  return {
+    title: 'Products & prices',
+    description: 'What things cost in Zimbabwe right now, product by product.',
+    ...(sp[BASKET_PARAM] !== undefined ? { robots: { index: false, follow: false } } : {}),
+  }
 }
 
 /**

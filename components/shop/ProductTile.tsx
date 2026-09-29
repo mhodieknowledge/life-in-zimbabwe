@@ -74,8 +74,11 @@ export function ProductTile({
         {basis && (
           <span className={`liz-ptile__basis${basis.weak ? ' is-weak' : ''}`}>{basis.label}</span>
         )}
+        {/* Every tile links to "this page with one more item", so the
+            basket URLs are endless: crawlers must not follow them, and
+            prefetching sixty of them per page is sixty server renders. */}
         {toggleHref && (
-          <Link href={toggleHref} className="liz-ptile__add" scroll={false}>
+          <Link href={toggleHref} className="liz-ptile__add" scroll={false} prefetch={false} rel="nofollow">
             <Icon name={inBasket ? 'check' : 'add'} size={14} />
             {inBasket ? 'In your basket' : 'Add'}
           </Link>
