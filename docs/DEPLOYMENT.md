@@ -1,5 +1,13 @@
 # Deploying ZiMINDEX
 
+> **The site now runs on Render ([RENDER.md](RENDER.md)).** In September
+> 2026 the Vercel Hobby team was paused after using three times its 4
+> CPU-hours in two weeks, most likely crawlers walking the endless basket
+> URLs (since blocked). Render's free plan has no CPU-hours meter, so
+> heavy traffic slows the site instead of switching it off. The database
+> (Turso) and the collectors (GitHub Actions) are unchanged. The Vercel
+> notes below are kept for reference.
+
 **Architecture:** the site on **Vercel** (Hobby, free), the database on
 **Turso** (free), the collectors on **GitHub Actions**.
 

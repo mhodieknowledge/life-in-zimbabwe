@@ -8,6 +8,7 @@
     "build": "node scripts/research-publish.mjs && next build",
     "research:publish": "node scripts/research-publish.mjs",
     "start": "next start",
+    "start:render": "NODE_OPTIONS=--max-old-space-size=384 next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",

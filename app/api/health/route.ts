@@ -67,7 +67,7 @@ export async function GET(req: Request) {
      diagnosed against a build that did not contain the fix being tested,
      and the conclusions drawn from it were wrong. The deployment knows
      its own SHA; it should say so. */
-  checks.commit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'local'
+  checks.commit = process.env.RENDER_GIT_COMMIT ?? process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? 'local'
 
   /* Liveness of the database itself: one trivial statement. */
   try {

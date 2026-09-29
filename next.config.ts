@@ -6,6 +6,11 @@ const RESEARCH_HOST = 'research\\..+'
 const config: NextConfig = {
   serverExternalPackages: ['@libsql/client'],
   images: {
+    /* On a host with a sliver of a CPU (Render's free instance), re-encoding
+       sixty product photos per page would stall every other request. The
+       photos are already small WebP files (68 KB at most), so there they
+       are served as they are. */
+    unoptimized: process.env.IMAGES_UNOPTIMIZED === '1',
     /* WebP only. AVIF is about 40% smaller and four to six times slower to
        encode: the product grid asks for sixty images at once, and on a
        two-core server a burst of AVIF encodes held up every other

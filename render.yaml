@@ -1,0 +1,40 @@
+# Render Blueprint for the site (Dashboard → New → Blueprint → this repository).
+# Step-by-step setup: docs/RENDER.md.
+#
+# The database stays on Turso and the collectors stay on GitHub Actions;
+# Render only runs the website.
+services:
+  - type: web
+    name: zimindex
+    runtime: node
+    plan: free
+    # Put the site next to the database: the region is in the Turso URL
+    # (…aws-eu-west-1.turso.io → frankfurt, aws-us-east-1 → virginia,
+    # aws-us-west-2 → oregon, aws-ap-… → singapore). It cannot be changed
+    # after the service is created.
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    # Builds run on Render's build machines (8 GB), not on the 512 MB
+    # instance, so the full build fits.
+    buildCommand: npm ci --include=dev && npm run build
+    # The heap cap keeps Node inside the free instance's 512 MB; the site
+    # uses about 280 MB after every page has been visited.
+    startCommand: npm run start:render
+    healthCheckPath: /api/live
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: SITE_URL
+        value: https://www.zimindex.co.zw
+      - key: IMAGES_UNOPTIMIZED
+        value: "1"
+      # Secrets: Render asks for these when the Blueprint is created.
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: REVALIDATE_SECRET
+        sync: false
