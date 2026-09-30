@@ -93,9 +93,40 @@ export class AnthropicProvider implements LLMProvider {
 }
 
 /**
- * OpenAI-compatible chat completions. Covers Groq, OpenRouter, Together and
- * a local Ollama server through one adapter, so a free or self-hosted model
- * is a configuration change rather than a code change.
+ * Fields a compatible API needs beyond the OpenAI shape, merged into every
+ * request.
+ *
+ * OPENAI_EXTRA_BODY, a JSON object, wins when set. Without it, z.ai gets
+ * `thinking: disabled`: its GLM-4.7 models reason at length before
+ * answering unless told not to, and in production that stalled every
+ * call past the 30-second limit while the assistant waited.
+ */
+export function openAIExtraBody(base: string, raw = process.env.OPENAI_EXTRA_BODY): Record<string, unknown> {
+  const text = raw?.trim()
+  if (text) {
+    try {
+      const v = JSON.parse(text)
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>
+    } catch {
+      /* reported below */
+    }
+    console.warn('[ai] OPENAI_EXTRA_BODY is not a JSON object; ignoring it.')
+    return {}
+  }
+  let host = ''
+  try {
+    host = new URL(base).hostname
+  } catch {
+    return {}
+  }
+  if (host === 'z.ai' || host.endsWith('.z.ai')) return { thinking: { type: 'disabled' } }
+  return {}
+}
+
+/**
+ * OpenAI-compatible chat completions. Covers Groq, OpenRouter, Together,
+ * z.ai and a local Ollama server through one adapter, so a free or
+ * self-hosted model is a configuration change rather than a code change.
  */
 export class OpenAICompatibleProvider implements LLMProvider {
   id = 'openai'
@@ -110,6 +141,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   async chat(messages: ChatMessage[], tools: ToolSpec[], opts: ChatOpts = {}): Promise<ProviderResponse> {
     const body = {
+      ...openAIExtraBody(this.base),
       model: this.model,
       max_tokens: opts.maxTokens ?? 1200,
       messages: messages.map((m) =>

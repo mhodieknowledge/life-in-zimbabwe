@@ -173,6 +173,16 @@ provider added here is tried after grey (the order is `grey`,
 After the redeploy, `/api/health?deep=1` lists `openai` under
 `assistant.configured` and shows whether it answered.
 
+The site turns z.ai's "thinking" off by itself: GLM-4.7 models reason at
+length before answering unless told not to, which made every call time
+out at 30 seconds. `OPENAI_EXTRA_BODY` (a JSON object added to every
+request, e.g. `{"thinking":{"type":"enabled"}}`) overrides that, and serves
+any other provider that needs extra fields.
+
+Keep grey first (leave `AI_PROVIDER_ORDER` unset) unless the health check
+shows z.ai answering faster than grey: providers are tried one after
+another, so a slow first provider makes every answer wait for it.
+
 Not needed on Render: `INGEST_*`, `INASI_RATES_URL`, `SPAR_*`, `TM_*` (the
 collectors' settings, which live in GitHub), and anything starting
 `VERCEL`. `/api/health?deep=1` shows which search and model providers the

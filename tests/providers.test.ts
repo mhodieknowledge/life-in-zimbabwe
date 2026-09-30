@@ -8,7 +8,7 @@
  * assistant simply stopped thinking.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { availableProviders } from '../lib/ai/providers'
+import { availableProviders, openAIExtraBody } from '../lib/ai/providers'
 
 afterEach(() => {
   delete process.env.AI_PROVIDER_ORDER
@@ -45,5 +45,28 @@ describe('availableProviders', () => {
   it('treats a blank value as unset', () => {
     process.env.AI_PROVIDER_ORDER = ''
     expect(availableProviders()[0].id).toBe('grey')
+  })
+})
+
+describe('openAIExtraBody', () => {
+  it('turns thinking off for z.ai, which otherwise stalls past the timeout', () => {
+    expect(openAIExtraBody('https://api.z.ai/api/paas/v4', '')).toEqual({ thinking: { type: 'disabled' } })
+  })
+
+  it('adds nothing for other providers', () => {
+    expect(openAIExtraBody('https://api.openai.com/v1', undefined)).toEqual({})
+    expect(openAIExtraBody('https://notz.ai.example.com/v1', undefined)).toEqual({})
+  })
+
+  it('uses OPENAI_EXTRA_BODY when it is set, for any provider', () => {
+    expect(openAIExtraBody('https://api.z.ai/api/paas/v4', '{"thinking":{"type":"enabled"}}')).toEqual({ thinking: { type: 'enabled' } })
+    expect(openAIExtraBody('https://openrouter.ai/api/v1', '{"provider":{"sort":"latency"}}')).toEqual({ provider: { sort: 'latency' } })
+  })
+
+  it('ignores, and reports, a value that is not a JSON object', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(openAIExtraBody('https://api.z.ai/api/paas/v4', 'thinking=off')).toEqual({})
+    expect(openAIExtraBody('https://api.z.ai/api/paas/v4', '[1,2]')).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(2)
   })
 })
