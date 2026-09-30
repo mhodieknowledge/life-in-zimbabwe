@@ -15,6 +15,14 @@ services:
     region: frankfurt
     branch: main
     autoDeploy: true
+    # Changes that cannot alter the site don't rebuild it: each build
+    # costs about 5 of the 500 free build minutes a month.
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - .github/**
+        - tests/**
+        - evals/**
     # Builds run on Render's build machines (8 GB), not on the 512 MB
     # instance, so the full build fits.
     buildCommand: npm ci --include=dev && npm run build

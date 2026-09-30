@@ -150,11 +150,28 @@ provider if Vercel hides them.
 | Name | What it adds | Without it |
 |---|---|---|
 | `BRAVE_API_KEY` | Brave web search for the assistant's live lookups | Falls back to DuckDuckGo |
-| `ANTHROPIC_API_KEY` (`ANTHROPIC_MODEL`) | Claude as the assistant's model | Free default model ("grey") |
-| `OPENAI_API_KEY` (`OPENAI_BASE_URL`, `OPENAI_MODEL`) | OpenAI, or any OpenAI-compatible provider, as the assistant's model | Free default model |
+| `ANTHROPIC_API_KEY` (`ANTHROPIC_MODEL`) | Claude as a second model provider | Grey alone |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` | Any OpenAI-compatible provider as a second model, e.g. z.ai (below) | Grey alone |
 | `AI_PROVIDER_ORDER` | Which model provider is tried first | Built-in order |
 | `AI_FAST_PATH`, `AI_DAILY_CEILING`, `AI_RATE_LIMIT_ANON`, `AI_TOOL_ROUNDS`, `AI_TRACE` | Assistant limits and tracing | Sensible defaults |
 | `DATA_CACHE_TTL_MS`, `LOG_QUERIES`, `LIVE_PRICE_FLOOR` | Tuning and debugging | Defaults |
+
+The assistant's default model provider is **grey-api**, which needs no
+key and needs no setting: it works as soon as the site does. Any
+provider added here is tried after grey (the order is `grey`,
+`anthropic`, `openai`), so it answers when grey is down or slow; set
+`AI_PROVIDER_ORDER=openai,grey` to try it first instead.
+
+**z.ai's free models** (a free account at https://z.ai, then an API key):
+
+| Name | Value |
+|---|---|
+| `OPENAI_BASE_URL` | `https://api.z.ai/api/paas/v4` |
+| `OPENAI_MODEL` | `glm-4.7-flash` (or `glm-4.5-flash`) |
+| `OPENAI_API_KEY` | your z.ai API key |
+
+After the redeploy, `/api/health?deep=1` lists `openai` under
+`assistant.configured` and shows whether it answered.
 
 Not needed on Render: `INGEST_*`, `INASI_RATES_URL`, `SPAR_*`, `TM_*` (the
 collectors' settings, which live in GitHub), and anything starting
