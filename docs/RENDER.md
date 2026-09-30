@@ -74,6 +74,14 @@ The service → **Settings → Custom Domains → Add** → `www.zimindex.co.zw`
 Render adds `zimindex.co.zw` itself, redirecting to `www`. Leave this page
 open; it shows the address to point the DNS at (the `…onrender.com` name).
 
+Add **`www.zimindex.co.zw`, not `zimindex.co.zw`**. Whichever one you add
+becomes the main address and the other redirects to it. The site's links,
+sitemap and the collectors' refresh call all use `www`; if the bare domain
+is the main one, `https://www.zimindex.co.zw/api/revalidate` answers with a
+redirect, the refresh does not go through, and pages only pick up new
+prices on their six-hour timer. To fix it: delete `zimindex.co.zw` (and the
+`www` entry Render added with it), then add `www.zimindex.co.zw`.
+
 ## Step 6: Point the DNS at Render (Cloudflare)
 
 **dash.cloudflare.com → zimindex.co.zw → DNS → Records.**
@@ -130,6 +138,28 @@ traffic. Later you can delete the old project, or disconnect it from
 GitHub, so pushes stop starting Vercel builds.
 
 ---
+
+## Optional settings
+
+The Blueprint sets what the site needs to run. These add features; set
+them under the service → **Environment**, all at once (each save redeploys,
+about 5 build minutes). Copy the values from the old Vercel project
+(**Settings → Environment Variables**), or create new keys with the
+provider if Vercel hides them.
+
+| Name | What it adds | Without it |
+|---|---|---|
+| `BRAVE_API_KEY` | Brave web search for the assistant's live lookups | Falls back to DuckDuckGo |
+| `ANTHROPIC_API_KEY` (`ANTHROPIC_MODEL`) | Claude as the assistant's model | Free default model ("grey") |
+| `OPENAI_API_KEY` (`OPENAI_BASE_URL`, `OPENAI_MODEL`) | OpenAI, or any OpenAI-compatible provider, as the assistant's model | Free default model |
+| `AI_PROVIDER_ORDER` | Which model provider is tried first | Built-in order |
+| `AI_FAST_PATH`, `AI_DAILY_CEILING`, `AI_RATE_LIMIT_ANON`, `AI_TOOL_ROUNDS`, `AI_TRACE` | Assistant limits and tracing | Sensible defaults |
+| `DATA_CACHE_TTL_MS`, `LOG_QUERIES`, `LIVE_PRICE_FLOOR` | Tuning and debugging | Defaults |
+
+Not needed on Render: `INGEST_*`, `INASI_RATES_URL`, `SPAR_*`, `TM_*` (the
+collectors' settings, which live in GitHub), and anything starting
+`VERCEL`. `/api/health?deep=1` shows which search and model providers the
+site is using.
 
 ## How it runs
 
