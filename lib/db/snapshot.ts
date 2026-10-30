@@ -68,9 +68,9 @@ async function readRow(key: string): Promise<string> {
   return row.value
 }
 
-/* Shared by every instance. An hour is only the backstop; the collector
+/* Shared by every instance. Six hours is only the backstop; the collector
    workflow revalidates the `data` tag after each build. */
-const sharedRead = unstable_cache(readRow, ['v1', 'snapshot'], { revalidate: 3600, tags: ['data'] })
+const sharedRead = unstable_cache(readRow, ['v1', 'snapshot'], { revalidate: 21600, tags: ['data'] })
 
 async function read(key: string): Promise<string> {
   try {
@@ -133,7 +133,7 @@ export function sharedCache<A extends unknown[], T>(
   load: (...args: A) => Promise<T>,
 ): (...args: A) => Promise<T> {
   /* The arguments are part of the cache key: one entry per item, say. */
-  const cached = unstable_cache(load, ['v1', 'shared', name], { revalidate: 3600, tags: ['data'] })
+  const cached = unstable_cache(load, ['v1', 'shared', name], { revalidate: 21600, tags: ['data'] })
   return async (...args: A) => {
     if (!snapshotsEnabled()) return load(...args)
     try {

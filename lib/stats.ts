@@ -151,7 +151,7 @@ async function load(): Promise<Statistics> {
   }
 }
 
-export const statistics = unstable_cache(load, ['v1', 'stats'], { revalidate: 3600, tags: ['home'] })
+export const statistics = unstable_cache(load, ['v1', 'stats'], { revalidate: 21600, tags: ['home'] })
 
 /* ------------------------------------------------------------------ */
 /* Plain arithmetic on published figures                               */

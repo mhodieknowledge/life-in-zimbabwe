@@ -23,7 +23,7 @@ code=$(curl -sS -o /tmp/revalidate.out -w '%{http_code}' -X POST \
   -H "authorization: Bearer ${REVALIDATE_SECRET}" "${SITE_URL}/api/revalidate" || echo 000)
 echo "revalidate: HTTP ${code} $(cat /tmp/revalidate.out 2>/dev/null)"
 if [ "$code" != "200" ]; then
-  echo "::warning::The site did not accept the refresh (HTTP ${code}). Check REVALIDATE_SECRET matches in Vercel and in GitHub."
+  echo "::warning::The site did not accept the refresh (HTTP ${code}). Check REVALIDATE_SECRET matches on the host (Cloudflare) and in GitHub."
   exit 0
 fi
 

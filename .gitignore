@@ -30,3 +30,9 @@ research/**/__pycache__/
 
 # Research data site: copied from research/ by scripts/research-publish.mjs at build time
 public/research/
+
+# Cloudflare build output and local secrets
+.open-next/
+.wrangler/
+.dev.vars*
+cloudflare-env.d.ts

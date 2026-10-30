@@ -36,11 +36,11 @@ import { adviseElectricity } from './calc/electricity'
 import type { Lifestyle } from './calc/budget'
 
 /**
- * An hour. Freshness does not come from this timer: the collector
+ * Six hours. Freshness does not come from this timer: the collector
  * workflow revalidates the `home` tag the moment new data lands. The
  * timer is only the backstop, and every expiry is a set of queries.
  */
-const TTL = 3600
+const TTL = 21600
 
 /** For `revalidateTag('home')`, should the TTL ever become too slow. */
 const TAG = 'home'

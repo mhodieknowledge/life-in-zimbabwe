@@ -1,0 +1,51 @@
+/**
+ * The site on Cloudflare Workers, free plan. Setup: docs/CLOUDFLARE.md.
+ *
+ * Secrets are not here: they are set once with `wrangler secret put`
+ * (or `npm run cf:secrets`) and kept across deploys.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zimindex",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+  },
+  /* Requests that match a file in assets (product photos, /_next/static,
+     research files) are served by Cloudflare directly: free, unmetered,
+     and not counted against the Worker's 100,000 requests a day. */
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+  },
+  "d1_databases": [
+    {
+      /* Page cache and revalidation times. Wrangler creates the database
+         on the first deploy when there is no id here. */
+      "binding": "NEXT_TAG_CACHE_D1",
+      "database_name": "zimindex-cache",
+    },
+  ],
+  "services": [
+    {
+      /* Lets the Worker call itself for background revalidation. */
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "zimindex",
+    },
+  ],
+  "vars": {
+    "SITE_URL": "https://www.zimindex.co.zw",
+    "IMAGES_UNOPTIMIZED": "1",
+    "NEXT_TELEMETRY_DISABLED": "1",
+    "OPENAI_BASE_URL": "https://api.z.ai/api/paas/v4",
+    "OPENAI_MODEL": "glm-4.7-flash",
+  },
+  "routes": [
+    { "pattern": "www.zimindex.co.zw", "custom_domain": true },
+    { "pattern": "zimindex.co.zw", "custom_domain": true },
+    { "pattern": "research.zimindex.co.zw", "custom_domain": true },
+  ],
+}

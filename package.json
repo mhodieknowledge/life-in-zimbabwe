@@ -9,6 +9,10 @@
     "research:publish": "node scripts/research-publish.mjs",
     "start": "next start",
     "start:render": "NODE_OPTIONS=--max-old-space-size=384 next start",
+    "cf:build": "CF_BUILD=1 IMAGES_UNOPTIMIZED=1 opennextjs-cloudflare build && mkdir -p .open-next/assets/cdn-cgi/_next_cache && cp -R .open-next/cache/. .open-next/assets/cdn-cgi/_next_cache/",
+    "cf:preview": "opennextjs-cloudflare preview",
+    "cf:deploy": "bash scripts/cf-deploy.sh",
+    "cf:secrets": "bash scripts/cf-secrets.sh",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
@@ -27,7 +31,7 @@
     "d3-shape": "^3.2.0",
     "d3-time-format": "^4.1.0",
     "drizzle-orm": "^0.45.2",
-    "next": "^15.5.25",
+    "next": "^15.5.28",
     "react": "^19.1.9",
     "react-dom": "^19.1.9",
     "tsx": "^4.20.5",
@@ -35,6 +39,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.14",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.1.13",
     "@types/d3-array": "^3.2.1",
@@ -46,11 +51,12 @@
     "@types/react-dom": "^19.1.9",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.35.0",
-    "eslint-config-next": "15.5.4",
+    "eslint-config-next": "^15.5.28",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "^4.156.0"
   },
   "overrides": {
     "postcss": "^8.5.28",

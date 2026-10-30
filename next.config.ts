@@ -3,8 +3,23 @@ import type { NextConfig } from 'next'
 /** Any host starting research. (research.zimindex.co.zw, or research.localhost to try it). */
 const RESEARCH_HOST = 'research\\..+'
 
+/** Set by `npm run cf:build`: the build for Cloudflare Workers. */
+const CLOUDFLARE = process.env.CF_BUILD === '1'
+
 const config: NextConfig = {
-  serverExternalPackages: ['@libsql/client'],
+  /* On a server, libSQL stays outside the bundle so its native SQLite
+     binding can open a local file. On Workers there is no local file and
+     no native code: Turso is reached over HTTPS by the fetch-based client,
+     which is bundled like any other module. */
+  serverExternalPackages: CLOUDFLARE ? [] : ['@libsql/client'],
+  ...(CLOUDFLARE && {
+    /* Next keeps libSQL external by default; listing it here bundles it. */
+    transpilePackages: ['@libsql/client', '@libsql/core', '@libsql/hrana-client', '@libsql/isomorphic-ws', '@libsql/isomorphic-fetch'],
+    webpack: (cfg) => {
+      cfg.resolve.alias = { ...cfg.resolve.alias, '@libsql/client$': '@libsql/client/web' }
+      return cfg
+    },
+  }),
   images: {
     /* On a host with a sliver of a CPU (Render's free instance), re-encoding
        sixty product photos per page would stall every other request. The
@@ -40,6 +55,14 @@ const config: NextConfig = {
    */
   async redirects() {
     return [
+      /* www is the main domain. Render and Vercel did this in their domain
+         settings; on Cloudflare the bare domain reaches the Worker too. */
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'zimindex.co.zw' }],
+        destination: 'https://www.zimindex.co.zw/:path*',
+        permanent: true,
+      },
       { source: '/cities', destination: '/', permanent: true },
       { source: '/cities/:slug', destination: '/', permanent: true },
       { source: '/compare', destination: '/plan', permanent: true },

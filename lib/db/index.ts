@@ -23,6 +23,12 @@ function resolveUrl(): string {
   const remote = process.env.TURSO_DATABASE_URL?.trim()
   if (remote) return remote
 
+  /* Building for Cloudflare Workers without the database's address: the
+     pages go out as holding pages (lib/build-safe.tsx) and the refresh
+     after the deploy rebuilds them. Workers have no filesystem, so a
+     local file is never the answer there. */
+  if (process.env.CF_BUILD === '1') return 'http://database-not-configured.invalid'
+
   /*
    * A file URL on a read-only, ephemeral filesystem would appear to work and
    * then quietly lose every contribution and collected price. Better to
