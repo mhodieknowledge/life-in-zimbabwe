@@ -8,12 +8,12 @@ name: Deploy to Cloudflare
 #   Variables:  CLOUDFLARE_ACCOUNT_ID   the account the Worker lives in
 #   Secrets:    CLOUDFLARE_API_TOKEN    a token from the "Edit Cloudflare
 #                                       Workers" template, plus D1 Edit
-#               TURSO_DATABASE_URL      optional: pre-render from real data
-#               TURSO_AUTH_TOKEN        (the refresh rebuilds pages anyway)
-#               REVALIDATE_SECRET       the same value as on the Worker
-#
-# The Worker's own secrets are set once with `npm run cf:secrets`, not
-# here; Cloudflare keeps them across deploys.
+#               TURSO_DATABASE_URL      the database; also uploaded to
+#               TURSO_AUTH_TOKEN        the Worker as its secrets, with
+#               REVALIDATE_SECRET       the three below
+#               OPENAI_API_KEY          optional: the assistant's model
+#               BRAVE_API_KEY           optional: the assistant's web search
+#               ANTHROPIC_API_KEY       optional
 on:
   push:
     branches: [main]
@@ -51,5 +51,8 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
         run: npm run cf:deploy

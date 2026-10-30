@@ -15,6 +15,13 @@ npm run cf:build
 # /api/health reports the commit it is running.
 npx wrangler deploy --var "GIT_COMMIT_SHA:${GITHUB_SHA:-$(git rev-parse HEAD)}"
 
+# The Worker's secrets, from this environment when they are in it (the
+# GitHub workflow passes them). The Worker exists by now, so this also
+# works on the very first deploy.
+if [ -n "${TURSO_DATABASE_URL:-}" ]; then
+  bash scripts/cf-secrets.sh
+fi
+
 # The page cache's tables. Wrangler created the database on the first
 # deploy if it did not exist; creating the tables is idempotent. Rows left
 # by earlier builds are never read again (keys carry the build id), so
