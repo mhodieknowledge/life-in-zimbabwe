@@ -23,10 +23,10 @@
   },
   "d1_databases": [
     {
-      /* Page cache and revalidation times. Wrangler creates the database
-         on the first deploy when there is no id here. */
+      /* Page cache and revalidation times. */
       "binding": "NEXT_TAG_CACHE_D1",
       "database_name": "zimindex-cache",
+      "database_id": "100fda08-3bb6-42c8-a4d6-b76ab2b0d24c",
     },
   ],
   "services": [
