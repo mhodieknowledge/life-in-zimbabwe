@@ -21,3 +21,15 @@ function resolve(): string {
 }
 
 export const SITE_URL = resolve()
+
+/**
+ * The picture shown when a page is shared. A file in public/, not
+ * app/opengraph-image.png: Cloudflare serves public/ itself, where a file
+ * in app/ is a route the Worker runs on every fetch.
+ */
+export const SHARE_IMAGE = {
+  url: '/opengraph-image.png',
+  width: 1200,
+  height: 630,
+  alt: 'ZiMINDEX — the intelligence layer for everyday life in Zimbabwe. zimindex.co.zw',
+}

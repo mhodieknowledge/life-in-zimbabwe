@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Metadata } from 'next'
+import { SHARE_IMAGE } from '@/lib/site-url'
 import { Explorer, type Manifest } from './explorer'
 import './research.css'
 
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
     url: RESEARCH_URL,
     title: 'ZiMINDEX research data',
     description: 'The data, code, tables and figures behind ZiMINDEX research papers.',
+    images: [SHARE_IMAGE],
   },
 }
 

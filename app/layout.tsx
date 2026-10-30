@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
-import { SITE_URL } from '@/lib/site-url'
+import { SITE_URL, SHARE_IMAGE } from '@/lib/site-url'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -15,14 +15,16 @@ export const metadata: Metadata = {
     siteName: 'ZiMINDEX',
     title: 'The intelligence layer for everyday life in Zimbabwe',
     description: 'ZiMINDEX brings together the signals that shape how people live, spend and plan — turning fragmented information into a clearer understanding of the country and the realities of its households.',
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'ZiMINDEX — the intelligence layer for everyday life in Zimbabwe',
     description: 'Prices, costs and signals that shape how households in Zimbabwe live, spend and plan.',
+    images: [SHARE_IMAGE],
   },
   robots: { index: true, follow: true },
-  icons: { icon: '/icon.svg' },
+  icons: { icon: '/icon.svg', shortcut: '/favicon.ico' },
 }
 
 export const viewport: Viewport = {
