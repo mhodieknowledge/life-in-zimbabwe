@@ -66,24 +66,28 @@ What the code does now:
   seconds between requests (honoured by Bing, Yandex and others).
 
 A refused request still runs the Worker and still counts. Only Cloudflare's
-own security rules act before the Worker, so set these up once in the
-dashboard (free plan):
+own security rules act before the Worker, so these are set on the zone
+(free plan; Security → WAF), in this order:
 
-1. **Security → WAF → Custom rules → Create rule.** Name it *Reader URLs*,
-   choose *Edit expression*, paste:
+| Rule | Action | Expression |
+| --- | --- | --- |
+| Forged headers | Block | `(http.referer in {"https://www.zimindex.co.zw" "http://www.zimindex.co.zw" "https://zimindex.co.zw" "http://zimindex.co.zw" "https://research.zimindex.co.zw"}) or (any(http.request.headers["sec-fetch-site"][*] eq "none") and http.referer ne "")` |
+| Proxy networks | Block | `(ip.src.asnum in {214483 62610})` (RapidSeedbox and a proxy provider the scraper used) |
+| Reader URLs | Managed Challenge | `(http.request.uri.query contains "foodItems=") or (http.request.uri.query contains "q_") or (starts_with(http.request.uri.query, "q=")) or (http.request.uri.query contains "&q=") or (http.request.uri.path in {"/plan" "/simulate" "/build"} and http.request.uri.query ne "")` |
+| Filtered shelf and trends | Managed Challenge | `(http.request.uri.path in {"/products" "/trends"} and http.request.uri.query ne "" and not cf.client.bot)` |
+| Rate limit (Security → WAF → Rate limiting rules) | Block 10 s | more than 30 page requests in 10 s from one IP, static files excluded |
 
-   ```
-   (http.request.uri.query contains "foodItems=") or (http.request.uri.path in {"/plan" "/simulate" "/build"} and http.request.uri.query ne "")
-   ```
+The first rule is the scraper's fingerprint: browsers always send a
+referrer with a path, and never send one with `sec-fetch-site: none`
+(an address typed in or a bookmark). A Managed Challenge is passed by a
+person without noticing, usually without a click, and is not repeated
+for 30 minutes; verified search engines are let through rule four.
 
-   Action **Managed Challenge**, then Deploy. A person passes it without
-   noticing, usually without a click, and is not asked again for 30
-   minutes. A crawler never reaches the Worker.
-2. **Block AI bots** (optional; Security → Settings → Bot traffic, or Security → Bots on the older dashboard): stops
-   AI training crawlers (GPTBot, ClaudeBot, Bytespider, CCBot…) on the
-   whole site. Leave it off if you want the site used in AI answers.
-3. Do **not** turn on Bot Fight Mode: it challenges the GitHub Actions
-   that refresh the site after each collection.
+Optional: **Block AI bots** (Security → Settings → Bot traffic, or
+Security → Bots on the older dashboard) stops AI training crawlers on
+the whole site; leave it off if you want the site used in AI answers.
+Do **not** turn on Bot Fight Mode: it challenges the GitHub Actions that
+refresh the site after each collection.
 
 To see where requests come from: **Workers → zimindex → Observability**
 (one request in ten is logged, with its URL and user agent) or the zone's
