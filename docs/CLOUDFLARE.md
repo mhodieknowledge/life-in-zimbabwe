@@ -66,28 +66,34 @@ What the code does now:
   seconds between requests (honoured by Bing, Yandex and others).
 
 A refused request still runs the Worker and still counts. Only Cloudflare's
-own security rules act before the Worker, so these are set on the zone
-(free plan; Security → WAF), in this order:
+own security rules act before the Worker. They are built on what any
+scraper has to get right, not on one scraper's habits:
 
-| Rule | Action | Expression |
+| Layer | Where | What it stops |
 | --- | --- | --- |
-| Forged headers | Block | `(http.referer in {"https://www.zimindex.co.zw" "http://www.zimindex.co.zw" "https://zimindex.co.zw" "http://zimindex.co.zw" "https://research.zimindex.co.zw"}) or (any(http.request.headers["sec-fetch-site"][*] eq "none") and http.referer ne "")` |
-| Proxy networks | Block | `(ip.src.asnum in {214483 62610})` (RapidSeedbox and a proxy provider the scraper used) |
-| Reader URLs | Managed Challenge | `(http.request.uri.query contains "foodItems=") or (http.request.uri.query contains "q_") or (starts_with(http.request.uri.query, "q=")) or (http.request.uri.query contains "&q=") or (http.request.uri.path in {"/plan" "/simulate" "/build"} and http.request.uri.query ne "")` |
-| Filtered shelf and trends | Managed Challenge | `(http.request.uri.path in {"/products" "/trends"} and http.request.uri.query ne "" and not cf.client.bot)` |
-| Rate limit (Security → WAF → Rate limiting rules) | Block 10 s | more than 30 page requests in 10 s from one IP, static files excluded |
+| **Impossible requests** | WAF custom rule, Block | Headers no browser sends (a referrer with no path; a typed-in navigation, `sec-fetch-site: none`, that carries a referrer), scanners' probes (`/wp-`, `.php`, `/.env`, `/.git`), query strings over 8,000 characters, and two proxy networks (AS214483, AS62610) |
+| **Not really a browser** | WAF custom rule, Managed Challenge | Anything whose user agent claims Chrome, Firefox or Safari but that sends no `Sec-Fetch-*` headers or speaks HTTP/1.x. Every browser of the last several years sends them over HTTP/2 or 3; HTTP libraries and most scraping tools do not. Verified search engines and link previews are exempt |
+| **Reader URLs** | WAF custom rule, Managed Challenge | Baskets, searches and plans in the query string |
+| **Filtered pages** | WAF custom rule, Managed Challenge | `/products` and `/trends` with a query string, except verified search engines |
+| **Rate limit** | WAF rate limiting rule, Block 10 s | More than 30 page requests in 10 s from one IP (static files excluded) |
+| **Bot Fight Mode** | Security → Settings → Bot traffic (Security → Bots on the older dashboard) | Cloudflare's own detection of automated clients across the whole site, from signals no rule can see (TLS fingerprints, behaviour across sites) |
+| **Middleware** | `middleware.ts` in the Worker | What the edge misses: crawlers and forged referrers on reader URLs (403), probes (404), oversized baskets and queries (414), all before a page renders |
 
-The first rule is the scraper's fingerprint: browsers always send a
-referrer with a path, and never send one with `sec-fetch-site: none`
-(an address typed in or a bookmark). A Managed Challenge is passed by a
-person without noticing, usually without a click, and is not repeated
-for 30 minutes; verified search engines are let through rule four.
+A Managed Challenge is passed by a person without noticing, usually
+without a click, and is not repeated for 30 minutes (Security → Settings
+→ Challenge passage to lengthen it). A crawler or script never reaches
+the Worker, so it costs nothing against the daily allowance.
 
-Optional: **Block AI bots** (Security → Settings → Bot traffic, or
-Security → Bots on the older dashboard) stops AI training crawlers on
-the whole site; leave it off if you want the site used in AI answers.
-Do **not** turn on Bot Fight Mode: it challenges the GitHub Actions that
-refresh the site after each collection.
+**The site's own automation does not go through the site.** The
+collectors refresh pages by writing the revalidation into D1 through
+Cloudflare's API (`scripts/refresh-site.sh`, with `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` in GitHub), which is why Bot Fight Mode can
+be on: it would challenge a script calling `/api/revalidate`.
+`/api/health` and `/api/live` stay reachable for monitors.
+
+Optional: **Block AI bots** (same settings page) stops AI training
+crawlers on the whole site; leave it off if you want the site used in AI
+answers.
 
 To see where requests come from: **Workers → zimindex → Observability**
 (one request in ten is logged, with its URL and user agent) or the zone's
