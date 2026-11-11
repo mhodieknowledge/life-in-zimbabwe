@@ -30,6 +30,8 @@ build_id=$(cat .next/BUILD_ID)
 npx wrangler d1 execute zimindex-cache --remote --command "
   CREATE TABLE IF NOT EXISTS revalidations (tag TEXT NOT NULL, revalidatedAt INTEGER NOT NULL, stale INTEGER, expire INTEGER DEFAULT NULL, UNIQUE(tag) ON CONFLICT REPLACE);
   CREATE TABLE IF NOT EXISTS next_cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, last_modified INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS deploy_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  INSERT OR REPLACE INTO deploy_meta (key, value) VALUES ('build_id', '${build_id}');
   DELETE FROM next_cache WHERE key NOT LIKE '${build_id}/%';
   DELETE FROM revalidations WHERE tag NOT LIKE '${build_id}/%';"
 

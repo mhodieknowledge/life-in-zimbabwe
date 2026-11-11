@@ -153,6 +153,10 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          # With these, the refresh goes into D1 through Cloudflare's API
+          # instead of through the site's bot protection.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           # A rates-only run changes a few figures, not the shelf: tell the
           # site, but let readers rebuild the pages rather than warming all
           # of them four times a day on the host's CPU allowance.

@@ -100,4 +100,8 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL || 'https://www.zimindex.co.zw' }}
           REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+          # With these, the refresh goes into D1 through Cloudflare's API
+          # instead of through the site's bot protection.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bash scripts/refresh-site.sh

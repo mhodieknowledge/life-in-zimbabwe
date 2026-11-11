@@ -78,3 +78,26 @@ export function refuseCrawler(
 ): boolean {
   return isReaderState(pathname, search) && (isRobot(userAgent) || isForgedReferer(referer))
 }
+
+/**
+ * Requests no reader makes, whoever sends them.
+ *
+ * Not tied to any one scraper: a basket bigger than any shopping list, a
+ * query string longer than any link the site builds, and the paths
+ * vulnerability scanners try on every site (this one has no PHP and no
+ * WordPress). Each is answered at once, without rendering a page.
+ */
+export const MAX_BASKET_ITEMS = 100
+export const MAX_QUERY_LENGTH = 8000
+
+const PROBE = /^\/(wp-|wordpress|xmlrpc|cgi-bin|\.env|\.git|\.aws|\.ssh|vendor\/|phpmyadmin)|\.(php\d?|asp|aspx|jsp|cgi)$/i
+
+export function isProbe(pathname: string): boolean {
+  return PROBE.test(pathname)
+}
+
+export function isOversized(search: URLSearchParams, rawQueryLength: number): boolean {
+  if (rawQueryLength > MAX_QUERY_LENGTH) return true
+  const items = search.getAll('foodItems').flatMap((v) => v.split(',')).filter(Boolean)
+  return items.length > MAX_BASKET_ITEMS
+}

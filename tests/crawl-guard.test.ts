@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isForgedReferer, isReaderState, isRobot, refuseCrawler } from '@/lib/crawl-guard'
+import { MAX_BASKET_ITEMS, isForgedReferer, isOversized, isProbe, isReaderState, isRobot, refuseCrawler } from '@/lib/crawl-guard'
 
 const CHROME = 'Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36'
 const CUBOT = 'Mozilla/5.0 (Linux; Android 11; CUBOT_X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36'
@@ -72,5 +72,25 @@ describe('isForgedReferer', () => {
     expect(refuseCrawler('/products', url, CHROME, 'https://www.zimindex.co.zw')).toBe(true)
     expect(refuseCrawler('/products', url, CHROME, 'https://www.zimindex.co.zw/products')).toBe(false)
     expect(refuseCrawler('/products', q(''), CHROME, 'https://www.zimindex.co.zw')).toBe(false)
+  })
+})
+
+describe('isProbe', () => {
+  it('knows what scanners try', () => {
+    for (const p of ['/wp-admin/', '/wp-login.php', '/xmlrpc.php', '/.env', '/.git/config', '/index.php', '/cgi-bin/x', '/phpmyadmin']) expect(isProbe(p), p).toBe(true)
+  })
+  it('leaves the site alone', () => {
+    for (const p of ['/', '/products', '/plan', '/cost-of-living/bread', '/research/files/a.csv', '/data/currency']) expect(isProbe(p), p).toBe(false)
+  })
+})
+
+describe('isOversized', () => {
+  it('allows a real basket and refuses an absurd one', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `item-${i}@1kg`).join(',')
+    const ok = q(`foodItems=${ids(MAX_BASKET_ITEMS)}`)
+    const big = q(`foodItems=${ids(MAX_BASKET_ITEMS + 1)}`)
+    expect(isOversized(ok, ok.toString().length)).toBe(false)
+    expect(isOversized(big, 100)).toBe(true)
+    expect(isOversized(q('aisle=dairy'), 9000)).toBe(true)
   })
 })
