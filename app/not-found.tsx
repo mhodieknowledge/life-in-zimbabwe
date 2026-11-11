@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { TopAppBar, Footer } from '@/components/shell/AppShell'
 import { Icon } from '@/components/ui'
 

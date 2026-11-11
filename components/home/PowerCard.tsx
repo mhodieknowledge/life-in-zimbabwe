@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Icon } from '@/components/ui'
 import { APPLIANCE_ICON } from '@/lib/calc/appliances'
 import { CurrencyToggle, MoneyFigure } from './CurrencyToggle'

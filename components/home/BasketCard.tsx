@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Icon } from '@/components/ui'
 import { productImage } from '@/lib/taxonomy/product-images'
 import type { HouseholdBasket } from '@/lib/calc/preset-baskets'

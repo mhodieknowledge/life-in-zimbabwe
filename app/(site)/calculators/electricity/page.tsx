@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { adviseElectricity, loadElectricityTariff } from '@/lib/calc/electricity'
 import {
   APPLIANCES, APPLIANCE_ICON, DEFAULT_PATTERN, DEFAULT_WINDOW, USAGE_PATTERN_MAP,

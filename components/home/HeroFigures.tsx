@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Icon } from '@/components/ui'
 import { latestWith, monthShort, type Statistics } from '@/lib/stats'
 import { changePct } from './Trend'

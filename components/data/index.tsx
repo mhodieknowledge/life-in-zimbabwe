@@ -6,7 +6,7 @@
  * lives behind a disclosure or a secondary surface.
  */
 import type { ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Icon, Chip, Card, type ChipTone } from '@/components/ui'
 import type { FreshnessState } from '@/lib/quality'
 import type { SourceRef } from '@/lib/calc/types'

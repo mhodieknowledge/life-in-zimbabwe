@@ -9,7 +9,7 @@
  * popover, so it opens and closes without JavaScript, and a tap outside
  * it or Escape closes it.
  */
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Icon } from '@/components/ui'
 import { ThemeToggle } from './ThemeToggle'
 import { Logo, Wordmark as Name } from './Logo'

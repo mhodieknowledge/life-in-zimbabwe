@@ -11,7 +11,7 @@ Workers plan does limit, and how the site stays inside it:
 
 | Limit (free plan) | How the site stays inside it |
 | --- | --- |
-| 100,000 Worker requests a day | Product photos, scripts, styles and research files are static assets, served by Cloudflare without running the Worker and not counted. |
+| 100,000 Worker requests a day | Product photos, scripts, styles and research files are static assets, served by Cloudflare without running the Worker and not counted. Links prefetch on hover or touch, not on sight. Crawlers are kept off basket and plan URLs (below). |
 | 10 ms CPU per request | Pages are cached (below), so most requests return a stored page instead of rendering one. |
 | 3 MiB Worker, compressed | The Worker is about 1.7 MiB. |
 | D1: 100,000 row writes, 5 M row reads a day | Pages and data are cached in D1 with the Cache API in front, and cache timers are six hours; the collectors refresh pages when data actually changes. |
@@ -28,6 +28,59 @@ cannot be stored. Their data is cached, but the render itself costs CPU. Watch
 **Workers → zimindex → Metrics → CPU time**. If requests start failing with
 error 1102 (CPU limit), Workers Paid ($5 a month: 30 s CPU, 10 M
 requests) removes the limit without any code change.
+
+## Crawlers, and the daily request limit
+
+In its first fortnight on Workers the site hit the 100,000-request limit
+every day with almost no readers, and showed Cloudflare's "temporarily
+rate limited" page (error 1027) until midnight UTC. The cause was
+crawlers. A basket and a plan live in the query string, and every product
+tile linked to "this page with one more item" and every remove button to
+"this page with one fewer", so the site offered an endless number of
+URLs. Crawlers that ignore robots.txt walked them, rendering a page and
+writing a budget into the D1 cache for each: the cache filled with
+thousands of baskets of the first products on the shelf, in alphabetical
+order. On top of that, every link prefetched its page as soon as it
+scrolled into view, so one reader on the home page cost dozens of
+requests.
+
+What the code does now:
+
+- **No endless links.** Add and remove are small GET forms
+  (`components/ui/GoButton.tsx`). They look and behave the same, also
+  without JavaScript, but crawlers do not submit forms.
+- **Crawlers refused early.** `middleware.ts` (`lib/crawl-guard.ts`)
+  answers a robot's request for a basket, plan or search URL with a
+  short 403, without rendering or touching Turso or D1. People and
+  link previews (WhatsApp, Facebook, Telegram…) are never refused.
+- **Prefetch on intent.** `components/ui/Link.tsx` prefetches when the
+  pointer reaches a link or a finger lands on it, not when it is drawn.
+- **robots.txt** disallows every reader-specific URL and asks for ten
+  seconds between requests (honoured by Bing, Yandex and others).
+
+A refused request still runs the Worker and still counts. Only Cloudflare's
+own security rules act before the Worker, so set these up once in the
+dashboard (free plan):
+
+1. **Security → WAF → Custom rules → Create rule.** Name it *Reader URLs*,
+   choose *Edit expression*, paste:
+
+   ```
+   (http.request.uri.query contains "foodItems=") or (http.request.uri.path in {"/plan" "/simulate" "/build"} and http.request.uri.query ne "")
+   ```
+
+   Action **Managed Challenge**, then Deploy. A person passes it without
+   noticing, usually without a click, and is not asked again for 30
+   minutes. A crawler never reaches the Worker.
+2. **Block AI bots** (optional; Security → Settings → Bot traffic, or Security → Bots on the older dashboard): stops
+   AI training crawlers (GPTBot, ClaudeBot, Bytespider, CCBot…) on the
+   whole site. Leave it off if you want the site used in AI answers.
+3. Do **not** turn on Bot Fight Mode: it challenges the GitHub Actions
+   that refresh the site after each collection.
+
+To see where requests come from: **Workers → zimindex → Observability**
+(one request in ten is logged, with its URL and user agent) or the zone's
+**Analytics → Traffic**.
 
 ## One-time setup
 

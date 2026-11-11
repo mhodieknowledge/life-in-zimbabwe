@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { ask } from '@/lib/ai/assistant'
 import { Markdownish } from '@/components/data/Markdownish'
 import { Card } from '@/components/ui'

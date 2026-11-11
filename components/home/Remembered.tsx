@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { useEffect, useState } from 'react'
 import { Button, Icon } from '@/components/ui'
 import { SITUATION_COOKIE, parseSituation, planHref, householdLine, type Situation } from '@/lib/situation'

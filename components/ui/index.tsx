@@ -6,7 +6,7 @@
  * dark stay in step and the system can be retuned in one place.
  */
 import type { ReactNode, CSSProperties } from 'react'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 
 export { Icon, type IconName } from './Icon'
 import { Icon } from './Icon'

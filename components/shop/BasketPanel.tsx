@@ -1,5 +1,6 @@
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { Card, Button, Icon } from '@/components/ui'
+import { GoButton } from '@/components/ui/GoButton'
 import { packsText } from '@/lib/packs'
 
 /**
@@ -76,13 +77,15 @@ export function BasketPanel({
                 </span>
               </div>
               <span className="liz-basket__cost num">{money(l.monthly)}</span>
-              <Link
+              {/* A form, not a link: every subset of a basket is another
+                  URL, and crawlers walk links (components/ui/GoButton.tsx). */}
+              <GoButton
                 href={removeHref(l.itemId)}
                 className="liz-basket__x"
-                aria-label={`Remove ${l.name} from the basket`}
+                ariaLabel={`Remove ${l.name} from the basket`}
               >
                 <Icon name="close" size={15} />
-              </Link>
+              </GoButton>
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import type { Metadata } from 'next'
 import { getSeriesShared } from '@/lib/calc/prices'
 import { headlineInflation, itemNames, priceMovers, trendCandidates, rateSpread } from '@/lib/db/queries'

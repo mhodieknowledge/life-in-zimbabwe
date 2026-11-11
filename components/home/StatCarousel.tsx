@@ -15,7 +15,7 @@
  * and it never moves while the tab is hidden. Without JavaScript the
  * first slide simply stands, which is a complete statement on its own.
  */
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/ui'
 

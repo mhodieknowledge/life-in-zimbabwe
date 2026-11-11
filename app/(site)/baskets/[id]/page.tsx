@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { PRESETS, presetById, type BasketViewLine } from '@/lib/calc/preset-baskets'

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '@/components/ui'
 
 /**
@@ -18,16 +18,16 @@ import { Icon } from '@/components/ui'
  * the first row of a grid.
  *
  * With JavaScript it moves to the chat in the page, without a reload,
- * and the chat is prefetched so the move is instant. Without it, the
+ * and the chat is prefetched once the box is touched, so the move is instant. Without it, the
  * form is a plain GET to `/ask/plain`, which answers on the server.
  */
 export function AskBar() {
   const router = useRouter()
   const [q, setQ] = useState('')
 
-  useEffect(() => {
-    router.prefetch('/ask')
-  }, [router])
+  /* Prefetched when the reader starts on the box, not on every visit to
+     the front page: each prefetch is a Worker request (components/ui/Link.tsx). */
+  const warm = () => router.prefetch('/ask')
 
   return (
     <div className="page liz-askwrap">
@@ -55,6 +55,7 @@ export function AskBar() {
             autoComplete="off"
             placeholder="What does bread cost?"
             value={q}
+            onFocus={warm}
             onChange={(e) => setQ(e.target.value)}
           />
           <button type="submit" className="liz-ask__go">

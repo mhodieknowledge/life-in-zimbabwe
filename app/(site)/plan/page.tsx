@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import {
   APPLIANCES, APPLIANCE_ICON, DEFAULT_PATTERN, DEFAULT_WINDOW, USAGE_PATTERN_MAP,
   suggestionsFor, windowHours, type ClockWindow,
@@ -18,6 +18,7 @@ import { searchGroceryItems, shelfItemsByIds } from '@/lib/db/queries'
 import { productImage } from '@/lib/taxonomy/product-images'
 import { perUnitText } from '@/lib/format'
 import { PageHeader, Button, Icon } from '@/components/ui'
+import { GoForm } from '@/components/ui/GoButton'
 import { Field, TextInput, CarryForward } from '@/components/form'
 import { Slider } from '@/components/form/Slider'
 import { ApplianceCard } from '@/components/appliance-card'
@@ -28,9 +29,15 @@ import { encodeSituation } from '@/lib/situation'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: 'Your month',
-  description: 'What a month costs you, built from what you actually buy, run and travel.',
+/* With anything in the address it is one reader's month: not a page to
+   index, and its links lead to endlessly many more. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const sp = await searchParams
+  return {
+    title: 'Your month',
+    description: 'What a month costs you, built from what you actually buy, run and travel.',
+    ...(Object.keys(sp).length ? { robots: { index: false, follow: false } } : {}),
+  }
 }
 
 /**
@@ -467,9 +474,12 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
                   </span>
                 </span>
                 <span className="liz-good__cost num">{usd(l.monthly)}</span>
-                <Link href={without(l.itemId)} className="liz-good__drop" aria-label={`Remove ${l.name}`}>
+                {/* Inside the quantities form, so it submits a form of
+                    its own, rendered below: a link here made every
+                    subset of a basket a URL for crawlers to walk. */}
+                <button type="submit" form={`drop-${l.itemId}`} className="liz-gobtn liz-good__drop" aria-label={`Remove ${l.name}`}>
                   <Icon name="close" size={16} aria-hidden />
-                </Link>
+                </button>
               </span>
             </li>
           ))}
@@ -493,6 +503,10 @@ async function FoodPanel({ plan, sp }: { plan: PlanState; sp: SP }) {
           <Button type="submit" variant="filled" size="lg" full>Done</Button>
         </DoneBar>
       </form>
+
+      {priced.lines.map((l) => (
+        <GoForm key={l.itemId} id={`drop-${l.itemId}`} href={without(l.itemId)} />
+      ))}
 
       {baskets}
     </Panel>

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { pooledProducts, aisleCounts, searchGroceryItems, shelfItemsByIds, itemNames } from '@/lib/db/queries'
 import { readBasket, toggled, basketParams, basketToPlanHref, BASKET_PARAM, type BasketState } from '@/lib/basket'
 import { pickedBasketCost } from '@/lib/calc/basket-pick'
@@ -14,8 +14,8 @@ import { BasketPanel } from '@/components/shop/BasketPanel'
    one render to cache. */
 export const dynamic = 'force-dynamic'
 
-/* A page with a basket in its address is one reader's list, not a page
-   to index, and its "add" links lead to endlessly many more. */
+/* A page with a basket or a search in its address is one reader's list,
+   not a page to index, and its "add" buttons lead to endlessly many more. */
 export async function generateMetadata({
   searchParams,
 }: {
@@ -25,7 +25,7 @@ export async function generateMetadata({
   return {
     title: 'Products & prices',
     description: 'What things cost in Zimbabwe right now, product by product.',
-    ...(sp[BASKET_PARAM] !== undefined ? { robots: { index: false, follow: false } } : {}),
+    ...(sp[BASKET_PARAM] !== undefined || sp.q !== undefined ? { robots: { index: false, follow: false } } : {}),
   }
 }
 

@@ -1,6 +1,6 @@
 import Image from 'next/image'
-import Link from 'next/link'
 import { Icon } from '@/components/ui'
+import { GoButton } from '@/components/ui/GoButton'
 import { productImage } from '@/lib/taxonomy/product-images'
 
 /**
@@ -53,9 +53,9 @@ export function ProductTile({
   /**
    * This page with the product added or removed.
    *
-   * A link rather than a control, so the shelf keeps working with
-   * JavaScript off and a basket stays shareable — it is query state,
-   * and the browser already knows how to change query state.
+   * Query state, so the shelf keeps working with JavaScript off and a
+   * basket stays shareable. Submitted as a form rather than followed as
+   * a link (components/ui/GoButton.tsx).
    */
   toggleHref?: string
 }) {
@@ -74,14 +74,14 @@ export function ProductTile({
         {basis && (
           <span className={`liz-ptile__basis${basis.weak ? ' is-weak' : ''}`}>{basis.label}</span>
         )}
-        {/* Every tile links to "this page with one more item", so the
-            basket URLs are endless: crawlers must not follow them, and
-            prefetching sixty of them per page is sixty server renders. */}
+        {/* Every tile goes to "this page with one more item", so the
+            basket URLs are endless. A form, because crawlers follow
+            links and do not submit forms. */}
         {toggleHref && (
-          <Link href={toggleHref} className="liz-ptile__add" scroll={false} prefetch={false} rel="nofollow">
+          <GoButton href={toggleHref} className="liz-ptile__add">
             <Icon name={inBasket ? 'check' : 'add'} size={14} />
             {inBasket ? 'In your basket' : 'Add'}
-          </Link>
+          </GoButton>
         )}
       </div>
     </div>

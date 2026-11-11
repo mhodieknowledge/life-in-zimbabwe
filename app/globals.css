@@ -6702,3 +6702,15 @@ a.liz-brow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2
 }
 .liz-hfigs__more:hover { color: #fff; }
 .liz-hfigs__more:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* A button standing in for a link (components/ui/GoButton.tsx): no
+   chrome of its own, so the class beside it styles it exactly as it
+   styled the link. :where keeps this reset weaker than that class. */
+:where(.liz-gobtn) {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}

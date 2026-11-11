@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/Link'
 import { fxHistory, FX_QUOTES, COLUMN_LABEL, informalRange, type FxQuote, type FxColumn, type FxRow } from '@/lib/fx-history'
 import { PageHeader, Segmented, Icon } from '@/components/ui'
 import { TimeChart, type TimeSeries } from '@/components/charts/TimeChart'
