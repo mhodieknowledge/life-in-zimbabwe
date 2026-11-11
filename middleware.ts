@@ -7,7 +7,9 @@ import { refuseCrawler } from '@/lib/crawl-guard'
  */
 export function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl
-  if (!refuseCrawler(pathname, searchParams, req.headers.get('user-agent'))) return NextResponse.next()
+  if (!refuseCrawler(pathname, searchParams, req.headers.get('user-agent'), req.headers.get('referer'))) {
+    return NextResponse.next()
+  }
 
   return new NextResponse('Not for crawlers: this address is one reader\'s basket or plan.\n', {
     status: 403,

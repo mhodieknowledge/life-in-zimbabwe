@@ -34,7 +34,13 @@ requests) removes the limit without any code change.
 In its first fortnight on Workers the site hit the 100,000-request limit
 every day with almost no readers, and showed Cloudflare's "temporarily
 rate limited" page (error 1027) until midnight UTC. The cause was
-crawlers. A basket and a plan live in the query string, and every product
+a scraper. Cloudflare's logs for 11 November 2026: 1.37 million requests
+to `/products` in a day, 99% of the Worker's requests for
+`/products?foodItems=<seven random products>`, from residential and
+seedbox proxies all over the world, with a Chrome user agent and a
+forged referrer (`https://www.zimindex.co.zw`, no path, which no browser
+sends). 83% of them failed on the free plan's CPU limit, and once the
+day's allowance was gone the scraper carried on into Cloudflare's 429s. A basket and a plan live in the query string, and every product
 tile linked to "this page with one more item" and every remove button to
 "this page with one fewer", so the site offered an endless number of
 URLs. Crawlers that ignore robots.txt walked them, rendering a page and
@@ -51,8 +57,9 @@ What the code does now:
   without JavaScript, but crawlers do not submit forms.
 - **Crawlers refused early.** `middleware.ts` (`lib/crawl-guard.ts`)
   answers a robot's request for a basket, plan or search URL with a
-  short 403, without rendering or touching Turso or D1. People and
-  link previews (WhatsApp, Facebook, Telegram…) are never refused.
+  short 403, without rendering or touching Turso or D1. A robot is a
+  crawler's user agent, or a forged referrer like the scraper's. People
+  and link previews (WhatsApp, Facebook, Telegram…) are never refused.
 - **Prefetch on intent.** `components/ui/Link.tsx` prefetches when the
   pointer reaches a link or a finger lands on it, not when it is drawn.
 - **robots.txt** disallows every reader-specific URL and asks for ten

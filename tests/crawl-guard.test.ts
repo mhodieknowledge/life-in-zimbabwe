@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isReaderState, isRobot, refuseCrawler } from '@/lib/crawl-guard'
+import { isForgedReferer, isReaderState, isRobot, refuseCrawler } from '@/lib/crawl-guard'
 
 const CHROME = 'Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36'
 const CUBOT = 'Mozilla/5.0 (Linux; Android 11; CUBOT_X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36'
@@ -52,5 +52,25 @@ describe('refuseCrawler', () => {
     expect(refuseCrawler('/plan', q('foodItems=a'), WHATSAPP)).toBe(false)
     expect(refuseCrawler('/products', q('aisle=dairy'), GOOGLE)).toBe(false)
     expect(refuseCrawler('/', q(''), GOOGLE)).toBe(false)
+  })
+})
+
+describe('isForgedReferer', () => {
+  it('catches an origin with no path, which no browser sends', () => {
+    expect(isForgedReferer('https://www.zimindex.co.zw')).toBe(true)
+    expect(isForgedReferer('http://example.com')).toBe(true)
+  })
+  it('leaves real referrers alone', () => {
+    expect(isForgedReferer(null)).toBe(false)
+    expect(isForgedReferer('')).toBe(false)
+    expect(isForgedReferer('https://www.zimindex.co.zw/')).toBe(false)
+    expect(isForgedReferer('https://www.zimindex.co.zw/products?aisle=dairy')).toBe(false)
+    expect(isForgedReferer('android-app://com.whatsapp/')).toBe(false)
+  })
+  it('refuses the scraper on a basket even with a browser user agent', () => {
+    const url = q('foodItems=activ-8-blue-berry-blast@0.5l,8pm-whiskey-original-fire-honey@1ct')
+    expect(refuseCrawler('/products', url, CHROME, 'https://www.zimindex.co.zw')).toBe(true)
+    expect(refuseCrawler('/products', url, CHROME, 'https://www.zimindex.co.zw/products')).toBe(false)
+    expect(refuseCrawler('/products', q(''), CHROME, 'https://www.zimindex.co.zw')).toBe(false)
   })
 })

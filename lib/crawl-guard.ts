@@ -18,8 +18,9 @@
  * (docs/CLOUDFLARE.md) — but a crawler refused at every step stops
  * finding new URLs, and its queue dries up.
  *
- * People are never affected: only a user agent that says it is a robot
- * is refused, and only on reader-specific URLs.
+ * People are never affected: only a user agent that says it is a robot,
+ * or a request carrying a header no browser sends, is refused, and only
+ * on reader-specific URLs.
  */
 
 /** Crawlers, scrapers and HTTP libraries, as their user agents say. */
@@ -55,6 +56,25 @@ export function isReaderState(pathname: string, search: URLSearchParams): boolea
   return keys.some(isStateKey)
 }
 
-export function refuseCrawler(pathname: string, search: URLSearchParams, userAgent: string | null | undefined): boolean {
-  return isReaderState(pathname, search) && isRobot(userAgent)
+/**
+ * A Referer no browser sends: an origin with no path.
+ *
+ * Browsers always serialise a referrer with at least "/". The scraper
+ * that took the site down (November 2026: residential proxies, a Chrome
+ * user agent, seven random products per basket) sent
+ * "https://www.zimindex.co.zw" on every request, alongside
+ * sec-fetch-site: none — "typed into the address bar", which in a real
+ * browser never carries a referrer at all.
+ */
+export function isForgedReferer(referer: string | null | undefined): boolean {
+  return !!referer && /^https?:\/\/[^/?#]+$/i.test(referer.trim())
+}
+
+export function refuseCrawler(
+  pathname: string,
+  search: URLSearchParams,
+  userAgent: string | null | undefined,
+  referer?: string | null,
+): boolean {
+  return isReaderState(pathname, search) && (isRobot(userAgent) || isForgedReferer(referer))
 }
