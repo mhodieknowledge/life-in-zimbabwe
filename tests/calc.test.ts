@@ -91,8 +91,9 @@ describe('vehicle running cost', async () => {
     const b = await computeVehicleFuel(200, 'saver', { currency: 'USD' })
     if (a.confidence === 0) return
     // Each result is rounded to the cent, so doubling a rounded figure can
-    // differ from the directly-computed one by up to a cent.
-    expect(Math.abs(b.value - a.value * 2)).toBeLessThanOrEqual(0.01)
+    // differ from the directly-computed one by up to a cent. The margin
+    // allows for floating point: a one-cent gap can come out as 0.0100…02.
+    expect(Math.abs(b.value - a.value * 2)).toBeLessThanOrEqual(0.01 + 1e-9)
   })
 
   it('costs less in a more efficient vehicle', async () => {
