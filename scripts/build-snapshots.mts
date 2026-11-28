@@ -39,6 +39,24 @@ const dir = mkdtempSync(join(tmpdir(), 'zimindex-snapshots-'))
 const localPath = join(dir, 'copy.db')
 const remote = createClient({ url, authToken })
 
+/* The views take a few seconds to compute after the copy, and Turso can
+   close the idle connection meanwhile: the next write then fails with
+   "fetch failed: other side closed" (28 November). A retry opens a new
+   connection. Each write is an upsert, so repeating one is harmless. */
+const NETWORK = /fetch failed|other side closed|ECONNRESET|socket hang up|ETIMEDOUT|EPIPE/i
+async function withRetry<T>(run: () => Promise<T>, attempts = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await run()
+    } catch (e) {
+      const msg = e instanceof Error ? `${e.message} ${(e.cause as Error | undefined)?.message ?? ''}` : String(e)
+      if (i >= attempts || !NETWORK.test(msg)) throw e
+      console.warn(`  connection dropped (${msg.trim()}); retrying (${i}/${attempts - 1})`)
+      await new Promise((r) => setTimeout(r, 1000 * i))
+    }
+  }
+}
+
 try {
   console.log('Copying what the views read…')
   const copied = await copyDatabase({ remote, localPath, tables: TABLES })
@@ -64,19 +82,19 @@ try {
 
   console.log(`Writing ${built.length} views…`)
   for (const b of built) {
-    await remote.execute({
+    await withRetry(() => remote.execute({
       sql: `INSERT INTO snapshots (key, value, computed_at) VALUES (?, ?, unixepoch())
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, computed_at = excluded.computed_at`,
       args: [b.key, b.value],
-    })
+    }))
   }
   /* Views this code no longer builds — an old version's keys, a
      category that no longer exists — go, so nothing reads them. */
   const keep = built.map((b) => b.key)
-  const stale = await remote.execute({
+  const stale = await withRetry(() => remote.execute({
     sql: `DELETE FROM snapshots WHERE key NOT IN (${keep.map(() => '?').join(', ')})`,
     args: keep,
-  })
+  }))
 
   console.log(
     `Done in ${Math.round((Date.now() - started) / 1000)}s: ${built.length} views written, ${stale.rowsAffected} stale removed, ` +
